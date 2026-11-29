@@ -16,7 +16,7 @@ func prompt() -> String:
 
 
 func interact() -> void:
-	var cost := price(40)
+	var cost := price(15)
 	dialog.open("Abandoned Driller", "A rusty drilling rig. With some cash it could\nbore a shaft %d m straight down.\nYou have $%d." % [SHAFT_ROWS, Run.money], [
 		{"text": "Repair  —  $%d" % cost, "enabled": Run.money >= cost, "callback": _repair.bind(cost)},
 		{"text": "Leave"},

@@ -7,10 +7,11 @@
 script = ExtResource("1_data")
 id = &"stone_splitter"
 display_name = "Stone Splitter"
-description = "Stone and granite dig 20% faster."
+description = "+2 drill power on stone and granite."
 rarity = 0
 max_level = 5
+min_level = 1
 pool = 2
-base_price = 45
-stat_modifiers = Array[Dictionary]([{"stat": &"dig_rock", "add": 0.0, "mult": 0.2}])
+base_price = 12
+stat_modifiers = Array[Dictionary]([{"stat": &"dig_rock", "add": 2.0, "mult": 0.0}])
 effect = ExtResource("2_effect")

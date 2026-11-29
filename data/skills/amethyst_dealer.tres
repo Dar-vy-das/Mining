@@ -7,9 +7,10 @@
 script = ExtResource("1_data")
 id = &"amethyst_dealer"
 display_name = "Amethyst Dealer"
-description = "Amethyst pays 40% more."
+description = "+1 money per Amethyst."
 rarity = 0
 max_level = 3
+min_level = 2
 pool = 0
-stat_modifiers = Array[Dictionary]([{"stat": &"value_bonus_amethyst", "add": 0.4, "mult": 0.0}])
+stat_modifiers = Array[Dictionary]([{"stat": &"income_amethyst", "add": 1.0, "mult": 0.0}])
 effect = ExtResource("2_effect")

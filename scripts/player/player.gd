@@ -29,12 +29,12 @@ var stats := StatBlock.new({
 	&"max_hull": 100.0,
 	&"max_fuel": 100.0,
 	&"move_speed": 360.0,
-	&"drill_power": 1.0,   # dig speed multiplier (all blocks)
-	&"dig_soil": 1.0,      # extra dig speed multiplier per material
-	&"dig_rock": 1.0,
-	&"dig_crystal": 1.0,
-	&"dig_ore": 1.0,
-	&"fuel_use": 1.0,      # fuel consumption multiplier
+	&"drill_power": 10.0,  # dig speed = (drill_power + dig_<material>) / 10
+	&"dig_soil": 0.0,      # extra drill power per material
+	&"dig_rock": 0.0,
+	&"dig_crystal": 0.0,
+	&"dig_ore": 0.0,
+	&"fuel_saving": 0.0,   # fuel per second saved on idle/drive/dig use
 	&"fall_damage": 1.0,   # fall damage multiplier
 	&"xp_gain": 1.0,       # all XP
 	&"xp_soil": 1.0,       # XP multiplier per material
@@ -45,9 +45,9 @@ var stats := StatBlock.new({
 	&"fuel_per_rock": 0.0,
 	&"fuel_per_crystal": 0.0,
 	&"fuel_per_ore": 0.0,
-	&"sell_value": 1.0,    # income multiplier for everything mined
-	&"value_crystal": 1.0, # income multiplier per material
-	&"value_ore": 1.0,
+	&"income_all": 0.0,    # extra money per ore/crystal mined
+	&"income_crystal": 0.0,
+	&"income_ore": 0.0,    # (also income_<item>, e.g. income_gold)
 	&"thrust": 0.0,        # > 0 enables thrusters
 	&"thrust_fuel_use": 1.0,
 })
@@ -197,9 +197,10 @@ func _use_fuel(delta: float, dir: int, thrusting: bool) -> void:
 		rate = dig_fuel_use
 	elif dir != 0:
 		rate = drive_fuel_use
+	rate = maxf(0.1, rate - stats.get_value(&"fuel_saving"))
 	if thrusting:
 		rate += thrust_fuel_use * stats.get_value(&"thrust_fuel_use")
-	fuel -= rate * stats.get_value(&"fuel_use") * delta
+	fuel -= rate * delta
 	fuel_changed.emit(maxf(fuel, 0.0), max_fuel())
 	if fuel <= 0.0:
 		fuel = 0.0
@@ -246,11 +247,13 @@ func _dig(cell: Vector2i, delta: float) -> void:
 		terrain.remove_block(cell, &"drill", direction)
 
 
-## Dig speed multiplier for the block at cell (drill power x material bonus).
+## Dig speed multiplier for the block at cell: (drill power + material bonus) / 10.
 func dig_speed(cell: Vector2i) -> float:
 	var material := terrain.material_of(cell)
-	var bonus := stats.get_value(StringName("dig_" + material)) if material else 1.0
-	return stats.get_value(&"drill_power") * bonus
+	var power := stats.get_value(&"drill_power")
+	if material:
+		power += stats.get_value(StringName("dig_" + material))
+	return maxf(1.0, power) / 10.0
 
 
 func _stop_digging() -> void:

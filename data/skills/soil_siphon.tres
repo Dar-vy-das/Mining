@@ -7,10 +7,11 @@
 script = ExtResource("1_data")
 id = &"soil_siphon"
 display_name = "Soil Siphon"
-description = "Digging dirt or clay gives +0.3 fuel."
+description = "+0.3 fuel per dirt or clay dug."
 rarity = 0
 max_level = 5
+min_level = 1
 pool = 2
-base_price = 45
+base_price = 10
 stat_modifiers = Array[Dictionary]([{"stat": &"fuel_per_soil", "add": 0.3, "mult": 0.0}])
 effect = ExtResource("2_effect")

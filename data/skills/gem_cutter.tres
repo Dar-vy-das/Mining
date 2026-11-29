@@ -7,10 +7,11 @@
 script = ExtResource("1_data")
 id = &"gem_cutter"
 display_name = "Gem Cutter"
-description = "Crystals dig 25% faster."
+description = "+3 drill power on crystals."
 rarity = 0
 max_level = 5
+min_level = 3
 pool = 2
-base_price = 50
-stat_modifiers = Array[Dictionary]([{"stat": &"dig_crystal", "add": 0.0, "mult": 0.25}])
+base_price = 15
+stat_modifiers = Array[Dictionary]([{"stat": &"dig_crystal", "add": 3.0, "mult": 0.0}])
 effect = ExtResource("2_effect")

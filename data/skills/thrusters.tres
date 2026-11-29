@@ -7,7 +7,7 @@
 script = ExtResource("1_data")
 id = &"thrusters"
 display_name = "Thrusters"
-description = "Unlocks the thrust button: fly upward using fuel. Stronger and cheaper each level."
+description = "Unlocks the thrust button: fly upward using fuel. Each extra level: stronger thrust, -0.25 fuel/s."
 rarity = 1
 max_level = 3
 pool = 1

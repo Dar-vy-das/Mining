@@ -8,11 +8,11 @@ const SAVE_PATH := "user://profile.json"
 
 ## Passive upgrades bought in the Workshop. cost = base_cost * (level + 1).
 const UPGRADES := {
-	&"armor": {"name": "Armor Plating", "desc": "+10 max hull", "stat": &"max_hull", "add": 10.0, "mult": 0.0, "max": 5, "cost": 80},
-	&"tank": {"name": "Bigger Tank", "desc": "+10 max fuel", "stat": &"max_fuel", "add": 10.0, "mult": 0.0, "max": 5, "cost": 80},
-	&"bits": {"name": "Drill Bits", "desc": "+8% dig speed", "stat": &"drill_power", "add": 0.0, "mult": 0.08, "max": 5, "cost": 120},
-	&"engine": {"name": "Tuned Engine", "desc": "-6% fuel use", "stat": &"fuel_use", "add": 0.0, "mult": -0.06, "max": 5, "cost": 120},
-	&"lens": {"name": "Appraiser's Lens", "desc": "+8% money from ores and crystals", "stat": &"sell_value", "add": 0.0, "mult": 0.08, "max": 5, "cost": 160},
+	&"armor": {"name": "Armor Plating", "desc": "+10 max hull", "stat": &"max_hull", "add": 10.0, "mult": 0.0, "max": 5, "cost": 15},
+	&"tank": {"name": "Bigger Tank", "desc": "+10 max fuel", "stat": &"max_fuel", "add": 10.0, "mult": 0.0, "max": 5, "cost": 15},
+	&"bits": {"name": "Drill Bits", "desc": "+1 drill power", "stat": &"drill_power", "add": 1.0, "mult": 0.0, "max": 5, "cost": 20},
+	&"engine": {"name": "Tuned Engine", "desc": "-0.05 fuel/s use", "stat": &"fuel_saving", "add": 0.05, "mult": 0.0, "max": 5, "cost": 20},
+	&"lens": {"name": "Appraiser's Lens", "desc": "+1 money per crystal", "stat": &"income_crystal", "add": 1.0, "mult": 0.0, "max": 3, "cost": 40},
 }
 
 ## Set false (e.g. in tests) to keep the profile in memory only.

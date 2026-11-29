@@ -9,4 +9,4 @@ func _on_level(new_level: int) -> void:
 		Events.publish(&"ability_unlocked", {"action": &"thrust"})
 	else:
 		player.stats.add_modifier(&"thrust", 0.0, 0.2, source())
-		player.stats.add_modifier(&"thrust_fuel_use", 0.0, -0.25, source())
+		player.stats.add_modifier(&"thrust_fuel_use", -0.25, 0.0, source())

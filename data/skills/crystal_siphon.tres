@@ -7,10 +7,11 @@
 script = ExtResource("1_data")
 id = &"crystal_siphon"
 display_name = "Crystal Siphon"
-description = "Digging crystals gives +2 fuel."
+description = "+2 fuel per crystal dug."
 rarity = 0
 max_level = 5
+min_level = 3
 pool = 2
-base_price = 50
+base_price = 14
 stat_modifiers = Array[Dictionary]([{"stat": &"fuel_per_crystal", "add": 2.0, "mult": 0.0}])
 effect = ExtResource("2_effect")

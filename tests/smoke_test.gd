@@ -101,8 +101,19 @@ func _ready() -> void:
 	for data in skills.pool:
 		if data.pool == SkillData.Pool.LEVEL_UP:
 			for mod: Dictionary in data.stat_modifiers:
-				econ_only = econ_only and (String(mod.stat).begins_with("value") or mod.stat == &"sell_value")
-	_check(econ_only, "level-up skills only change income")
+				econ_only = econ_only and String(mod.stat).begins_with("income") and is_zero_approx(mod.mult)
+	_check(econ_only, "level-up skills only add flat income")
+	var flat_only := true
+	for data in skills.pool:
+		for mod: Dictionary in data.stat_modifiers:
+			flat_only = flat_only and is_zero_approx(mod.get("mult", 0.0))
+	_check(flat_only, "all stat skills use flat values")
+	var locked_ok := true
+	for i in 30:
+		for data in skills.offer(5):
+			locked_ok = locked_ok and data.min_level <= Run.level
+	var diamond: SkillData = skills.pool.filter(func(d: SkillData) -> bool: return d.id == &"diamond_cutter")[0]
+	_check(locked_ok and diamond.min_level > Run.level, "item skills locked until their level (diamond: Lv %d)" % diamond.min_level)
 	var event_only := true
 	for data in skills.offer(9, SkillData.Pool.EVENT):
 		event_only = event_only and data.pool == SkillData.Pool.EVENT
@@ -119,7 +130,7 @@ func _ready() -> void:
 				skills.acquire(data)
 	_check(skills.owned_skills().size() == skills.pool.size(), "all %d skills acquired" % skills.pool.size())
 	_check(player.stats.get_value(&"thrust") > 0.0, "thrusters skill enables thrust")
-	_check(player.stats.get_value(&"value_ore") > 1.0 and player.stats.get_value(&"fuel_per_rock") > 0.0, "economic and shop skills change stats")
+	_check(player.stats.get_value(&"income_ore") >= 1.0 and player.stats.get_value(&"fuel_per_rock") > 0.0, "income and shop skills change stats")
 	_check(is_equal_approx(collapse.speed_multiplier, 1.0), "no skill changes the collapse")
 	await _frames(10)
 
@@ -144,7 +155,7 @@ func _ready() -> void:
 	_check(Run.money == money_before, "dirt, clay, stone and granite pay nothing")
 	terrain.set_block(probe, Terrain.Block.STONE)
 	var rock_before := player.dig_speed(probe)
-	player.stats.add_modifier(&"dig_rock", 0.0, 1.0, &"test")
+	player.stats.add_modifier(&"dig_rock", 5.0, 0.0, &"test")
 	var rock_after := player.dig_speed(probe)
 	terrain.set_block(probe, Terrain.Block.DIRT)
 	var soil_speed := player.dig_speed(probe)

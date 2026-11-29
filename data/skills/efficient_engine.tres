@@ -7,10 +7,11 @@
 script = ExtResource("1_data")
 id = &"efficient_engine"
 display_name = "Efficient Engine"
-description = "-8% fuel use."
+description = "-0.1 fuel per second."
 rarity = 0
 max_level = 5
+min_level = 1
 pool = 2
-base_price = 50
-stat_modifiers = Array[Dictionary]([{"stat": &"fuel_use", "add": 0.0, "mult": -0.08}])
+base_price = 15
+stat_modifiers = Array[Dictionary]([{"stat": &"fuel_saving", "add": 0.1, "mult": 0.0}])
 effect = ExtResource("2_effect")

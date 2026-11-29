@@ -3,9 +3,9 @@ extends GameEvent
 
 const CURSES := [
 	{"text": "-20 max hull", "stat": &"max_hull", "add": -20.0, "mult": 0.0},
-	{"text": "+25% fuel use", "stat": &"fuel_use", "add": 0.0, "mult": 0.25},
-	{"text": "-15% dig speed", "stat": &"drill_power", "add": 0.0, "mult": -0.15},
-	{"text": "-15% move speed", "stat": &"move_speed", "add": 0.0, "mult": -0.15},
+	{"text": "+0.3 fuel/s use", "stat": &"fuel_saving", "add": -0.3, "mult": 0.0},
+	{"text": "-2 drill power", "stat": &"drill_power", "add": -2.0, "mult": 0.0},
+	{"text": "-50 move speed", "stat": &"move_speed", "add": -50.0, "mult": 0.0},
 ]
 
 var _curse: Dictionary

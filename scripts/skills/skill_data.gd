@@ -22,6 +22,8 @@ const RARITY_COLOR := {
 @export_multiline var description := ""
 @export var rarity := Rarity.COMMON
 @export var max_level := 1
+## Not offered before the player reaches this level.
+@export var min_level := 1
 @export var pool := Pool.LEVEL_UP
 ## SHOP pool: price of the first purchase (scaled by depth and times bought).
 @export var base_price := 0

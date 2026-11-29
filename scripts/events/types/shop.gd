@@ -16,9 +16,9 @@ func prompt() -> String:
 
 func interact() -> void:
 	_ensure_stock()
-	var repair := price(25)
-	var refuel := price(15)
-	var module := price(250 * pow(1.8, _modules_bought))
+	var repair := price(8)
+	var refuel := price(5)
+	var module := price(60 + 40 * _modules_bought)
 	var m := Run.money
 	dialog.open("Mineral Shop", "\"Upgrades, repairs, fuel — all for cash.\"\nYou have $%d" % m, [
 		{"text": "Repair 40 hull  —  $%d" % repair, "enabled": m >= repair and player.hull < player.max_hull(),
@@ -33,9 +33,9 @@ func interact() -> void:
 	])
 
 
-## Price of the next level of a shop upgrade.
+## Price of the next level of a shop upgrade: base + half the base per level owned.
 func upgrade_cost(data: SkillData) -> int:
-	return price(data.base_price * pow(1.5, skills.level_of(data.id)))
+	return price(data.base_price + ceili(data.base_price / 2.0) * skills.level_of(data.id))
 
 
 func _show_upgrades() -> void:

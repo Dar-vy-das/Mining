@@ -63,16 +63,16 @@ func offer_skills(title: String, subtitle: String, min_rarity := SkillData.Rarit
 	if offer.is_empty():
 		offer = skills.offer(3, SkillData.Pool.EVENT)
 	if offer.is_empty():
-		var bonus := price(40)
+		var bonus := price(20)
 		Run.add_money(bonus)
 		dialog.open(title.capitalize(), "Your machine can't learn anything more.\n+$%d instead." % bonus, [{"text": "OK"}])
 		return
 	choices.open_offer(title, subtitle, offer)
 
 
-## Depth-scaled price helper.
+## Price helper: a flat base plus 1 for every 100 m of depth.
 func price(base: float) -> int:
-	return ceili(base * (1.0 + Run.depth / 100.0))
+	return roundi(base) + int(Run.depth / 100.0)
 
 
 func _draw() -> void:

@@ -7,9 +7,10 @@
 script = ExtResource("1_data")
 id = &"copper_trader"
 display_name = "Copper Trader"
-description = "Copper ore pays 40% more."
+description = "+1 money per Copper ore."
 rarity = 0
 max_level = 3
+min_level = 1
 pool = 0
-stat_modifiers = Array[Dictionary]([{"stat": &"value_bonus_copper", "add": 0.4, "mult": 0.0}])
+stat_modifiers = Array[Dictionary]([{"stat": &"income_copper", "add": 1.0, "mult": 0.0}])
 effect = ExtResource("2_effect")
