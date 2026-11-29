@@ -1,6 +1,10 @@
 # Mining
 
-A 2D mining game made with Godot 4.7.
+A 2D mobile mining game made with Godot 4.7, targeting iOS and Android (other platforms later).
+
+- Renderer: Compatibility (widest device support, also exports to web/desktop)
+- Orientation: adaptive. Base viewport 720×720 with `expand` stretch, so portrait and landscape both work; UI goes inside `SafeArea`.
+- Desktop testing: window opens at 720×1280; mouse emulates touch. Run with `--resolution 1280x720` to test landscape.
 
 ## Setup
 
