@@ -7,7 +7,7 @@ func prompt() -> String:
 
 
 func interact() -> void:
-	var savings := 10 + int(Run.depth / 20.0)
+	var savings := 100 + int(Run.depth / 2.0)
 	dialog.open("Trapped Miner", "\"You found me! Take whatever helps.\"", [
 		{"text": "Spare parts: repair to full", "callback": _reward.bind(func() -> void: player.heal(player.max_hull()))},
 		{"text": "Fuel canisters: refuel to full", "callback": _reward.bind(func() -> void: player.add_fuel(player.max_fuel()))},

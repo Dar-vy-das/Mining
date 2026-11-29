@@ -47,7 +47,7 @@ const BLOCK_DATA := {
 	Block.BLACK_OPAL: {"color": Color(0.5, 0.33, 0.38), "dig_time": 1.3, "xp": 15, "material": &"crystal",
 			"item": &"black_opal", "gem": Color(0.45, 0.25, 0.7)},
 	Block.COAL: {"color": Color(0.45, 0.45, 0.48), "dig_time": 0.6, "xp": 2, "material": &"ore",
-			"item": &"coal", "ore": Color(0.12, 0.12, 0.14), "fuel": 4.0},
+			"item": &"coal", "ore": Color(0.12, 0.12, 0.14)},
 	Block.COPPER: {"color": Color(0.45, 0.45, 0.48), "dig_time": 0.7, "xp": 3, "material": &"ore",
 			"item": &"copper", "ore": Color(0.85, 0.48, 0.25)},
 	Block.IRON: {"color": Color(0.45, 0.45, 0.48), "dig_time": 0.9, "xp": 4, "material": &"ore",

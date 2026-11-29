@@ -16,9 +16,9 @@ func prompt() -> String:
 
 func interact() -> void:
 	_ensure_stock()
-	var repair := price(8)
-	var refuel := price(5)
-	var module := price(60 + 40 * _modules_bought)
+	var repair := price(80)
+	var refuel := price(50)
+	var module := price(600 + 400 * _modules_bought)
 	var m := Run.money
 	dialog.open("Mineral Shop", "\"Upgrades, repairs, fuel — all for cash.\"\nYou have $%d" % m, [
 		{"text": "Repair 40 hull  —  $%d" % repair, "enabled": m >= repair and player.hull < player.max_hull(),

@@ -20,7 +20,7 @@ func interact() -> void:
 func _open() -> void:
 	if not Run.use_key():
 		return
-	var reward := 25 + int(Run.depth / 10.0)
+	var reward := 250 + Run.depth
 	Run.add_money(reward)
 	Fx.burst(get_parent(), global_position, 120.0, Color(1, 0.85, 0.3), 0.6)
 	finish()

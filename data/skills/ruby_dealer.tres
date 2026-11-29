@@ -7,10 +7,10 @@
 script = ExtResource("1_data")
 id = &"ruby_dealer"
 display_name = "Ruby Dealer"
-description = "+1 money per Ruby."
+description = "+10 money per Ruby."
 rarity = 1
 max_level = 3
 min_level = 4
 pool = 0
-stat_modifiers = Array[Dictionary]([{"stat": &"income_ruby", "add": 1.0, "mult": 0.0}])
+stat_modifiers = Array[Dictionary]([{"stat": &"income_ruby", "add": 10.0, "mult": 0.0}])
 effect = ExtResource("2_effect")

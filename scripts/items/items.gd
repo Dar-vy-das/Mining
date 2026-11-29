@@ -5,20 +5,20 @@ extends RefCounted
 
 ## min_depth: crystals and ores never generate above this depth (metres).
 const DATA := {
-	&"quartz": {"name": "Quartz", "value": 2, "material": &"crystal", "color": Color(0.95, 0.9, 1.0), "min_depth": 0},
-	&"topaz": {"name": "Topaz", "value": 3, "material": &"crystal", "color": Color(1.0, 0.75, 0.2), "min_depth": 15},
-	&"amethyst": {"name": "Amethyst", "value": 5, "material": &"crystal", "color": Color(0.7, 0.4, 0.95), "min_depth": 40},
-	&"emerald": {"name": "Emerald", "value": 7, "material": &"crystal", "color": Color(0.2, 0.85, 0.4), "min_depth": 80},
-	&"ruby": {"name": "Ruby", "value": 9, "material": &"crystal", "color": Color(0.95, 0.15, 0.3), "min_depth": 130},
-	&"sapphire": {"name": "Sapphire", "value": 12, "material": &"crystal", "color": Color(0.2, 0.4, 1.0), "min_depth": 190},
-	&"diamond": {"name": "Diamond", "value": 15, "material": &"crystal", "color": Color(0.55, 0.95, 1.0), "min_depth": 260},
-	&"black_opal": {"name": "Black Opal", "value": 20, "material": &"crystal", "color": Color(0.45, 0.25, 0.7), "min_depth": 350},
-	&"coal": {"name": "Coal", "value": 1, "material": &"ore", "color": Color(0.15, 0.15, 0.17), "min_depth": 0},
-	&"copper": {"name": "Copper Ore", "value": 2, "material": &"ore", "color": Color(0.85, 0.48, 0.25), "min_depth": 10},
-	&"iron": {"name": "Iron Ore", "value": 3, "material": &"ore", "color": Color(0.52, 0.26, 0.2), "min_depth": 30},
-	&"silver": {"name": "Silver Ore", "value": 4, "material": &"ore", "color": Color(0.85, 0.87, 0.9), "min_depth": 80},
-	&"gold": {"name": "Gold Ore", "value": 5, "material": &"ore", "color": Color(1.0, 0.82, 0.2), "min_depth": 150},
-	&"platinum": {"name": "Platinum Ore", "value": 6, "material": &"ore", "color": Color(0.75, 0.9, 0.95), "min_depth": 250},
+	&"quartz": {"name": "Quartz", "value": 20, "material": &"crystal", "color": Color(0.95, 0.9, 1.0), "min_depth": 0},
+	&"topaz": {"name": "Topaz", "value": 30, "material": &"crystal", "color": Color(1.0, 0.75, 0.2), "min_depth": 15},
+	&"amethyst": {"name": "Amethyst", "value": 50, "material": &"crystal", "color": Color(0.7, 0.4, 0.95), "min_depth": 40},
+	&"emerald": {"name": "Emerald", "value": 70, "material": &"crystal", "color": Color(0.2, 0.85, 0.4), "min_depth": 80},
+	&"ruby": {"name": "Ruby", "value": 90, "material": &"crystal", "color": Color(0.95, 0.15, 0.3), "min_depth": 130},
+	&"sapphire": {"name": "Sapphire", "value": 120, "material": &"crystal", "color": Color(0.2, 0.4, 1.0), "min_depth": 190},
+	&"diamond": {"name": "Diamond", "value": 150, "material": &"crystal", "color": Color(0.55, 0.95, 1.0), "min_depth": 260},
+	&"black_opal": {"name": "Black Opal", "value": 200, "material": &"crystal", "color": Color(0.45, 0.25, 0.7), "min_depth": 350},
+	&"coal": {"name": "Coal", "value": 10, "material": &"ore", "color": Color(0.15, 0.15, 0.17), "min_depth": 0},
+	&"copper": {"name": "Copper Ore", "value": 20, "material": &"ore", "color": Color(0.85, 0.48, 0.25), "min_depth": 10},
+	&"iron": {"name": "Iron Ore", "value": 30, "material": &"ore", "color": Color(0.52, 0.26, 0.2), "min_depth": 30},
+	&"silver": {"name": "Silver Ore", "value": 40, "material": &"ore", "color": Color(0.85, 0.87, 0.9), "min_depth": 80},
+	&"gold": {"name": "Gold Ore", "value": 50, "material": &"ore", "color": Color(1.0, 0.82, 0.2), "min_depth": 150},
+	&"platinum": {"name": "Platinum Ore", "value": 60, "material": &"ore", "color": Color(0.75, 0.9, 0.95), "min_depth": 250},
 }
 
 ## Crystals from cheapest to most valuable.

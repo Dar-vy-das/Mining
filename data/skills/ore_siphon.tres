@@ -12,6 +12,6 @@ rarity = 0
 max_level = 5
 min_level = 2
 pool = 2
-base_price = 12
+base_price = 120
 stat_modifiers = Array[Dictionary]([{"stat": &"fuel_per_ore", "add": 1.0, "mult": 0.0}])
 effect = ExtResource("2_effect")
