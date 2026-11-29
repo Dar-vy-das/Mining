@@ -12,6 +12,8 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	Profile.persist = false
 	Profile.money = 0
+	Profile.runs = 0
+	Profile.best_depth = 0
 	Profile.upgrades.clear()
 	var game := GAME.instantiate()
 	add_child(game)
@@ -62,9 +64,23 @@ func _ready() -> void:
 	player.add_fuel(1000.0)
 	_check(is_equal_approx(player.fuel, player.max_fuel()), "fuel refills up to max")
 
-	# --- Terrain streaming ---
-	terrain.ensure_generated(400)
+	# --- Terrain streaming & crystal depths ---
+	terrain.ensure_generated(720)
 	_check(terrain.biome_at(350).display_name != terrain.biome_at(10).display_name, "deeper rows use deeper biomes")
+	var found := {}
+	var too_shallow := []
+	for y in range(terrain.pruned_to(), 720):
+		for x in terrain.width:
+			var block := terrain.get_block(Vector2i(x, y))
+			if block == -1 or Terrain.BLOCK_DATA[block].material != &"crystal":
+				continue
+			var item: StringName = Terrain.BLOCK_DATA[block].item
+			found[item] = found.get(item, 0) + 1
+			if Items.min_depth(item) > y:
+				too_shallow.append("%s@%d" % [item, y])
+	_check(too_shallow.is_empty(), "no crystal above its min depth %s" % str(too_shallow.slice(0, 5)))
+	_check(found.size() == Items.CRYSTALS.size(), "all %d crystal types generate by 720 m (%d found)" % [Items.CRYSTALS.size(), found.size()])
+	print("      crystals in 720 m: ", found)
 
 	# --- Level up & skills ---
 	_check(Run.xp_needed(1) >= 30.0 and Run.xp_needed(5) > 150.0, "levelling curve is steep (L1 %d, L5 %d)" % [Run.xp_needed(1), Run.xp_needed(5)])
@@ -196,6 +212,9 @@ func _ready() -> void:
 	_check(player.hull < hull_before or hull_before <= player.max_hull() * 0.5, "damage applied")
 
 	# --- Collapse ---
+	for e in director.events():
+		e.queue_free()  # stop e.g. an Abandoned Driller still boring
+	await _frames(2)
 	player.cargo.clear()
 	player.cargo.add(&"diamond", 2)
 	var bank_expected := Run.money + roundi(Items.cargo_value(player.cargo, player.stats) * 0.5)

@@ -46,14 +46,14 @@ var stats := StatBlock.new({
 	&"value_soil": 1.0,    # sell price multiplier per material
 	&"value_rock": 1.0,
 	&"value_crystal": 1.0,
-	&"cargo_capacity": 25.0,
+	&"cargo_capacity": 50.0,
 	&"thrust": 0.0,        # > 0 enables thrusters
 	&"thrust_fuel_use": 1.0,
 })
 var hull := 0.0
 var fuel := 0.0
 ## Cargo hold for mined resources (see Items).
-var cargo := Inventory.new(25)
+var cargo := Inventory.new(50)
 var terrain: Terrain
 var facing := 1
 var is_dead := false

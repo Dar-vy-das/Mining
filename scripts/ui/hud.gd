@@ -1,7 +1,7 @@
 extends CanvasLayer
 ## In-game HUD: depth, hull, fuel, XP/level, collapse distance and touch controls.
 
-const COLLAPSE_WARNING_ROWS := 6.0
+const COLLAPSE_WARNING_ROWS := 3.0
 
 var _player: Player
 var _collapse: Collapse

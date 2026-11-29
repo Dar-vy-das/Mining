@@ -12,7 +12,7 @@ const UPGRADES := {
 	&"tank": {"name": "Bigger Tank", "desc": "+10 max fuel", "stat": &"max_fuel", "add": 10.0, "mult": 0.0, "max": 5, "cost": 80},
 	&"bits": {"name": "Drill Bits", "desc": "+8% dig speed", "stat": &"drill_power", "add": 0.0, "mult": 0.08, "max": 5, "cost": 120},
 	&"engine": {"name": "Tuned Engine", "desc": "-6% fuel use", "stat": &"fuel_use", "add": 0.0, "mult": -0.06, "max": 5, "cost": 120},
-	&"hold": {"name": "Cargo Hold", "desc": "+5 cargo space", "stat": &"cargo_capacity", "add": 5.0, "mult": 0.0, "max": 5, "cost": 120},
+	&"hold": {"name": "Cargo Hold", "desc": "+10 cargo space", "stat": &"cargo_capacity", "add": 10.0, "mult": 0.0, "max": 5, "cost": 120},
 	&"lens": {"name": "Appraiser's Lens", "desc": "+8% sell prices", "stat": &"sell_value", "add": 0.0, "mult": 0.08, "max": 5, "cost": 160},
 }
 

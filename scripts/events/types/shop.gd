@@ -24,7 +24,7 @@ func interact() -> void:
 				"callback": _buy.bind(repair, func() -> void: player.heal(40.0), true)},
 		{"text": "Refuel 50  —  $%d" % refuel, "enabled": m >= refuel and player.fuel < player.max_fuel(),
 				"callback": _buy.bind(refuel, func() -> void: player.add_fuel(50.0), true)},
-		{"text": "Cargo rack +5 space  —  $%d" % rack, "enabled": m >= rack,
+		{"text": "Cargo rack +10 space  —  $%d" % rack, "enabled": m >= rack,
 				"callback": _buy.bind(rack, _add_rack, true)},
 		{"text": "Machine module (skill)  —  $%d" % skill,
 				"enabled": m >= skill and not skills.offer(1, SkillData.Pool.EVENT).is_empty(),
@@ -61,7 +61,7 @@ func _buy(cost: int, effect: Callable, reopen: bool) -> void:
 
 func _add_rack() -> void:
 	_racks_bought += 1
-	player.stats.add_modifier(&"cargo_capacity", 5.0, 0.0, &"shop_rack")
+	player.stats.add_modifier(&"cargo_capacity", 10.0, 0.0, &"shop_rack")
 
 
 func _offer_skill() -> void:

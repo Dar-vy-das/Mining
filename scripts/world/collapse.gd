@@ -6,13 +6,13 @@ extends Node2D
 
 const ROCK_COLOR := Color(0.24, 0.2, 0.18)
 
-@export var start_rows_above_surface := 6
-@export var grace_time := 5.0
+@export var start_rows_above_surface := 4
+@export var grace_time := 8.0
 ## Speed in blocks per second.
-@export var base_speed := 0.45
-@export var acceleration := 0.008
+@export var base_speed := 0.2
+@export var acceleration := 0.006
 @export var max_speed := 3.0
-@export var max_gap_rows := 14
+@export var max_gap_rows := 7
 
 ## Multiplier from difficulty and skills.
 var speed_multiplier := 1.0

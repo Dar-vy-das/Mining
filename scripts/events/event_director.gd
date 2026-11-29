@@ -7,11 +7,11 @@ signal interact_target_changed(event: GameEvent)
 
 const EVENT_DIR := "res://data/events/"
 ## Rows between rooms.
-const MIN_GAP := 20
-const MAX_GAP := 32
-const FIRST_ROW := 14
+const MIN_GAP := 16
+const MAX_GAP := 26
+const FIRST_ROW := 10
 ## A shop is guaranteed at least this often (rows).
-const MAX_ROWS_WITHOUT_SHOP := 55
+const MAX_ROWS_WITHOUT_SHOP := 30
 
 var pool: Array[EventData] = []
 var nearby: GameEvent

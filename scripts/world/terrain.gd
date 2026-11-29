@@ -10,6 +10,7 @@ signal rows_generated(up_to_row: int)
 enum Block {
 	GRASS, DIRT, CLAY, STONE, GRANITE, BEDROCK, FUEL,
 	QUARTZ, AMETHYST, RUBY, DIAMOND, BRICK, KEY,
+	TOPAZ, EMERALD, SAPPHIRE, BLACK_OPAL, PAINITE, STARSTONE,
 }
 
 const BLOCK_SIZE := 80
@@ -36,6 +37,18 @@ const BLOCK_DATA := {
 			"item": &"diamond", "gem": Color(0.55, 0.95, 1.0)},
 	Block.BRICK: {"color": Color(0.5, 0.42, 0.32), "dig_time": 0.7, "xp": 1, "material": &"rock"},
 	Block.KEY: {"color": Color(0.55, 0.36, 0.2), "dig_time": 0.3, "xp": 5, "material": &"soil", "key": true},
+	Block.TOPAZ: {"color": Color(0.55, 0.36, 0.2), "dig_time": 0.4, "xp": 3, "material": &"crystal",
+			"item": &"topaz", "gem": Color(1.0, 0.75, 0.2)},
+	Block.EMERALD: {"color": Color(0.45, 0.45, 0.48), "dig_time": 0.7, "xp": 6, "material": &"crystal",
+			"item": &"emerald", "gem": Color(0.2, 0.85, 0.4)},
+	Block.SAPPHIRE: {"color": Color(0.45, 0.45, 0.48), "dig_time": 1.0, "xp": 9, "material": &"crystal",
+			"item": &"sapphire", "gem": Color(0.2, 0.4, 1.0)},
+	Block.BLACK_OPAL: {"color": Color(0.5, 0.33, 0.38), "dig_time": 1.3, "xp": 15, "material": &"crystal",
+			"item": &"black_opal", "gem": Color(0.45, 0.25, 0.7)},
+	Block.PAINITE: {"color": Color(0.5, 0.33, 0.38), "dig_time": 1.6, "xp": 20, "material": &"crystal",
+			"item": &"painite", "gem": Color(0.85, 0.35, 0.15)},
+	Block.STARSTONE: {"color": Color(0.17, 0.16, 0.2), "dig_time": 2.0, "xp": 30, "material": &"crystal",
+			"item": &"starstone", "gem": Color(1.0, 0.97, 0.6)},
 }
 
 ## World width in blocks (including the two bedrock walls).
@@ -231,8 +244,18 @@ func _generate_row(y: int) -> void:
 			if not is_cave:
 				var i := WeightedRandom.pick_index(weights, _rng)
 				block = int(keys[i]) if i != -1 else Block.DIRT
+				block = _enforce_crystal_depth(block, y)
 		if block != -1:
 			set_cell(Vector2i(x, y), 0, Vector2i(block, 0))
+
+
+## Valuable crystals only exist deep down: anything picked above its
+## min_depth becomes the rock it would be embedded in.
+func _enforce_crystal_depth(block: int, y: int) -> int:
+	var item: StringName = BLOCK_DATA[block].get("item", &"")
+	if item and BLOCK_DATA[block].material == &"crystal" and Items.min_depth(item) > y:
+		return Block.STONE if y > 40 else Block.DIRT
+	return block
 
 
 func _draw_background() -> void:

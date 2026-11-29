@@ -7,9 +7,9 @@
 script = ExtResource("1_data")
 id = &"cargo_rack"
 display_name = "Cargo Rack"
-description = "+6 cargo space."
+description = "+10 cargo space."
 rarity = 0
 max_level = 5
 pool = 0
-stat_modifiers = Array[Dictionary]([{"stat": &"cargo_capacity", "add": 6.0, "mult": 0.0}])
+stat_modifiers = Array[Dictionary]([{"stat": &"cargo_capacity", "add": 10.0, "mult": 0.0}])
 effect = ExtResource("2_effect")
