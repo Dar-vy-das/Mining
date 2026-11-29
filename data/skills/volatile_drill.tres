@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="SkillData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/skills/skill_data.gd" id="1_data"]
+[ext_resource type="Script" path="res://scripts/skills/effects/volatile_drill.gd" id="2_effect"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"volatile_drill"
+display_name = "Volatile Drill"
+description = "Drilled blocks have a 12% chance per level to explode, digging the blocks around them."
+rarity = 2
+max_level = 3
+effect = ExtResource("2_effect")
+tags = PackedStringArray("drill", "explosive")

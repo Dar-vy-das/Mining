@@ -21,11 +21,15 @@ var drill_down := false:
 			drill_down = value
 			queue_redraw()
 var drilling := false
+var thrusting := false
 
 var _spin := 0.0
 
 
 func _process(delta: float) -> void:
+	if thrusting:
+		_spin = fmod(_spin + delta * 12.0, 1.0)
+		queue_redraw()
 	if drilling:
 		_spin = fmod(_spin + delta * 12.0, 1.0)
 		position = Vector2(randf_range(-1.5, 1.5), randf_range(-1.5, 1.5))
@@ -37,6 +41,11 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var f := float(facing)
+	if thrusting:
+		var flame := 18.0 + 10.0 * sin(_spin * TAU)
+		for fx in [-18.0, 18.0]:
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(fx - 7, 26), Vector2(fx + 7, 26), Vector2(fx, 26 + flame)]), Color(1, 0.6, 0.1, 0.9))
 	# Cabin sits at the back of the car.
 	var cabin_x := -26.0 if facing == 1 else 2.0
 	draw_rect(Rect2(cabin_x, -28, 24, 16), CABIN_COLOR)

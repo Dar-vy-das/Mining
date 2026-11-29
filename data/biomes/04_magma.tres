@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="BiomeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/biome_data.gd" id="1_biome"]
+
+[resource]
+script = ExtResource("1_biome")
+display_name = "Magma Belt"
+start_depth = 300
+block_weights = {3: 30.0, 4: 55.0, 5: 6.0, 6: 1.2}
+cave_threshold = 0.28
+background_color = Color(0.2, 0.07, 0.05, 1)

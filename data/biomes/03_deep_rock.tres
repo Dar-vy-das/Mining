@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="BiomeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/biome_data.gd" id="1_biome"]
+
+[resource]
+script = ExtResource("1_biome")
+display_name = "Deep Rock"
+start_depth = 150
+block_weights = {2: 12.0, 3: 48.0, 4: 30.0, 5: 3.0, 6: 1.5}
+cave_threshold = 0.3
+background_color = Color(0.11, 0.1, 0.12, 1)

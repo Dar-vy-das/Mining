@@ -1,32 +1,37 @@
 class_name Terrain
 extends TileMapLayer
-## Grid of diggable blocks. Row 0 is the surface; rows grow downward.
-## If no TileSet is assigned, a placeholder one is generated (one tile per Block,
-## atlas x = Block value), so real art can replace it later.
+## Endless grid of diggable blocks, generated in rows as the player descends
+## and pruned above the Collapse. Row 0 is the surface; rows grow downward.
+## Depth layers come from BiomeData resources in res://data/biomes/.
+## If no TileSet is assigned, a placeholder one is generated (atlas x = Block).
 
-enum Block { GRASS, DIRT, CLAY, STONE, BEDROCK }
+enum Block { GRASS, DIRT, CLAY, STONE, GRANITE, BEDROCK, FUEL }
 
 const BLOCK_SIZE := 80
+const BIOME_DIR := "res://data/biomes/"
 
 ## Per-block data, keyed by Block. dig_time <= 0 means unbreakable.
 const BLOCK_DATA := {
-	Block.GRASS: {"color": Color(0.36, 0.62, 0.23), "dig_time": 0.25},
-	Block.DIRT: {"color": Color(0.55, 0.36, 0.2), "dig_time": 0.3},
-	Block.CLAY: {"color": Color(0.66, 0.42, 0.3), "dig_time": 0.5},
-	Block.STONE: {"color": Color(0.45, 0.45, 0.48), "dig_time": 0.9},
-	Block.BEDROCK: {"color": Color(0.17, 0.16, 0.2), "dig_time": 0.0},
+	Block.GRASS: {"color": Color(0.36, 0.62, 0.23), "dig_time": 0.25, "xp": 1},
+	Block.DIRT: {"color": Color(0.55, 0.36, 0.2), "dig_time": 0.3, "xp": 1},
+	Block.CLAY: {"color": Color(0.66, 0.42, 0.3), "dig_time": 0.5, "xp": 2},
+	Block.STONE: {"color": Color(0.45, 0.45, 0.48), "dig_time": 0.9, "xp": 3},
+	Block.GRANITE: {"color": Color(0.5, 0.33, 0.38), "dig_time": 1.6, "xp": 5},
+	Block.BEDROCK: {"color": Color(0.17, 0.16, 0.2), "dig_time": 0.0, "xp": 0},
+	Block.FUEL: {"color": Color(0.55, 0.36, 0.2), "dig_time": 0.2, "xp": 0, "fuel": 30.0},
 }
 
-const BACKGROUND_COLOR := Color(0.16, 0.11, 0.08)
-
-## World size in blocks.
+## World width in blocks (including the two bedrock walls).
 @export var width := 48
-@export var depth := 300
 ## Height of the side walls above the surface, in blocks.
 @export var wall_height := 12
-## 0 = random world each run.
-@export var world_seed := 0
 
+var biomes: Array[BiomeData] = []
+
+var _rng := RandomNumberGenerator.new()
+var _noise := FastNoiseLite.new()
+var _generated_to := 0  # first row not generated yet
+var _pruned_to := 0     # first row not pruned yet
 var _dig_cell := Vector2i.ZERO
 var _dig_progress := 0.0
 var _background := Node2D.new()
@@ -36,28 +41,50 @@ var _overlay := Node2D.new()
 func _ready() -> void:
 	if tile_set == null:
 		tile_set = _build_placeholder_tileset()
+	_load_biomes()
 	_background.z_index = -1
 	_background.draw.connect(_draw_background)
 	add_child(_background)
 	_overlay.z_index = 1
 	_overlay.draw.connect(_draw_overlay)
 	add_child(_overlay)
-	generate()
 
 
-func generate() -> void:
+## Clears and starts a new world from a seed.
+func setup(world_seed: int) -> void:
 	clear()
-	var rng := RandomNumberGenerator.new()
-	if world_seed != 0:
-		rng.seed = world_seed
-	else:
-		rng.randomize()
-	for x in width:
-		for y in range(-wall_height, depth):
-			var block := _pick_block(x, y, rng)
-			if block != -1:
-				set_cell(Vector2i(x, y), 0, Vector2i(block, 0))
+	_rng.seed = world_seed
+	_noise.seed = world_seed
+	_noise.frequency = 0.07
+	_generated_to = -wall_height
+	_pruned_to = -wall_height
+	ensure_generated(40)
+
+
+## Generates rows until `row` (exclusive) exists.
+func ensure_generated(row: int) -> void:
+	if row <= _generated_to:
+		return
+	while _generated_to < row:
+		_generate_row(_generated_to)
+		_generated_to += 1
 	_background.queue_redraw()
+
+
+## Removes every row above `row` (buried by the Collapse).
+func prune_above(row: int) -> void:
+	while _pruned_to < mini(row, _generated_to):
+		for x in width:
+			erase_cell(Vector2i(x, _pruned_to))
+		_pruned_to += 1
+
+
+func biome_at(row: int) -> BiomeData:
+	var result: BiomeData = biomes[0] if biomes else null
+	for biome in biomes:
+		if biome.start_depth <= row:
+			result = biome
+	return result
 
 
 # --- Queries -----------------------------------------------------------------
@@ -100,10 +127,8 @@ func spawn_position() -> Vector2:
 	return cell_center(Vector2i(int(width / 2.0), -1))
 
 
-## World area covered by the terrain, including the walls above the surface.
-func world_bounds() -> Rect2:
-	var top_left := to_global(Vector2(0, -wall_height * BLOCK_SIZE))
-	return Rect2(top_left, Vector2(width, depth + wall_height) * BLOCK_SIZE)
+func world_width() -> float:
+	return width * BLOCK_SIZE
 
 
 # --- Digging -----------------------------------------------------------------
@@ -119,35 +144,57 @@ func clear_dig_progress() -> void:
 	_overlay.queue_redraw()
 
 
-func remove_block(cell: Vector2i) -> void:
+## Removes a block and publishes "block_dug".
+## source: &"drill" (player's drill) or &"skill" (skill effects; won't re-trigger drill skills).
+func remove_block(cell: Vector2i, source: StringName = &"drill", direction := Vector2i.ZERO) -> bool:
 	var block := get_block(cell)
 	if block == -1:
-		return
+		return false
 	erase_cell(cell)
-	clear_dig_progress()
-	Events.publish(&"block_dug", {"cell": cell, "block": block})
+	if cell == _dig_cell:
+		clear_dig_progress()
+	Events.publish(&"block_dug", {"cell": cell, "block": block, "source": source, "direction": direction})
+	return true
 
 
 # --- Generation & drawing ----------------------------------------------------
 
-func _pick_block(x: int, y: int, rng: RandomNumberGenerator) -> int:
-	if x == 0 or x == width - 1 or y == depth - 1:
-		return Block.BEDROCK
-	if y < 0:
-		return -1
-	if y == 0:
-		return Block.GRASS
-	var stone_chance := clampf((y - 4) / 80.0, 0.0, 0.55)
-	var roll := rng.randf()
-	if roll < stone_chance:
-		return Block.STONE
-	if y > 2 and roll < stone_chance + 0.2:
-		return Block.CLAY
-	return Block.DIRT
+func _load_biomes() -> void:
+	biomes.clear()
+	for file in ResourceLoader.list_directory(BIOME_DIR):
+		if file.ends_with(".tres") or file.ends_with(".res"):
+			biomes.append(load(BIOME_DIR + file))
+	biomes.sort_custom(func(a: BiomeData, b: BiomeData) -> bool: return a.start_depth < b.start_depth)
+	assert(not biomes.is_empty(), "No biomes found in " + BIOME_DIR)
+
+
+func _generate_row(y: int) -> void:
+	var biome := biome_at(y)
+	var keys := biome.block_weights.keys()
+	var weights := biome.block_weights.values()
+	for x in width:
+		var block := -1
+		if x == 0 or x == width - 1:
+			block = Block.BEDROCK
+		elif y == 0:
+			block = Block.GRASS
+		elif y > 0:
+			var is_cave := y > 4 and _noise.get_noise_2d(x, y) > biome.cave_threshold
+			if not is_cave:
+				var i := WeightedRandom.pick_index(weights, _rng)
+				block = int(keys[i]) if i != -1 else Block.DIRT
+		if block != -1:
+			set_cell(Vector2i(x, y), 0, Vector2i(block, 0))
 
 
 func _draw_background() -> void:
-	_background.draw_rect(Rect2(Vector2.ZERO, Vector2(width, depth) * BLOCK_SIZE), BACKGROUND_COLOR)
+	for i in biomes.size():
+		var top := maxi(biomes[i].start_depth, 0)
+		var bottom := biomes[i + 1].start_depth if i + 1 < biomes.size() else _generated_to
+		bottom = mini(bottom, _generated_to)
+		if bottom > top:
+			_background.draw_rect(Rect2(0, top * BLOCK_SIZE, width * BLOCK_SIZE, (bottom - top) * BLOCK_SIZE),
+					biomes[i].background_color)
 
 
 func _draw_overlay() -> void:
@@ -181,10 +228,22 @@ func _build_placeholder_tileset() -> TileSet:
 			var p := Vector2i(rng.randi_range(8, BLOCK_SIZE - 14), rng.randi_range(8, BLOCK_SIZE - 14))
 			var speck := base.darkened(0.15) if i % 2 == 0 else base.lightened(0.12)
 			image.fill_rect(Rect2i(ox + p.x, p.y, 6, 6), speck)
-		if block == Block.GRASS:
-			var green: Color = BLOCK_DATA[Block.GRASS].color
-			image.fill_rect(Rect2i(ox, 0, BLOCK_SIZE, 22), green)
-			image.fill_rect(Rect2i(ox, 22, BLOCK_SIZE, 4), green.darkened(0.3))
+		match block:
+			Block.GRASS:
+				var green: Color = BLOCK_DATA[Block.GRASS].color
+				image.fill_rect(Rect2i(ox, 0, BLOCK_SIZE, 22), green)
+				image.fill_rect(Rect2i(ox, 22, BLOCK_SIZE, 4), green.darkened(0.3))
+			Block.FUEL:
+				# Red jerry can.
+				image.fill_rect(Rect2i(ox + 22, 18, 36, 46), Color(0.55, 0.05, 0.05))
+				image.fill_rect(Rect2i(ox + 25, 21, 30, 40), Color(0.9, 0.15, 0.1))
+				image.fill_rect(Rect2i(ox + 44, 10, 10, 10), Color(0.25, 0.25, 0.25))
+				image.fill_rect(Rect2i(ox + 30, 34, 20, 4), Color(1, 0.85, 0.3))
+				image.fill_rect(Rect2i(ox + 38, 26, 4, 20), Color(1, 0.85, 0.3))
+			Block.BEDROCK:
+				for i in 6:
+					var q := Vector2i(rng.randi_range(6, BLOCK_SIZE - 26), rng.randi_range(6, BLOCK_SIZE - 26))
+					image.fill_rect(Rect2i(ox + q.x, q.y, 20, 4), base.lightened(0.15))
 
 	var source := TileSetAtlasSource.new()
 	source.texture = ImageTexture.create_from_image(image)

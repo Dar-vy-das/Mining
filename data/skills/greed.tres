@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="SkillData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/skills/skill_data.gd" id="1_data"]
+[ext_resource type="Script" path="res://scripts/skills/effects/greed.gd" id="2_effect"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"greed"
+display_name = "Greed"
+description = "+60% XP, but the collapse moves 10% faster."
+rarity = 1
+max_level = 2
+effect = ExtResource("2_effect")
+tags = PackedStringArray("xp", "risk")

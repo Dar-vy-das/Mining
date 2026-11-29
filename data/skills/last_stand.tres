@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="SkillData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/skills/skill_data.gd" id="1_data"]
+[ext_resource type="Script" path="res://scripts/skills/effects/last_stand.gd" id="2_effect"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"last_stand"
+display_name = "Last Stand"
+description = "Once per run: when hull drops below 25% (even from a fatal hit), repair to 50% and dig instantly for 5 seconds."
+rarity = 2
+max_level = 1
+effect = ExtResource("2_effect")
+tags = PackedStringArray("survival")

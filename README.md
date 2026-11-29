@@ -1,6 +1,20 @@
 # Mining
 
-A 2D mobile mining game made with Godot 4.7, targeting iOS and Android (other platforms later). Dig down with a mining car.
+A 2D mobile mining game made with Godot 4.7, targeting iOS and Android (other platforms later). Dig down with a mining car in a roguelike run that gets harder until you lose.
+
+## Run loop
+
+- **Lose conditions:** hull reaches 0 (fall damage, later hazards), fuel runs out, or the **Collapse** (cave-in from above, accelerating, never more than 14 m behind) catches you.
+- **Fuel:** drains while idle/driving/digging/thrusting; refill from red fuel caches in the ground.
+- **XP:** from dug blocks (harder = more) and new depth. Each level-up pauses the game and offers **3 skills**.
+- **Depth layers** (`data/biomes/`): Topsoil → Caverns (caves, granite) → Deep Rock → Magma Belt. Deeper = harder blocks, fewer fuel caches, more caves.
+- Terrain is endless: rows are generated ahead of the player and pruned above the Collapse.
+
+## Adding content
+
+- **Skill:** add `scripts/skills/effects/<id>.gd` (extends `Skill`, override `_on_level` and/or subscribe to `Events`) and `data/skills/<id>.tres` (a `SkillData`). It joins the pool automatically.
+- **Biome:** add a `BiomeData` `.tres` to `data/biomes/` with a `start_depth`, block weights and cave threshold.
+- Useful events: `block_dug {cell, block, source, direction}`, `player_landed {impact_speed, fall_blocks, cell}`, `player_damaged {amount, hull, max_hull}`, `skill_acquired`, `ability_unlocked`.
 
 ## Screen & scaling
 
@@ -20,6 +34,7 @@ A 2D mobile mining game made with Godot 4.7, targeting iOS and Android (other pl
 | Move / dig left | ◀ button | A / ← |
 | Move / dig right | ▶ button | D / → |
 | Dig down | ▼ button | S / ↓ |
+| Thrust (Thrusters skill) | ▲ button | W / ↑ / Space |
 
 Driving into a block digs it; harder blocks (clay, stone) take longer, bedrock can't be dug.
 
@@ -40,8 +55,10 @@ Open `project.godot` in Godot 4.7+.
 | `addons/framework/` | Shared framework ([Dar-vy-das/Framework](https://github.com/Dar-vy-das/Framework)), git submodule |
 | `scenes/game/game.tscn` | Main gameplay scene (terrain, player, HUD) |
 | `scenes/player/player.tscn` | Mining car |
+| `scenes/ui/hud.tscn` | HUD: depth, hull, fuel, XP, collapse distance, touch controls |
+| `data/` | Biomes and skills (`.tres`), loaded automatically |
 | `scripts/` | Game-specific GDScript (`world/terrain.gd`, `player/player.gd`, …) |
-| `tests/` | Smoke test: `godot --headless res://tests/smoke_test.tscn` |
+| `tests/` | Smoke test (movement, digging, fuel, level-up, all skills, collapse, game over): `godot --headless res://tests/smoke_test.tscn` |
 | `assets/` | Sprites, audio, fonts |
 
 ## Working on the framework
