@@ -45,9 +45,9 @@ Core loop: **dig down → earn money from ores and crystals → level up for mor
 
 | Action | Touch | Keyboard |
 |---|---|---|
-| Move / dig left | ◀ button | A / ← |
-| Move / dig right | ▶ button | D / → |
-| Dig down | ▼ button | S / ↓ |
+| Move / dig left | — | A / ← |
+| Move / dig right | — | D / → |
+| Dig down | — | S / ↓ |
 
 Driving into a block digs it; harder blocks (clay, stone) take longer, bedrock can't be dug.
 
@@ -69,7 +69,7 @@ Open `project.godot` in Godot 4.7+.
 | `scenes/menu/workshop.tscn` | Start screen: Workshop upgrades + start dive |
 | `scenes/game/game.tscn` | Gameplay scene (terrain, collapse, player, skills, HUD) |
 | `scenes/player/player.tscn` | Mining car |
-| `scenes/ui/hud.tscn` | HUD: depth, money, hull, fuel, XP, collapse distance, touch controls |
+| `scenes/ui/hud.tscn` | HUD: depth, money, hull, fuel, XP, collapse distance |
 | `data/` | Biomes and skills (`.tres`), loaded automatically |
 | `scripts/` | Game-specific GDScript (`world/terrain.gd`, `player/player.gd`, …) |
 | `tests/` | Smoke test (movement, digging, fuel, ore/crystal generation, money from mining, level-up skills and locks, collapse, banking, workshop): `godot --headless res://tests/smoke_test.tscn` |
