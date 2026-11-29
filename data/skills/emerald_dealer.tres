@@ -5,11 +5,11 @@
 
 [resource]
 script = ExtResource("1_data")
-id = &"clay_trader"
-display_name = "Clay Trader"
-description = "Clay sells for 50% more."
-rarity = 0
+id = &"emerald_dealer"
+display_name = "Emerald Dealer"
+description = "Emeralds pay 40% more."
+rarity = 1
 max_level = 3
 pool = 0
-stat_modifiers = Array[Dictionary]([{"stat": &"value_soil", "add": 0.0, "mult": 0.5}])
+stat_modifiers = Array[Dictionary]([{"stat": &"value_bonus_emerald", "add": 0.4, "mult": 0.0}])
 effect = ExtResource("2_effect")

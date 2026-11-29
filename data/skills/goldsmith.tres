@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="SkillData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/skills/skill_data.gd" id="1_data"]
+[ext_resource type="Script" path="res://scripts/skills/effects/stat_bonus.gd" id="2_effect"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"goldsmith"
+display_name = "Goldsmith"
+description = "Gold ore pays 40% more."
+rarity = 1
+max_level = 3
+pool = 0
+stat_modifiers = Array[Dictionary]([{"stat": &"value_bonus_gold", "add": 0.4, "mult": 0.0}])
+effect = ExtResource("2_effect")

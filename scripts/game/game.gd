@@ -5,8 +5,6 @@ extends Node2D
 ## Rows generated ahead of the player.
 const GENERATE_AHEAD := 40
 const WORKSHOP_SCENE := "res://scenes/menu/workshop.tscn"
-## Share of the unsold cargo value banked when the run ends.
-const UNSOLD_CARGO_SHARE := 0.5
 
 ## 0 = random seed each run.
 @export var run_seed := 0
@@ -20,7 +18,6 @@ const UNSOLD_CARGO_SHARE := 0.5
 @onready var _hud = $HUD
 @onready var _level_up: LevelUpScreen = $LevelUpScreen
 @onready var _dialog: EventDialog = $EventDialog
-@onready var _inventory: InventoryScreen = $InventoryScreen
 @onready var _game_over: GameOverScreen = $GameOverScreen
 
 
@@ -40,7 +37,6 @@ func _ready() -> void:
 	_events.setup(_player, _terrain, _skills, _dialog, _level_up, _collapse, Run.seed)
 	_events.interact_target_changed.connect(_hud.show_interact)
 	_hud.bind(_player, _collapse)
-	_inventory.bind(_player)
 
 	_camera.limit_left = int(_terrain.global_position.x)
 	_camera.limit_right = int(_terrain.global_position.x + _terrain.world_width())
@@ -53,14 +49,6 @@ func _ready() -> void:
 	_player.died.connect(Run.end)
 	_game_over.restart_requested.connect(_restart)
 	_game_over.workshop_requested.connect(_to_workshop)
-
-
-func _process(_delta: float) -> void:
-	if Input.is_action_just_pressed(&"inventory") and not Run.is_over:
-		if _inventory.is_open():
-			_inventory.close()
-		elif not get_tree().paused:
-			_inventory.open()
 
 
 func _physics_process(_delta: float) -> void:
@@ -85,14 +73,14 @@ func _on_block_dug(payload: Dictionary) -> void:
 		_player.add_fuel(fuel)
 	if payload.block == Terrain.Block.FUEL:
 		Fx.burst(self, at, 50.0, Color(1, 0.75, 0.2))
-	elif data.has("ore") and payload.source == &"drill":
+	elif data.has("ore"):
 		Fx.burst(self, at, 30.0, data.ore)
 	if data.has("item"):
-		if _player.cargo.add(data.item) > 0:
-			if data.has("gem"):
-				Fx.burst(self, at, 40.0, data.gem)
-		elif payload.source == &"drill":
-			Fx.float_text(self, at, "CARGO FULL", Color(1, 0.4, 0.3))
+		var value := Items.value_of(data.item, stats)
+		Run.add_money(value)
+		Fx.float_text(self, at, "+$%d" % value, Color(0.5, 1, 0.55))
+		if data.has("gem"):
+			Fx.burst(self, at, 40.0, data.gem)
 	if data.has("key"):
 		Run.add_key()
 		Fx.burst(self, at, 60.0, Color(1, 0.85, 0.3))
@@ -105,10 +93,8 @@ func _on_leveled_up(_level: int) -> void:
 func _on_run_ended(reason: String) -> void:
 	_level_up.close()
 	_dialog.close()
-	_inventory.close()
 	get_tree().paused = true
-	var salvage := roundi(Items.cargo_value(_player.cargo, _player.stats) * UNSOLD_CARGO_SHARE)
-	var banked := Run.money + salvage
+	var banked := Run.money
 	Profile.bank_run(banked, Run.max_depth)
 	_game_over.show_result(reason, _skills.owned_skills().size(), banked)
 

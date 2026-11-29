@@ -19,13 +19,13 @@ const BIOME_DIR := "res://data/biomes/"
 
 ## Per-block data, keyed by Block.
 ##   dig_time <= 0: unbreakable.  material: soil / rock / crystal / ore (per-material stats).
-##   item: resource added to the cargo hold (see Items).  gem / ore: placeholder art colour.
+##   item: valuable resource paid out when mined (see Items).  gem / ore: placeholder art colour.
 const BLOCK_DATA := {
 	Block.GRASS: {"color": Color(0.36, 0.62, 0.23), "dig_time": 0.25, "xp": 1, "material": &"soil"},
 	Block.DIRT: {"color": Color(0.55, 0.36, 0.2), "dig_time": 0.3, "xp": 1, "material": &"soil"},
-	Block.CLAY: {"color": Color(0.66, 0.42, 0.3), "dig_time": 0.5, "xp": 2, "material": &"soil", "item": &"clay"},
-	Block.STONE: {"color": Color(0.45, 0.45, 0.48), "dig_time": 0.9, "xp": 3, "material": &"rock", "item": &"stone"},
-	Block.GRANITE: {"color": Color(0.5, 0.33, 0.38), "dig_time": 1.6, "xp": 5, "material": &"rock", "item": &"granite"},
+	Block.CLAY: {"color": Color(0.66, 0.42, 0.3), "dig_time": 0.5, "xp": 2, "material": &"soil"},
+	Block.STONE: {"color": Color(0.45, 0.45, 0.48), "dig_time": 0.9, "xp": 3, "material": &"rock"},
+	Block.GRANITE: {"color": Color(0.5, 0.33, 0.38), "dig_time": 1.6, "xp": 5, "material": &"rock"},
 	Block.BEDROCK: {"color": Color(0.17, 0.16, 0.2), "dig_time": 0.0, "xp": 0, "material": &"rock"},
 	Block.FUEL: {"color": Color(0.55, 0.36, 0.2), "dig_time": 0.2, "xp": 0, "material": &"soil", "fuel": 30.0},
 	Block.QUARTZ: {"color": Color(0.55, 0.36, 0.2), "dig_time": 0.35, "xp": 2, "material": &"crystal",

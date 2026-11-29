@@ -14,7 +14,6 @@ var _ability_label := "USE"
 @onready var _collapse_label: Label = %CollapseLabel
 @onready var _thrust_anchor: Control = %ThrustAnchor
 @onready var _money_label: Label = %MoneyLabel
-@onready var _cargo_bar: StatBar = %CargoBar
 @onready var _ability_anchor: Control = %AbilityAnchor
 @onready var _ability_button: TouchActionButton = %AbilityButton
 @onready var _key_label: Label = %KeyLabel
@@ -32,9 +31,7 @@ func bind(player: Player, collapse: Collapse) -> void:
 	Events.subscribe(&"ability_cooldown", _on_ability_cooldown)
 	Run.money_changed.connect(_on_money_changed)
 	Run.keys_changed.connect(_on_keys_changed)
-	player.cargo.changed.connect(_on_cargo_changed)
 	_on_money_changed(Run.money)
-	_on_cargo_changed()
 	_ability_anchor.visible = false
 	_on_keys_changed(Run.keys)
 	show_interact(null)
@@ -82,12 +79,6 @@ func show_interact(event: GameEvent) -> void:
 
 func _on_money_changed(money: int) -> void:
 	_money_label.text = "$%d" % money
-
-
-func _on_cargo_changed() -> void:
-	_cargo_bar.max_value = _player.cargo.capacity
-	_cargo_bar.value = _player.cargo.used()
-	_cargo_bar.fill_color = Color(0.9, 0.3, 0.2) if _player.cargo.is_full() else Color(0.45, 0.75, 0.45)
 
 
 func _on_ability_cooldown(payload: Dictionary) -> void:

@@ -1,13 +1,10 @@
 class_name Items
 extends RefCounted
-## Resources the machine collects into its cargo hold and sells at shops.
-## Blocks name their item in Terrain.BLOCK_DATA ("item").
+## Valuable resources (ores and crystals). Mining one pays its value in money
+## immediately. Blocks name their item in Terrain.BLOCK_DATA ("item").
 
 ## min_depth: crystals and ores never generate above this depth (metres).
 const DATA := {
-	&"clay": {"name": "Clay", "value": 1, "material": &"soil", "color": Color(0.66, 0.42, 0.3)},
-	&"stone": {"name": "Stone", "value": 2, "material": &"rock", "color": Color(0.55, 0.55, 0.58)},
-	&"granite": {"name": "Granite", "value": 5, "material": &"rock", "color": Color(0.6, 0.4, 0.45)},
 	&"quartz": {"name": "Quartz", "value": 8, "material": &"crystal", "color": Color(0.95, 0.9, 1.0), "min_depth": 0},
 	&"topaz": {"name": "Topaz", "value": 14, "material": &"crystal", "color": Color(1.0, 0.75, 0.2), "min_depth": 15},
 	&"amethyst": {"name": "Amethyst", "value": 25, "material": &"crystal", "color": Color(0.7, 0.4, 0.95), "min_depth": 40},
@@ -54,16 +51,10 @@ static func color(id: StringName) -> Color:
 	return DATA[id].color
 
 
-## Sell price of one unit, including the player's sell-value bonuses.
-static func sell_value(id: StringName, stats: StatBlock) -> int:
+## Money paid for mining one unit, including the player's income bonuses:
+## sell_value (all) x value_<material> x (1 + value_bonus_<item>).
+static func value_of(id: StringName, stats: StatBlock) -> int:
 	var def: Dictionary = DATA[id]
-	var mult := stats.get_value(&"sell_value") * stats.get_value(StringName("value_" + def.material))
+	var mult := stats.get_value(&"sell_value") * stats.get_value(StringName("value_" + def.material)) \
+			* (1.0 + stats.get_value(StringName("value_bonus_" + id)))
 	return maxi(1, roundi(def.value * mult))
-
-
-## Total sell price of everything in the inventory.
-static func cargo_value(cargo: Inventory, stats: StatBlock) -> int:
-	var total := 0
-	for id: StringName in cargo.ids():
-		total += sell_value(id, stats) * cargo.count(id)
-	return total

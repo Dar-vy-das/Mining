@@ -7,7 +7,7 @@
 script = ExtResource("1_data")
 id = &"gem_appraiser"
 display_name = "Gem Appraiser"
-description = "Crystals sell for 15% more."
+description = "Crystals pay 15% more."
 rarity = 0
 max_level = 5
 pool = 0

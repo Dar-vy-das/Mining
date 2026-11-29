@@ -25,7 +25,6 @@ func _ready() -> void:
 	var game_over: GameOverScreen = game.get_node("GameOverScreen")
 	var director: EventDirector = game.get_node("EventDirector")
 	var dialog: EventDialog = game.get_node("EventDialog")
-	var inventory: InventoryScreen = game.get_node("InventoryScreen")
 	# No natural level-ups while testing movement.
 	player.stats.set_base(&"xp_gain", 0.0)
 
@@ -97,7 +96,13 @@ func _ready() -> void:
 	for i in 30:
 		for data in skills.offer(3):
 			basic_only = basic_only and data.pool == SkillData.Pool.LEVEL_UP
-	_check(basic_only, "level-up offers only basic skills")
+	_check(basic_only, "level-up offers only economic skills")
+	var econ_only := true
+	for data in skills.pool:
+		if data.pool == SkillData.Pool.LEVEL_UP:
+			for mod: Dictionary in data.stat_modifiers:
+				econ_only = econ_only and (String(mod.stat).begins_with("value") or mod.stat == &"sell_value")
+	_check(econ_only, "level-up skills only change income")
 	var event_only := true
 	for data in skills.offer(9, SkillData.Pool.EVENT):
 		event_only = event_only and data.pool == SkillData.Pool.EVENT
@@ -114,44 +119,38 @@ func _ready() -> void:
 				skills.acquire(data)
 	_check(skills.owned_skills().size() == skills.pool.size(), "all %d skills acquired" % skills.pool.size())
 	_check(player.stats.get_value(&"thrust") > 0.0, "thrusters skill enables thrust")
-	_check(player.stats.get_value(&"value_rock") > 1.0 and player.stats.get_value(&"fuel_per_rock") > 0.0, "basic skills change material stats")
+	_check(player.stats.get_value(&"value_ore") > 1.0 and player.stats.get_value(&"fuel_per_rock") > 0.0, "economic and shop skills change stats")
 	_check(is_equal_approx(collapse.speed_multiplier, 1.0), "no skill changes the collapse")
 	await _frames(10)
 
-	# --- Cargo ---
-	player.cargo.clear()
+	# --- Money from mining ---
 	var probe := terrain.cell_at(player.global_position) + Vector2i(0, 6)
 	terrain.set_block(probe, Terrain.Block.RUBY)
-	var fuel_mid := player.fuel
 	player.fuel = player.max_fuel() * 0.5
-	fuel_mid = player.fuel
+	var fuel_mid := player.fuel
+	var money_before := Run.money
 	terrain.remove_block(probe, &"skill")
-	_check(player.cargo.count(&"ruby") == 1, "digging a crystal puts it in cargo")
+	var ruby_pay := Run.money - money_before
+	_check(ruby_pay > Items.DATA.ruby.value, "mining a ruby pays money with bonuses (+$%d)" % ruby_pay)
 	_check(player.fuel > fuel_mid, "crystal siphon gives fuel")
-	terrain.set_block(probe, Terrain.Block.DIRT)
+	money_before = Run.money
+	terrain.set_block(probe, Terrain.Block.GOLD)
 	terrain.remove_block(probe, &"skill")
-	_check(player.cargo.used() == 1, "dirt is not collected")
-	player.cargo.add(&"stone", 1000)
-	_check(player.cargo.is_full(), "cargo has a capacity (%d)" % player.cargo.capacity)
-	terrain.set_block(probe, Terrain.Block.QUARTZ)
-	terrain.remove_block(probe, &"skill")
-	_check(player.cargo.count(&"quartz") == 0, "full cargo can't take more")
-	_check(Items.sell_value(&"stone", player.stats) > Items.DATA.stone.value, "stone appraiser raises stone price")
-	player.cargo.remove(&"stone", 5)
+	_check(Run.money > money_before, "mining gold pays money")
+	money_before = Run.money
+	for b in [Terrain.Block.DIRT, Terrain.Block.STONE, Terrain.Block.GRANITE, Terrain.Block.CLAY]:
+		terrain.set_block(probe, b)
+		terrain.remove_block(probe, &"skill")
+	_check(Run.money == money_before, "dirt, clay, stone and granite pay nothing")
 	terrain.set_block(probe, Terrain.Block.STONE)
 	var rock_before := player.dig_speed(probe)
 	player.stats.add_modifier(&"dig_rock", 0.0, 1.0, &"test")
 	var rock_after := player.dig_speed(probe)
 	terrain.set_block(probe, Terrain.Block.DIRT)
 	var soil_speed := player.dig_speed(probe)
-	player.stats.add_modifier(&"dig_soil", 0.0, 0.0, &"test")
 	player.stats.remove_source(&"test")
 	_check(rock_after > rock_before and is_equal_approx(player.dig_speed(probe), soil_speed), "dig speed bonus applies per material")
 	terrain.set_block(probe, -1)
-	inventory.open()
-	_check(inventory.is_open() and get_tree().paused, "inventory screen opens and pauses")
-	inventory.close()
-	_check(not get_tree().paused, "inventory closes")
 
 	# --- Events ---
 	terrain.ensure_generated(terrain.generated_to() + 300)
@@ -160,17 +159,28 @@ func _ready() -> void:
 		placed[e.data.id] = true
 	_check(director.pool.size() == 7, "event pool loaded (%d)" % director.pool.size())
 	_check(placed.has(&"shop"), "a shop is placed: %s" % ", ".join(placed.keys()))
-	# Shop sells the cargo.
+	# Shop sells upgrades for money.
 	var shop_data: EventData = director.pool.filter(func(d: EventData) -> bool: return d.id == &"shop")[0]
 	var row := terrain.generated_to() - 8
+	for data in skills.pool:
+		if data.pool == SkillData.Pool.SHOP:
+			skills.remove(data.id)  # all were maxed above; reset so the shop has stock
 	var shop := director.spawn_event(shop_data, Rect2i(Vector2i(5, row), shop_data.room_size))
-	var expected := Items.cargo_value(player.cargo, player.stats)
-	var money_before := Run.money
+	Run.money = 100000
 	shop.interact()
 	await get_tree().create_timer(EventDialog.INPUT_DELAY + 0.05, true).timeout
+	dialog.choose(2)  # Machine upgrades
+	await _frames(2)
+	_check(dialog.is_open(), "shop opens its upgrade list")
+	var stocked: SkillData = shop._stock[0]
+	var level0 := skills.level_of(stocked.id)
+	var cost0: int = shop.upgrade_cost(stocked)
+	var money0 := Run.money
+	await get_tree().create_timer(EventDialog.INPUT_DELAY + 0.05, true).timeout
 	dialog.choose(0)
-	await _frames(3)
-	_check(player.cargo.is_empty() and Run.money == money_before + expected, "shop buys the cargo (+$%d)" % expected)
+	await _frames(2)
+	_check(skills.level_of(stocked.id) == level0 + 1 and Run.money == money0 - cost0, "buying an upgrade costs $%d and levels it" % cost0)
+	_check(shop.upgrade_cost(stocked) > cost0, "upgrade price rises after buying")
 	dialog.close()
 	row -= 4
 	# Exercise every event type via a fresh room.
@@ -218,16 +228,15 @@ func _ready() -> void:
 	for e in director.events():
 		e.queue_free()  # stop e.g. an Abandoned Driller still boring
 	await _frames(2)
-	player.cargo.clear()
-	player.cargo.add(&"diamond", 2)
-	var bank_expected := Run.money + roundi(Items.cargo_value(player.cargo, player.stats) * 0.5)
+	Run.money = 321
+	var bank_expected := Run.money
 	collapse.front_y = player.top_y() + 1.0
 	await _frames(3)
 	_check(player.is_dead and Run.is_over, "collapse crushes the player")
 	_check(Run.end_reason.contains("collapse"), "end reason mentions the collapse")
 	await _frames(2)
 	_check(game_over.visible and get_tree().paused, "game over screen shown and game paused")
-	_check(Profile.money == bank_expected and Profile.runs == 1, "money + half of unsold cargo banked ($%d)" % bank_expected)
+	_check(Profile.money == bank_expected and Profile.runs == 1, "leftover money banked ($%d)" % bank_expected)
 
 	# --- Workshop upgrades ---
 	Profile.money = 10000

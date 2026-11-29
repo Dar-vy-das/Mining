@@ -5,11 +5,11 @@
 
 [resource]
 script = ExtResource("1_data")
-id = &"metallurgist"
-display_name = "Metallurgist"
-description = "+30% XP from ores."
-rarity = 0
-max_level = 5
+id = &"platinum_dealer"
+display_name = "Platinum Dealer"
+description = "Platinum ore pays 40% more."
+rarity = 2
+max_level = 3
 pool = 0
-stat_modifiers = Array[Dictionary]([{"stat": &"xp_ore", "add": 0.0, "mult": 0.3}])
+stat_modifiers = Array[Dictionary]([{"stat": &"value_bonus_platinum", "add": 0.4, "mult": 0.0}])
 effect = ExtResource("2_effect")

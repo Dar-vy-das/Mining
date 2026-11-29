@@ -5,11 +5,11 @@
 
 [resource]
 script = ExtResource("1_data")
-id = &"geologist"
-display_name = "Geologist"
-description = "+30% XP from stone and granite."
+id = &"iron_monger"
+display_name = "Iron Monger"
+description = "Iron ore pays 40% more."
 rarity = 0
-max_level = 5
+max_level = 3
 pool = 0
-stat_modifiers = Array[Dictionary]([{"stat": &"xp_rock", "add": 0.0, "mult": 0.3}])
+stat_modifiers = Array[Dictionary]([{"stat": &"value_bonus_iron", "add": 0.4, "mult": 0.0}])
 effect = ExtResource("2_effect")

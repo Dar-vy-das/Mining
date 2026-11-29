@@ -7,7 +7,7 @@
 script = ExtResource("1_data")
 id = &"ore_appraiser"
 display_name = "Ore Appraiser"
-description = "Ores sell for 20% more."
+description = "Ores pay 20% more."
 rarity = 0
 max_level = 5
 pool = 0

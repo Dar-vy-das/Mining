@@ -1,6 +1,6 @@
 extends Skill
-## Rock blocks you drill have a 10% chance to hide a geode: a random crystal
-## goes into the cargo hold (one of the 3 best crystals for the current depth).
+## Rock blocks you drill have a 10% chance to hide a geode, paying out one of
+## the 3 best crystals for the current depth.
 
 const CHANCE := 0.1
 
@@ -16,5 +16,7 @@ func _on_block_dug(payload: Dictionary) -> void:
 		return
 	var allowed := Items.crystals_at(Run.depth)
 	var crystal: StringName = allowed[randi_range(maxi(0, allowed.size() - 3), allowed.size() - 1)]
-	if player.cargo.add(crystal) > 0:
-		Fx.burst(terrain, terrain.cell_center(payload.cell), 50.0, Items.color(crystal))
+	var value := Items.value_of(crystal, player.stats)
+	Run.add_money(value)
+	Fx.float_text(terrain, terrain.cell_center(payload.cell), "GEODE +$%d" % value, Items.color(crystal))
+	Fx.burst(terrain, terrain.cell_center(payload.cell), 50.0, Items.color(crystal))

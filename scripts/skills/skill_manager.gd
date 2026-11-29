@@ -62,6 +62,16 @@ func acquire(data: SkillData) -> void:
 	Events.publish(&"skill_acquired", {"id": data.id, "level": skill.level})
 
 
+## Removes an owned skill and every stat modifier it added.
+func remove(id: StringName) -> void:
+	var skill: Skill = _owned.get(id)
+	if skill == null:
+		return
+	_owned.erase(id)
+	_player.stats.remove_source(skill.source())
+	skill.queue_free()
+
+
 func _load_pool() -> void:
 	pool.clear()
 	for file in ResourceLoader.list_directory(SKILL_DIR):
