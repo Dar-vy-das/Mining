@@ -10,7 +10,7 @@ A 2D mobile mining game made with Godot 4.7, targeting iOS and Android (other pl
   - resizes live on rotation and fold/unfold.
 - One block = 80 units, so a portrait phone shows 9 blocks across.
 - HUD uses `ScreenAnchor`: margins and sizes are a fixed proportion of the screen's short side, and respect notches.
-- Desktop debug window: 450×974 (iPhone 12 aspect). Mouse emulates touch. Try other shapes with `godot --resolution 1024x1024`.
+- Desktop debug window: 900×1948 (iPhone 12 aspect, 2× for Retina screens). Mouse emulates touch. Try other shapes with `godot --resolution 1024x1024`.
 - Renderer: Compatibility (widest device support; also exports to web/desktop).
 
 ## Controls

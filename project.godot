@@ -22,8 +22,8 @@ Events="*res://addons/framework/core/event_bus.gd"
 
 window/size/viewport_width=720
 window/size/viewport_height=1558
-window/size/window_width_override=450
-window/size/window_height_override=974
+window/size/window_width_override=900
+window/size/window_height_override=1948
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=6
@@ -55,8 +55,8 @@ pointing/emulate_touch_from_mouse=true
 
 [rendering]
 
+textures/canvas_textures/default_texture_filter=0
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-textures/canvas_textures/default_texture_filter=0
 textures/vram_compression/import_etc2_astc=true
 environment/defaults/default_clear_color=Color(0.53, 0.77, 0.93, 1)
