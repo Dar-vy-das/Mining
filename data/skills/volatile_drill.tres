@@ -10,5 +10,5 @@ display_name = "Volatile Drill"
 description = "Drilled blocks have a 12% chance per level to explode, digging the blocks around them."
 rarity = 2
 max_level = 3
+pool = 1
 effect = ExtResource("2_effect")
-tags = PackedStringArray("drill", "explosive")

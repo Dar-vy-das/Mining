@@ -33,15 +33,27 @@ var stats := StatBlock.new({
 	&"dig_soil": 1.0,      # extra dig speed multiplier per material
 	&"dig_rock": 1.0,
 	&"dig_crystal": 1.0,
-	&"crystal_value": 1.0,
 	&"fuel_use": 1.0,      # fuel consumption multiplier
 	&"fall_damage": 1.0,   # fall damage multiplier
-	&"xp_gain": 1.0,
+	&"xp_gain": 1.0,       # all XP
+	&"xp_soil": 1.0,       # XP multiplier per material
+	&"xp_rock": 1.0,
+	&"xp_crystal": 1.0,
+	&"fuel_per_soil": 0.0, # fuel gained per block of a material
+	&"fuel_per_rock": 0.0,
+	&"fuel_per_crystal": 0.0,
+	&"sell_value": 1.0,    # all sell prices
+	&"value_soil": 1.0,    # sell price multiplier per material
+	&"value_rock": 1.0,
+	&"value_crystal": 1.0,
+	&"cargo_capacity": 25.0,
 	&"thrust": 0.0,        # > 0 enables thrusters
 	&"thrust_fuel_use": 1.0,
 })
 var hull := 0.0
 var fuel := 0.0
+## Cargo hold for mined resources (see Items).
+var cargo := Inventory.new(25)
 var terrain: Terrain
 var facing := 1
 var is_dead := false
@@ -58,6 +70,7 @@ var _fall_start_y := 0.0
 func _ready() -> void:
 	hull = max_hull()
 	fuel = max_fuel()
+	cargo.capacity = int(stats.get_value(&"cargo_capacity"))
 	stats.changed.connect(_on_stat_changed)
 
 
@@ -167,6 +180,8 @@ func _on_stat_changed(stat: StringName) -> void:
 		&"max_fuel":
 			fuel = minf(fuel, max_fuel())
 			fuel_changed.emit(fuel, max_fuel())
+		&"cargo_capacity":
+			cargo.capacity = int(stats.get_value(&"cargo_capacity"))
 
 
 func _on_landed(impact_speed: float) -> void:

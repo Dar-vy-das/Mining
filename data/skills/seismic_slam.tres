@@ -10,5 +10,5 @@ display_name = "Seismic Slam"
 description = "Falling 2+ blocks shatters the ground below you on landing. Halves fall damage. Wider each level."
 rarity = 1
 max_level = 3
+pool = 1
 effect = ExtResource("2_effect")
-tags = PackedStringArray("fall")

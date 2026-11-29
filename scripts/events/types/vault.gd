@@ -1,6 +1,6 @@
 extends GameEvent
-## Locked vault. A key is hidden somewhere above; opening it gives crystals
-## and a rare-or-better skill.
+## Locked vault. A key is hidden somewhere above; opening it gives money
+## and an interactive skill.
 
 
 func prompt() -> String:
@@ -20,11 +20,11 @@ func interact() -> void:
 func _open() -> void:
 	if not Run.use_key():
 		return
-	var reward := roundi((20 + Run.depth / 5.0) * player.stats.get_value(&"crystal_value"))
-	Run.add_crystals(reward)
+	var reward := roundi((80 + Run.depth * 1.5) * player.stats.get_value(&"sell_value"))
+	Run.add_money(reward)
 	Fx.burst(get_parent(), global_position, 120.0, Color(1, 0.85, 0.3), 0.6)
 	finish()
-	offer_skills("VAULT", "+%d crystals and a treasure" % reward)
+	offer_skills("VAULT", "+$%d and a treasure" % reward)
 
 
 func _draw_icon() -> void:

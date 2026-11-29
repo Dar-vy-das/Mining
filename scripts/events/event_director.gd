@@ -10,12 +10,15 @@ const EVENT_DIR := "res://data/events/"
 const MIN_GAP := 20
 const MAX_GAP := 32
 const FIRST_ROW := 14
+## A shop is guaranteed at least this often (rows).
+const MAX_ROWS_WITHOUT_SHOP := 55
 
 var pool: Array[EventData] = []
 var nearby: GameEvent
 
 var _rng := RandomNumberGenerator.new()
 var _next_row := FIRST_ROW
+var _last_shop_row := 0
 var _player: Player
 var _terrain: Terrain
 var _skills: SkillManager
@@ -85,10 +88,17 @@ func _on_rows_generated(up_to_row: int) -> void:
 			spawn_event(data, interior)
 			if data.id == &"vault":
 				_place_key(interior)
+			elif data.id == &"shop":
+				_last_shop_row = _next_row
 		_next_row += _rng.randi_range(MIN_GAP, MAX_GAP)
 
 
 func _pick_event(row: int) -> EventData:
+	if row - _last_shop_row >= MAX_ROWS_WITHOUT_SHOP:
+		var shops := pool.filter(func(e: EventData) -> bool: return e.id == &"shop")
+		if shops:
+			_last_shop_row = row
+			return shops[0]
 	var candidates := pool.filter(func(e: EventData) -> bool: return e.fits_depth(row))
 	var weights := candidates.map(func(e: EventData) -> float: return e.weight)
 	var i := WeightedRandom.pick_index(weights, _rng)

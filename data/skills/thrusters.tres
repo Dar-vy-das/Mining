@@ -10,5 +10,5 @@ display_name = "Thrusters"
 description = "Unlocks the thrust button: fly upward using fuel. Stronger and cheaper each level."
 rarity = 1
 max_level = 3
+pool = 1
 effect = ExtResource("2_effect")
-tags = PackedStringArray("mobility")

@@ -5,7 +5,7 @@ extends Node
 signal xp_changed(xp: float, needed: float, level: int)
 signal leveled_up(level: int)
 signal ended(reason: String)
-signal crystals_changed(crystals: int)
+signal money_changed(money: int)
 signal keys_changed(keys: int)
 
 var seed := 0
@@ -15,10 +15,10 @@ var elapsed := 0.0
 var depth := 0
 var max_depth := 0
 var is_over := false
-## Crystals currently held (spendable in events, banked at the end of the run).
-var crystals := 0
-## Total crystals collected this run.
-var crystals_collected := 0
+## Money currently held (from selling cargo; spent at events, banked at the end).
+var money := 0
+## Total money earned this run.
+var money_earned := 0
 var keys := 0
 var end_reason := ""
 
@@ -32,10 +32,10 @@ func reset(run_seed: int = 0) -> void:
 	max_depth = 0
 	is_over = false
 	end_reason = ""
-	crystals = 0
-	crystals_collected = 0
+	money = 0
+	money_earned = 0
 	keys = 0
-	crystals_changed.emit(crystals)
+	money_changed.emit(money)
 	keys_changed.emit(keys)
 	xp_changed.emit(xp, xp_needed(), level)
 
@@ -48,7 +48,7 @@ func _process(delta: float) -> void:
 ## XP required to go from the current level to the next.
 func xp_needed(for_level: int = level) -> float:
 	var n := for_level - 1
-	return 15.0 + n * 12.0 + pow(n, 1.6) * 3.0
+	return 30.0 + n * 25.0 + pow(n, 1.8) * 6.0
 
 
 func add_xp(amount: float) -> void:
@@ -70,19 +70,19 @@ func update_depth(metres: int) -> int:
 	return gained
 
 
-func add_crystals(amount: int) -> void:
+func add_money(amount: int) -> void:
 	if is_over or amount <= 0:
 		return
-	crystals += amount
-	crystals_collected += amount
-	crystals_changed.emit(crystals)
+	money += amount
+	money_earned += amount
+	money_changed.emit(money)
 
 
-func spend_crystals(amount: int) -> bool:
-	if amount > crystals:
+func spend_money(amount: int) -> bool:
+	if amount > money:
 		return false
-	crystals -= amount
-	crystals_changed.emit(crystals)
+	money -= amount
+	money_changed.emit(money)
 	return true
 
 

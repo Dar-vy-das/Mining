@@ -5,6 +5,7 @@ const COLLAPSE_WARNING_ROWS := 6.0
 
 var _player: Player
 var _collapse: Collapse
+var _ability_label := "USE"
 
 @onready var _depth_label: Label = %DepthLabel
 @onready var _hull_bar: StatBar = %HullBar
@@ -12,7 +13,10 @@ var _collapse: Collapse
 @onready var _xp_bar: StatBar = %XPBar
 @onready var _collapse_label: Label = %CollapseLabel
 @onready var _thrust_anchor: Control = %ThrustAnchor
-@onready var _crystal_label: Label = %CrystalLabel
+@onready var _money_label: Label = %MoneyLabel
+@onready var _cargo_bar: StatBar = %CargoBar
+@onready var _ability_anchor: Control = %AbilityAnchor
+@onready var _ability_button: TouchActionButton = %AbilityButton
 @onready var _key_label: Label = %KeyLabel
 @onready var _interact_anchor: Control = %InteractAnchor
 @onready var _interact_button: TouchActionButton = %InteractButton
@@ -25,9 +29,13 @@ func bind(player: Player, collapse: Collapse) -> void:
 	player.fuel_changed.connect(_on_fuel_changed)
 	Run.xp_changed.connect(_on_xp_changed)
 	Events.subscribe(&"ability_unlocked", _on_ability_unlocked)
-	Run.crystals_changed.connect(_on_crystals_changed)
+	Events.subscribe(&"ability_cooldown", _on_ability_cooldown)
+	Run.money_changed.connect(_on_money_changed)
 	Run.keys_changed.connect(_on_keys_changed)
-	_on_crystals_changed(Run.crystals)
+	player.cargo.changed.connect(_on_cargo_changed)
+	_on_money_changed(Run.money)
+	_on_cargo_changed()
+	_ability_anchor.visible = false
 	_on_keys_changed(Run.keys)
 	show_interact(null)
 	_on_hull_changed(player.hull, player.max_hull())
@@ -72,8 +80,19 @@ func show_interact(event: GameEvent) -> void:
 		_interact_button.text = event.prompt()
 
 
-func _on_crystals_changed(crystals: int) -> void:
-	_crystal_label.text = "◆ %d" % crystals
+func _on_money_changed(money: int) -> void:
+	_money_label.text = "$%d" % money
+
+
+func _on_cargo_changed() -> void:
+	_cargo_bar.max_value = _player.cargo.capacity
+	_cargo_bar.value = _player.cargo.used()
+	_cargo_bar.fill_color = Color(0.9, 0.3, 0.2) if _player.cargo.is_full() else Color(0.45, 0.75, 0.45)
+
+
+func _on_ability_cooldown(payload: Dictionary) -> void:
+	if payload.action == &"ability":
+		_ability_button.text = _ability_label if payload.remaining <= 0.0 else "%d" % ceili(payload.remaining)
 
 
 func _on_keys_changed(keys: int) -> void:
@@ -82,5 +101,10 @@ func _on_keys_changed(keys: int) -> void:
 
 
 func _on_ability_unlocked(payload: Dictionary) -> void:
-	if payload.action == &"thrust":
-		_thrust_anchor.visible = true
+	match payload.action:
+		&"thrust":
+			_thrust_anchor.visible = true
+		&"ability":
+			_ability_label = payload.get("label", "USE")
+			_ability_button.text = _ability_label
+			_ability_anchor.visible = true

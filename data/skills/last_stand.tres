@@ -10,5 +10,5 @@ display_name = "Last Stand"
 description = "Once per run: when hull drops below 25% (even from a fatal hit), repair to 50% and dig instantly for 5 seconds."
 rarity = 2
 max_level = 1
+pool = 1
 effect = ExtResource("2_effect")
-tags = PackedStringArray("survival")

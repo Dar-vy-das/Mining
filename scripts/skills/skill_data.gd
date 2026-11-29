@@ -1,9 +1,12 @@
 class_name SkillData
 extends Resource
-## Definition of a level-up skill. Every SkillData in res://data/skills/ is in
-## the pool automatically. The behaviour lives in `effect`, a script extending Skill.
+## Definition of a skill. Every SkillData in res://data/skills/ is loaded
+## automatically. The behaviour lives in `effect`, a script extending Skill
+## (basic skills use stat_bonus.gd with `stat_modifiers`).
 
 enum Rarity { COMMON, RARE, EPIC }
+## LEVEL_UP: basic skills offered on level-up. EVENT: interactive skills from events.
+enum Pool { LEVEL_UP, EVENT }
 
 const RARITY_WEIGHT := {Rarity.COMMON: 10.0, Rarity.RARE: 5.0, Rarity.EPIC: 2.0}
 const RARITY_NAME := {Rarity.COMMON: "Common", Rarity.RARE: "Rare", Rarity.EPIC: "Epic"}
@@ -18,6 +21,9 @@ const RARITY_COLOR := {
 @export_multiline var description := ""
 @export var rarity := Rarity.COMMON
 @export var max_level := 1
+@export var pool := Pool.LEVEL_UP
+## For stat_bonus.gd: applied once per level. Each: {"stat": StringName, "add": float, "mult": float}.
+@export var stat_modifiers: Array[Dictionary] = []
 ## Script extending Skill that implements the effect.
 @export var effect: Script
 @export var tags: PackedStringArray = []

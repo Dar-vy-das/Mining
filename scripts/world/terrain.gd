@@ -17,23 +17,23 @@ const BIOME_DIR := "res://data/biomes/"
 
 ## Per-block data, keyed by Block.
 ##   dig_time <= 0: unbreakable.  material: soil / rock / crystal (dig-speed stats).
-##   crystals: crystal value when dug.  host/gem: placeholder art for crystals.
+##   item: resource added to the cargo hold (see Items).  gem: placeholder crystal art.
 const BLOCK_DATA := {
 	Block.GRASS: {"color": Color(0.36, 0.62, 0.23), "dig_time": 0.25, "xp": 1, "material": &"soil"},
 	Block.DIRT: {"color": Color(0.55, 0.36, 0.2), "dig_time": 0.3, "xp": 1, "material": &"soil"},
-	Block.CLAY: {"color": Color(0.66, 0.42, 0.3), "dig_time": 0.5, "xp": 2, "material": &"soil"},
-	Block.STONE: {"color": Color(0.45, 0.45, 0.48), "dig_time": 0.9, "xp": 3, "material": &"rock"},
-	Block.GRANITE: {"color": Color(0.5, 0.33, 0.38), "dig_time": 1.6, "xp": 5, "material": &"rock"},
+	Block.CLAY: {"color": Color(0.66, 0.42, 0.3), "dig_time": 0.5, "xp": 2, "material": &"soil", "item": &"clay"},
+	Block.STONE: {"color": Color(0.45, 0.45, 0.48), "dig_time": 0.9, "xp": 3, "material": &"rock", "item": &"stone"},
+	Block.GRANITE: {"color": Color(0.5, 0.33, 0.38), "dig_time": 1.6, "xp": 5, "material": &"rock", "item": &"granite"},
 	Block.BEDROCK: {"color": Color(0.17, 0.16, 0.2), "dig_time": 0.0, "xp": 0, "material": &"rock"},
 	Block.FUEL: {"color": Color(0.55, 0.36, 0.2), "dig_time": 0.2, "xp": 0, "material": &"soil", "fuel": 30.0},
 	Block.QUARTZ: {"color": Color(0.55, 0.36, 0.2), "dig_time": 0.35, "xp": 2, "material": &"crystal",
-			"crystals": 1, "gem": Color(0.95, 0.9, 1.0)},
+			"item": &"quartz", "gem": Color(0.95, 0.9, 1.0)},
 	Block.AMETHYST: {"color": Color(0.55, 0.36, 0.2), "dig_time": 0.5, "xp": 4, "material": &"crystal",
-			"crystals": 3, "gem": Color(0.7, 0.4, 0.95)},
+			"item": &"amethyst", "gem": Color(0.7, 0.4, 0.95)},
 	Block.RUBY: {"color": Color(0.45, 0.45, 0.48), "dig_time": 0.8, "xp": 7, "material": &"crystal",
-			"crystals": 8, "gem": Color(0.95, 0.15, 0.3)},
+			"item": &"ruby", "gem": Color(0.95, 0.15, 0.3)},
 	Block.DIAMOND: {"color": Color(0.45, 0.45, 0.48), "dig_time": 1.2, "xp": 12, "material": &"crystal",
-			"crystals": 20, "gem": Color(0.55, 0.95, 1.0)},
+			"item": &"diamond", "gem": Color(0.55, 0.95, 1.0)},
 	Block.BRICK: {"color": Color(0.5, 0.42, 0.32), "dig_time": 0.7, "xp": 1, "material": &"rock"},
 	Block.KEY: {"color": Color(0.55, 0.36, 0.2), "dig_time": 0.3, "xp": 5, "material": &"soil", "key": true},
 }

@@ -11,7 +11,7 @@ var _failures := 0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	Profile.persist = false
-	Profile.crystals = 0
+	Profile.money = 0
 	Profile.upgrades.clear()
 	var game := GAME.instantiate()
 	add_child(game)
@@ -23,6 +23,7 @@ func _ready() -> void:
 	var game_over: GameOverScreen = game.get_node("GameOverScreen")
 	var director: EventDirector = game.get_node("EventDirector")
 	var dialog: EventDialog = game.get_node("EventDialog")
+	var inventory: InventoryScreen = game.get_node("InventoryScreen")
 	# No natural level-ups while testing movement.
 	player.stats.set_base(&"xp_gain", 0.0)
 
@@ -66,12 +67,22 @@ func _ready() -> void:
 	_check(terrain.biome_at(350).display_name != terrain.biome_at(10).display_name, "deeper rows use deeper biomes")
 
 	# --- Level up & skills ---
+	_check(Run.xp_needed(1) >= 30.0 and Run.xp_needed(5) > 150.0, "levelling curve is steep (L1 %d, L5 %d)" % [Run.xp_needed(1), Run.xp_needed(5)])
 	player.stats.set_base(&"xp_gain", 1.0)
 	var level_before := Run.level
 	Run.add_xp(Run.xp_needed())
 	await _frames(2)
 	_check(Run.level == level_before + 1, "XP triggers level up")
 	_check(level_up.is_open() and get_tree().paused, "level-up screen pauses the game")
+	var basic_only := true
+	for i in 30:
+		for data in skills.offer(3):
+			basic_only = basic_only and data.pool == SkillData.Pool.LEVEL_UP
+	_check(basic_only, "level-up offers only basic skills")
+	var event_only := true
+	for data in skills.offer(9, SkillData.Pool.EVENT):
+		event_only = event_only and data.pool == SkillData.Pool.EVENT
+	_check(event_only, "events offer only interactive skills")
 	await get_tree().create_timer(LevelUpScreen.INPUT_DELAY + 0.1, true).timeout
 	level_up.pick(0)
 	await _frames(2)
@@ -82,22 +93,46 @@ func _ready() -> void:
 		for i in data.max_level:
 			if skills.level_of(data.id) < data.max_level:
 				skills.acquire(data)
-	_check(skills.owned_skills().size() == skills.pool.size(), "all skills acquired")
+	_check(skills.owned_skills().size() == skills.pool.size(), "all %d skills acquired" % skills.pool.size())
 	_check(player.stats.get_value(&"thrust") > 0.0, "thrusters skill enables thrust")
+	_check(player.stats.get_value(&"value_rock") > 1.0 and player.stats.get_value(&"fuel_per_rock") > 0.0, "basic skills change material stats")
 	_check(is_equal_approx(collapse.speed_multiplier, 1.0), "no skill changes the collapse")
 	await _frames(10)
 
-	# --- Crystals ---
+	# --- Cargo ---
+	player.cargo.clear()
 	var probe := terrain.cell_at(player.global_position) + Vector2i(0, 6)
-	var crystals_before := Run.crystals
 	terrain.set_block(probe, Terrain.Block.RUBY)
+	var fuel_mid := player.fuel
+	player.fuel = player.max_fuel() * 0.5
+	fuel_mid = player.fuel
 	terrain.remove_block(probe, &"skill")
-	_check(Run.crystals > crystals_before, "digging a crystal gives crystals (%d -> %d)" % [crystals_before, Run.crystals])
-	_check(player.dig_speed(Vector2i(probe.x, probe.y + 1)) > 0.0, "dig speed per material")
-	terrain.set_block(probe, Terrain.Block.STONE)
-	var rock_speed := player.dig_speed(probe)
+	_check(player.cargo.count(&"ruby") == 1, "digging a crystal puts it in cargo")
+	_check(player.fuel > fuel_mid, "crystal siphon gives fuel")
 	terrain.set_block(probe, Terrain.Block.DIRT)
-	_check(rock_speed > player.dig_speed(probe), "stone splitter speeds up rock only")
+	terrain.remove_block(probe, &"skill")
+	_check(player.cargo.used() == 1, "dirt is not collected")
+	player.cargo.add(&"stone", 1000)
+	_check(player.cargo.is_full(), "cargo has a capacity (%d)" % player.cargo.capacity)
+	terrain.set_block(probe, Terrain.Block.QUARTZ)
+	terrain.remove_block(probe, &"skill")
+	_check(player.cargo.count(&"quartz") == 0, "full cargo can't take more")
+	_check(Items.sell_value(&"stone", player.stats) > Items.DATA.stone.value, "stone appraiser raises stone price")
+	player.cargo.remove(&"stone", 5)
+	terrain.set_block(probe, Terrain.Block.STONE)
+	var rock_before := player.dig_speed(probe)
+	player.stats.add_modifier(&"dig_rock", 0.0, 1.0, &"test")
+	var rock_after := player.dig_speed(probe)
+	terrain.set_block(probe, Terrain.Block.DIRT)
+	var soil_speed := player.dig_speed(probe)
+	player.stats.add_modifier(&"dig_soil", 0.0, 0.0, &"test")
+	player.stats.remove_source(&"test")
+	_check(rock_after > rock_before and is_equal_approx(player.dig_speed(probe), soil_speed), "dig speed bonus applies per material")
+	terrain.set_block(probe, -1)
+	inventory.open()
+	_check(inventory.is_open() and get_tree().paused, "inventory screen opens and pauses")
+	inventory.close()
+	_check(not get_tree().paused, "inventory closes")
 
 	# --- Events ---
 	terrain.ensure_generated(terrain.generated_to() + 300)
@@ -105,27 +140,38 @@ func _ready() -> void:
 	for e in director.events():
 		placed[e.data.id] = true
 	_check(director.pool.size() == 7, "event pool loaded (%d)" % director.pool.size())
-	_check(placed.size() >= 3, "events placed in terrain: %s" % ", ".join(placed.keys()))
-	# Exercise every event type via a fresh room.
+	_check(placed.has(&"shop"), "a shop is placed: %s" % ", ".join(placed.keys()))
+	# Shop sells the cargo.
+	var shop_data: EventData = director.pool.filter(func(d: EventData) -> bool: return d.id == &"shop")[0]
 	var row := terrain.generated_to() - 8
+	var shop := director.spawn_event(shop_data, Rect2i(Vector2i(5, row), shop_data.room_size))
+	var expected := Items.cargo_value(player.cargo, player.stats)
+	var money_before := Run.money
+	shop.interact()
+	await get_tree().create_timer(EventDialog.INPUT_DELAY + 0.05, true).timeout
+	dialog.choose(0)
+	await _frames(3)
+	_check(player.cargo.is_empty() and Run.money == money_before + expected, "shop buys the cargo (+$%d)" % expected)
+	dialog.close()
+	row -= 4
+	# Exercise every event type via a fresh room.
 	for data in director.pool:
 		var event := director.spawn_event(data, Rect2i(Vector2i(5, row), data.room_size))
-		Run.crystals = 500
+		Run.money = 5000
 		event.interact()
 		await _frames(1)
-		var opened := dialog.is_open() or level_up.is_open()
-		_check(opened, "%s opens a dialog or offer" % data.id)
+		_check(dialog.is_open() or level_up.is_open(), "%s opens a dialog or offer" % data.id)
 		if dialog.is_open():
 			await get_tree().create_timer(EventDialog.INPUT_DELAY + 0.05, true).timeout
 			dialog.choose(0)
-			await _frames(1)
+			await _frames(2)
 		if level_up.is_open():
 			await get_tree().create_timer(LevelUpScreen.INPUT_DELAY + 0.05, true).timeout
 			level_up.pick(0)
-			await _frames(1)
+			await _frames(2)
 		dialog.close()
 		row -= 4
-	Run.crystals = 0
+	Run.money = 0
 	var vault_data: EventData = director.pool.filter(func(d: EventData) -> bool: return d.id == &"vault")[0]
 	var vault := director.spawn_event(vault_data, Rect2i(Vector2i(20, row), vault_data.room_size))
 	Run.add_key()
@@ -133,7 +179,7 @@ func _ready() -> void:
 	await get_tree().create_timer(EventDialog.INPUT_DELAY + 0.05, true).timeout
 	dialog.choose(0)
 	await _frames(1)
-	_check(Run.keys == 0 and Run.crystals > 0 and vault.used, "vault opens with a key and pays crystals")
+	_check(Run.keys == 0 and Run.money > 0 and vault.used, "vault opens with a key and pays money")
 	if level_up.is_open():
 		await get_tree().create_timer(LevelUpScreen.INPUT_DELAY + 0.05, true).timeout
 		level_up.pick(0)
@@ -150,16 +196,19 @@ func _ready() -> void:
 	_check(player.hull < hull_before or hull_before <= player.max_hull() * 0.5, "damage applied")
 
 	# --- Collapse ---
+	player.cargo.clear()
+	player.cargo.add(&"diamond", 2)
+	var bank_expected := Run.money + roundi(Items.cargo_value(player.cargo, player.stats) * 0.5)
 	collapse.front_y = player.top_y() + 1.0
 	await _frames(3)
 	_check(player.is_dead and Run.is_over, "collapse crushes the player")
 	_check(Run.end_reason.contains("collapse"), "end reason mentions the collapse")
 	await _frames(2)
 	_check(game_over.visible and get_tree().paused, "game over screen shown and game paused")
-	_check(Profile.crystals == Run.crystals and Profile.runs == 1, "leftover crystals banked to profile")
+	_check(Profile.money == bank_expected and Profile.runs == 1, "money + half of unsold cargo banked ($%d)" % bank_expected)
 
 	# --- Workshop upgrades ---
-	Profile.crystals = 1000
+	Profile.money = 10000
 	_check(Profile.buy(&"armor") and Profile.upgrade_level(&"armor") == 1, "workshop upgrade can be bought")
 	var fresh := StatBlock.new({&"max_hull": 100.0})
 	Profile.apply_upgrades(fresh)

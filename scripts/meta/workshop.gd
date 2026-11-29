@@ -1,5 +1,5 @@
 extends Control
-## Pre-run screen: spend banked crystals on passive machine upgrades, then dive.
+## Pre-run screen: spend banked money on passive machine upgrades, then dive.
 
 const GAME_SCENE := "res://scenes/game/game.tscn"
 
@@ -16,7 +16,7 @@ func _ready() -> void:
 
 
 func _refresh() -> void:
-	_info.text = "Crystals: %d     Best depth: %d m" % [Profile.crystals, Profile.best_depth]
+	_info.text = "Money: $%d     Best depth: %d m" % [Profile.money, Profile.best_depth]
 	for child in _list.get_children():
 		child.queue_free()
 	for id: StringName in Profile.UPGRADES:
@@ -25,7 +25,7 @@ func _refresh() -> void:
 		var button := Button.new()
 		button.custom_minimum_size = Vector2(640, 110)
 		button.add_theme_font_size_override(&"font_size", 28)
-		var cost_text := "MAX" if level >= def.max else "%d crystals" % Profile.upgrade_cost(id)
+		var cost_text := "MAX" if level >= def.max else "$%d" % Profile.upgrade_cost(id)
 		button.text = "%s  %d/%d\n%s  —  %s" % [def.name, level, def.max, def.desc, cost_text]
 		button.disabled = not Profile.can_buy(id)
 		button.pressed.connect(func() -> void: Profile.buy(id))
@@ -42,7 +42,7 @@ func _build() -> void:
 	var anchor := ScreenAnchor.new()
 	anchor.corner = ScreenAnchor.Corner.CENTER
 	anchor.margin = Vector2.ZERO
-	anchor.size = Vector2(640, 1200)
+	anchor.size = Vector2(640, 1320)
 	add_child(anchor)
 
 	var box := VBoxContainer.new()

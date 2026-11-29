@@ -1,5 +1,5 @@
 extends GameEvent
-## Abandoned drilling rig. Pay crystals to repair it and it bores a wide shaft
+## Abandoned drilling rig. Pay money to repair it and it bores a wide shaft
 ## straight down, digging (and collecting) everything in its path.
 
 const SHAFT_ROWS := 20
@@ -16,15 +16,15 @@ func prompt() -> String:
 
 
 func interact() -> void:
-	var cost := price(8)
-	dialog.open("Abandoned Driller", "A rusty drilling rig. With some crystals it could\nbore a shaft %d m straight down.\nYou have %d crystals." % [SHAFT_ROWS, Run.crystals], [
-		{"text": "Repair  —  %d" % cost, "enabled": Run.crystals >= cost, "callback": _repair.bind(cost)},
+	var cost := price(40)
+	dialog.open("Abandoned Driller", "A rusty drilling rig. With some cash it could\nbore a shaft %d m straight down.\nYou have $%d." % [SHAFT_ROWS, Run.money], [
+		{"text": "Repair  —  $%d" % cost, "enabled": Run.money >= cost, "callback": _repair.bind(cost)},
 		{"text": "Leave"},
 	])
 
 
 func _repair(cost: int) -> void:
-	if not Run.spend_crystals(cost):
+	if not Run.spend_money(cost):
 		return
 	finish()
 	modulate = Color.WHITE

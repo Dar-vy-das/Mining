@@ -1,5 +1,5 @@
 extends Node
-## Autoload "Profile": progress kept between runs — banked crystals, Workshop
+## Autoload "Profile": progress kept between runs — banked money, Workshop
 ## upgrades (passive machine bonuses bought before a dive) and records.
 
 signal changed
@@ -8,17 +8,18 @@ const SAVE_PATH := "user://profile.json"
 
 ## Passive upgrades bought in the Workshop. cost = base_cost * (level + 1).
 const UPGRADES := {
-	&"armor": {"name": "Armor Plating", "desc": "+10 max hull", "stat": &"max_hull", "add": 10.0, "mult": 0.0, "max": 5, "cost": 10},
-	&"tank": {"name": "Bigger Tank", "desc": "+10 max fuel", "stat": &"max_fuel", "add": 10.0, "mult": 0.0, "max": 5, "cost": 10},
-	&"bits": {"name": "Drill Bits", "desc": "+8% dig speed", "stat": &"drill_power", "add": 0.0, "mult": 0.08, "max": 5, "cost": 15},
-	&"engine": {"name": "Tuned Engine", "desc": "-6% fuel use", "stat": &"fuel_use", "add": 0.0, "mult": -0.06, "max": 5, "cost": 15},
-	&"lens": {"name": "Crystal Lens", "desc": "+10% crystal value", "stat": &"crystal_value", "add": 0.0, "mult": 0.1, "max": 5, "cost": 20},
+	&"armor": {"name": "Armor Plating", "desc": "+10 max hull", "stat": &"max_hull", "add": 10.0, "mult": 0.0, "max": 5, "cost": 80},
+	&"tank": {"name": "Bigger Tank", "desc": "+10 max fuel", "stat": &"max_fuel", "add": 10.0, "mult": 0.0, "max": 5, "cost": 80},
+	&"bits": {"name": "Drill Bits", "desc": "+8% dig speed", "stat": &"drill_power", "add": 0.0, "mult": 0.08, "max": 5, "cost": 120},
+	&"engine": {"name": "Tuned Engine", "desc": "-6% fuel use", "stat": &"fuel_use", "add": 0.0, "mult": -0.06, "max": 5, "cost": 120},
+	&"hold": {"name": "Cargo Hold", "desc": "+5 cargo space", "stat": &"cargo_capacity", "add": 5.0, "mult": 0.0, "max": 5, "cost": 120},
+	&"lens": {"name": "Appraiser's Lens", "desc": "+8% sell prices", "stat": &"sell_value", "add": 0.0, "mult": 0.08, "max": 5, "cost": 160},
 }
 
 ## Set false (e.g. in tests) to keep the profile in memory only.
 var persist := true
 
-var crystals := 0
+var money := 0
 var best_depth := 0
 var runs := 0
 var upgrades: Dictionary = {}  # StringName -> level
@@ -37,13 +38,13 @@ func upgrade_cost(id: StringName) -> int:
 
 
 func can_buy(id: StringName) -> bool:
-	return upgrade_level(id) < UPGRADES[id].max and crystals >= upgrade_cost(id)
+	return upgrade_level(id) < UPGRADES[id].max and money >= upgrade_cost(id)
 
 
 func buy(id: StringName) -> bool:
 	if not can_buy(id):
 		return false
-	crystals -= upgrade_cost(id)
+	money -= upgrade_cost(id)
 	upgrades[id] = upgrade_level(id) + 1
 	save_profile()
 	changed.emit()
@@ -58,9 +59,9 @@ func apply_upgrades(stats: StatBlock) -> void:
 			stats.add_modifier(def.stat, def.add, def.mult, &"workshop")
 
 
-## Keeps the crystals left at the end of a run and records stats.
-func bank_run(run_crystals: int, depth: int) -> void:
-	crystals += run_crystals
+## Keeps the money left at the end of a run and records stats.
+func bank_run(run_money: int, depth: int) -> void:
+	money += run_money
 	best_depth = maxi(best_depth, depth)
 	runs += 1
 	save_profile()
@@ -70,8 +71,8 @@ func bank_run(run_crystals: int, depth: int) -> void:
 func load_profile() -> void:
 	if not persist:
 		return
-	var data := SaveSystem.load_data(SAVE_PATH, {"crystals": 0, "best_depth": 0, "runs": 0, "upgrades": {}})
-	crystals = int(data.crystals)
+	var data := SaveSystem.load_data(SAVE_PATH, {"money": 0, "crystals": 0, "best_depth": 0, "runs": 0, "upgrades": {}})
+	money = int(data.money) + int(data.crystals) * 10  # older saves stored crystals
 	best_depth = int(data.best_depth)
 	runs = int(data.runs)
 	upgrades.clear()
@@ -88,4 +89,4 @@ func save_profile() -> void:
 	for id: StringName in upgrades:
 		saved_upgrades[String(id)] = upgrades[id]
 	SaveSystem.save_data(SAVE_PATH, {
-		"crystals": crystals, "best_depth": best_depth, "runs": runs, "upgrades": saved_upgrades})
+		"money": money, "best_depth": best_depth, "runs": runs, "upgrades": saved_upgrades})

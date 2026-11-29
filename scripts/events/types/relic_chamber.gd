@@ -1,5 +1,5 @@
 extends GameEvent
-## Ancient relic: a free rare-or-better skill.
+## Ancient relic: a free interactive skill (rare or better when available).
 
 
 func prompt() -> String:
@@ -8,7 +8,7 @@ func prompt() -> String:
 
 func interact() -> void:
 	finish()
-	offer_skills("ANCIENT RELIC", "Its power flows into your machine")
+	offer_skills("ANCIENT RELIC", "Its power flows into your machine", SkillData.Rarity.RARE)
 
 
 func _draw_icon() -> void:

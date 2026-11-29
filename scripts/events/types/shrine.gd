@@ -1,5 +1,5 @@
 extends GameEvent
-## Grants a rare-or-better skill at the cost of a permanent curse on the machine.
+## Grants an interactive skill at the cost of a permanent curse on the machine.
 
 const CURSES := [
 	{"text": "-20 max hull", "stat": &"max_hull", "add": -20.0, "mult": 0.0},
@@ -21,8 +21,8 @@ func prompt() -> String:
 
 
 func interact() -> void:
-	dialog.open("Shrine", "An ancient shrine hums with power.\nIt offers a rare gift — and a curse:\n%s" % _curse.text, [
-		{"text": "Pray  (rare skill, %s)" % _curse.text, "callback": _pray},
+	dialog.open("Shrine", "An ancient shrine hums with power.\nIt offers a powerful gift — and a curse:\n%s" % _curse.text, [
+		{"text": "Pray  (machine skill, %s)" % _curse.text, "callback": _pray},
 		{"text": "Leave"},
 	])
 

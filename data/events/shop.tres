@@ -1,14 +1,14 @@
 [gd_resource type="Resource" script_class="EventData" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/events/event_data.gd" id="1_data"]
-[ext_resource type="Script" path="res://scripts/events/types/trader.gd" id="2_effect"]
+[ext_resource type="Script" path="res://scripts/events/types/shop.gd" id="2_effect"]
 
 [resource]
 script = ExtResource("1_data")
-id = &"trader"
-display_name = "Trader"
+id = &"shop"
+display_name = "Mineral Shop"
 effect = ExtResource("2_effect")
-weight = 3.0
+weight = 4.0
 min_depth = 0
 max_depth = -1
 room_size = Vector2i(5, 2)

@@ -22,7 +22,7 @@ func show_result(reason: String, skill_count: int, banked: int) -> void:
 	_reason.text = reason
 	var minutes := int(Run.elapsed) / 60
 	var seconds := int(Run.elapsed) % 60
-	_stats.text = "Max depth: %d m\nLevel: %d\nSkills: %d\nTime: %d:%02d\n\nCrystals banked: %d" % [
+	_stats.text = "Max depth: %d m\nLevel: %d\nSkills: %d\nTime: %d:%02d\n\nMoney banked: $%d" % [
 		Run.max_depth, Run.level, skill_count, minutes, seconds, banked]
 	visible = true
 	_restart.disabled = true

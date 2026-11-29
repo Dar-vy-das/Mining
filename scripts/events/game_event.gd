@@ -56,16 +56,16 @@ func finish() -> void:
 	player_exited.emit(self)
 
 
-## Offers skills (rare+ by default, falling back to any rarity). If the machine
-## can't learn anything more, pays crystals instead.
-func offer_skills(title: String, subtitle: String, min_rarity := SkillData.Rarity.RARE) -> void:
-	var offer := skills.offer(3, min_rarity)
+## Offers interactive (event-pool) skills. If the machine can't learn any more,
+## pays money instead.
+func offer_skills(title: String, subtitle: String, min_rarity := SkillData.Rarity.COMMON) -> void:
+	var offer := skills.offer(3, SkillData.Pool.EVENT, min_rarity)
 	if offer.is_empty():
-		offer = skills.offer(3)
+		offer = skills.offer(3, SkillData.Pool.EVENT)
 	if offer.is_empty():
-		var bonus := price(15)
-		Run.add_crystals(bonus)
-		dialog.open(title.capitalize(), "Your machine can't learn anything more.\n+%d crystals instead." % bonus, [{"text": "OK"}])
+		var bonus := price(40)
+		Run.add_money(bonus)
+		dialog.open(title.capitalize(), "Your machine can't learn anything more.\n+$%d instead." % bonus, [{"text": "OK"}])
 		return
 	choices.open_offer(title, subtitle, offer)
 

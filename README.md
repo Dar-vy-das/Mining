@@ -6,17 +6,22 @@ A 2D mobile mining game made with Godot 4.7, targeting iOS and Android (other pl
 
 - **Lose conditions:** hull reaches 0 (fall damage, later hazards), fuel runs out, or the **Collapse** (cave-in from above, accelerating, never more than 14 m behind) catches you.
 - **Fuel:** drains while idle/driving/digging/thrusting; refill from red fuel caches in the ground.
-- **XP:** from dug blocks (harder = more) and new depth. Each level-up pauses the game and offers **3 skills**.
-- **Skills** only change the drilling machine and how it handles materials (soil, rock, crystals) — never the Collapse.
-- **Crystals** (quartz, amethyst, ruby, diamond) are embedded in dirt and rock; deeper = rarer and more valuable. Spend them at events during the run; whatever is left is **banked** when the run ends.
-- **Events** are brick rooms placed every 20–32 m: Trader, Fuel Station, Trapped Miner, Shrine (rare skill + curse), Vault (needs a key hidden in the rock above), Abandoned Driller (pay to bore a shaft), Relic Chamber (free rare skill). Stand next to one and press the interact button.
-- **Workshop** (start screen): spend banked crystals on passive machine upgrades before a dive. Saved in `user://profile.json`.
+- **XP:** from dug blocks (harder = more) and new depth. Levelling is slow (30 XP for level 2, ~200 for level 6).
+- **Level-up skills are basic** (`pool = LEVEL_UP`): more XP / fuel / sell value / dig speed for a material (soil, rock, crystal), hull, fuel tank, cargo space. They all use `stat_bonus.gd` + `stat_modifiers` in the `.tres`.
+- **Interactive skills come from events** (`pool = EVENT`): Chain Drill, Seismic Slam, Thrusters, Wide Drill, Demolition Charge (BOMB button), Crystal Resonance, Geode Cracker, Volatile Drill, Last Stand.
+- Skills only change the drilling machine and how it handles materials — never the Collapse.
+- **Cargo:** clay, stone, granite and crystals (quartz, amethyst, ruby, diamond) go into a limited cargo hold (CARGO button / I / Tab to view and drop). Dirt isn't collected.
+- **Money:** sell cargo at a **Mineral Shop** (guaranteed at least every 55 m). Spend money on repairs, fuel, cargo racks and machine modules. At the end of a run your money plus 50% of unsold cargo value is **banked**.
+- **Events** are brick rooms placed every 20–32 m: Mineral Shop, Fuel Station, Trapped Miner, Shrine (interactive skill + curse), Vault (needs a key hidden in the rock above), Abandoned Driller (pay to bore a shaft), Relic Chamber (free interactive skill). Stand next to one and press the interact button.
+- **Workshop** (start screen): spend banked money on passive machine upgrades before a dive. Saved in `user://profile.json`.
 - **Depth layers** (`data/biomes/`): Topsoil → Caverns (caves, granite) → Deep Rock → Magma Belt. Deeper = harder blocks, fewer fuel caches, more caves.
 - Terrain is endless: rows are generated ahead of the player and pruned above the Collapse.
 
 ## Adding content
 
-- **Skill:** add `scripts/skills/effects/<id>.gd` (extends `Skill`, override `_on_level` and/or subscribe to `Events`) and `data/skills/<id>.tres` (a `SkillData`). It joins the pool automatically.
+- **Basic skill:** add `data/skills/<id>.tres` with `effect = stat_bonus.gd`, `pool = 0` and `stat_modifiers` (e.g. `{"stat": &"value_rock", "add": 0.0, "mult": 0.2}`).
+- **Interactive skill:** add `scripts/skills/effects/<id>.gd` (extends `Skill`, override `_on_level` and/or subscribe to `Events`) and `data/skills/<id>.tres` with `pool = 1`.
+- **Resource:** add an entry to `Items.DATA` (`scripts/items/items.gd`) and set `"item"` on its block in `Terrain.BLOCK_DATA`.
 - **Biome:** add a `BiomeData` `.tres` to `data/biomes/` with a `start_depth`, block weights and cave threshold.
 - **Event:** add `scripts/events/types/<id>.gd` (extends `GameEvent`: `prompt()`, `interact()`, `_draw_icon()`, call `finish()` when used) and `data/events/<id>.tres` (an `EventData` with weight, depth range and room size).
 - **Workshop upgrade:** add an entry to `Profile.UPGRADES` in `scripts/meta/profile.gd`.
@@ -42,6 +47,8 @@ A 2D mobile mining game made with Godot 4.7, targeting iOS and Android (other pl
 | Dig down | ▼ button | S / ↓ |
 | Thrust (Thrusters skill) | ▲ button | W / ↑ / Space |
 | Interact with event | green button | E / Enter |
+| Cargo hold | CARGO button | I / Tab |
+| Ability (e.g. Demolition Charge) | red button | Q |
 
 Driving into a block digs it; harder blocks (clay, stone) take longer, bedrock can't be dug.
 
@@ -66,7 +73,7 @@ Open `project.godot` in Godot 4.7+.
 | `scenes/ui/hud.tscn` | HUD: depth, hull, fuel, XP, collapse distance, touch controls |
 | `data/` | Biomes, skills and events (`.tres`), loaded automatically |
 | `scripts/` | Game-specific GDScript (`world/terrain.gd`, `player/player.gd`, …) |
-| `tests/` | Smoke test (movement, digging, fuel, crystals, level-up, all skills, all events, collapse, game over, workshop): `godot --headless res://tests/smoke_test.tscn` |
+| `tests/` | Smoke test (movement, digging, fuel, cargo, shop, skill pools, all skills, all events, collapse, banking, workshop): `godot --headless res://tests/smoke_test.tscn` |
 | `assets/` | Sprites, audio, fonts |
 
 ## Working on the framework
