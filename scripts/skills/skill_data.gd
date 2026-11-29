@@ -20,6 +20,7 @@ const RARITY_COLOR := {
 @export var display_name := ""
 @export_multiline var description := ""
 @export var rarity := Rarity.COMMON
+## 0 = no limit.
 @export var max_level := 1
 ## Not offered before the player reaches this level.
 @export var min_level := 1
@@ -31,6 +32,10 @@ const RARITY_COLOR := {
 @export var tags: PackedStringArray = []
 ## Machine ids that can get this skill (empty = all machines).
 @export var machines: PackedStringArray = []
+
+
+func is_maxed(level: int) -> bool:
+	return max_level > 0 and level >= max_level
 
 
 func weight() -> float:

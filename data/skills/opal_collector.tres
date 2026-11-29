@@ -7,10 +7,10 @@
 script = ExtResource("1_data")
 id = &"opal_collector"
 display_name = "Opal Collector"
-description = "+30 money per Black Opal."
+description = "+80 money per Black Opal."
 rarity = 2
-max_level = 3
+max_level = 0
 min_level = 8
 pool = 0
-stat_modifiers = Array[Dictionary]([{"stat": &"income_black_opal", "add": 30.0, "mult": 0.0}])
+stat_modifiers = Array[Dictionary]([{"stat": &"income_black_opal", "add": 80.0, "mult": 0.0}])
 effect = ExtResource("2_effect")

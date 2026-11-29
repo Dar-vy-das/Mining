@@ -108,13 +108,10 @@ func _ready() -> void:
 	for data in skills.pool:
 		if data.pool == SkillData.Pool.LEVEL_UP:
 			for mod: Dictionary in data.stat_modifiers:
-				econ_only = econ_only and String(mod.stat).begins_with("income") and is_zero_approx(mod.mult)
-	_check(econ_only, "level-up skills only add flat income")
-	var flat_only := true
-	for data in skills.pool:
-		for mod: Dictionary in data.stat_modifiers:
-			flat_only = flat_only and is_zero_approx(mod.get("mult", 0.0))
-	_check(flat_only, "all stat skills use flat values")
+				econ_only = econ_only and (String(mod.stat).begins_with("income_") or String(mod.stat).begins_with("value_"))
+	_check(econ_only, "level-up skills only change prices")
+	var unlimited := skills.pool.all(func(d: SkillData) -> bool: return d.max_level == 0)
+	_check(unlimited, "level-up skills have no level limit")
 	var locked_ok := true
 	for i in 30:
 		for data in skills.offer(5):
@@ -128,11 +125,11 @@ func _ready() -> void:
 
 	# Every skill can be acquired and levelled without errors.
 	for data in skills.pool:
-		for i in data.max_level:
-			if skills.level_of(data.id) < data.max_level:
-				skills.acquire(data)
+		for i in 2:
+			skills.acquire(data)
 	_check(skills.owned_skills().size() == skills.pool.size(), "all %d skills acquired" % skills.pool.size())
-	_check(player.stats.get_value(&"income_ore") >= 10.0 and player.stats.get_value(&"income_ruby") >= 30.0, "income skills add flat money")
+	_check(is_equal_approx(player.stats.get_value(&"income_coal"), 10.0) and is_equal_approx(player.stats.get_value(&"income_ruby"), 100.0), "item skills add 50% of base per level")
+	_check(is_equal_approx(player.stats.get_value(&"value_ore"), 1.4) and is_equal_approx(player.stats.get_value(&"value_all"), 1.2), "ore +20% and everything +10% per level")
 	_check(is_equal_approx(collapse.speed_multiplier, 1.0), "no skill changes the collapse")
 	await _frames(10)
 
@@ -142,7 +139,8 @@ func _ready() -> void:
 	var money_before := Run.money
 	terrain.remove_block(probe, &"skill")
 	var ruby_pay := Run.money - money_before
-	_check(ruby_pay > Items.DATA.ruby.value, "mining a ruby pays money with bonuses (+$%d)" % ruby_pay)
+	var ruby_expected := roundi((100 + 100) * 1.4 * 1.2)
+	_check(ruby_pay == ruby_expected, "ruby pays (100 + 2x50) x 1.4 x 1.2 = $%d (got $%d)" % [ruby_expected, ruby_pay])
 	money_before = Run.money
 	terrain.set_block(probe, Terrain.Block.GOLD)
 	terrain.remove_block(probe, &"skill")

@@ -6,13 +6,13 @@ extends RefCounted
 ## min_depth: crystals and ores never generate above this depth (metres).
 const DATA := {
 	&"quartz": {"name": "Quartz", "value": 20, "material": &"crystal", "color": Color(0.95, 0.9, 1.0), "min_depth": 0},
-	&"topaz": {"name": "Topaz", "value": 30, "material": &"crystal", "color": Color(1.0, 0.75, 0.2), "min_depth": 15},
-	&"amethyst": {"name": "Amethyst", "value": 50, "material": &"crystal", "color": Color(0.7, 0.4, 0.95), "min_depth": 40},
-	&"emerald": {"name": "Emerald", "value": 70, "material": &"crystal", "color": Color(0.2, 0.85, 0.4), "min_depth": 80},
-	&"ruby": {"name": "Ruby", "value": 90, "material": &"crystal", "color": Color(0.95, 0.15, 0.3), "min_depth": 130},
+	&"topaz": {"name": "Topaz", "value": 40, "material": &"crystal", "color": Color(1.0, 0.75, 0.2), "min_depth": 15},
+	&"amethyst": {"name": "Amethyst", "value": 60, "material": &"crystal", "color": Color(0.7, 0.4, 0.95), "min_depth": 40},
+	&"emerald": {"name": "Emerald", "value": 80, "material": &"crystal", "color": Color(0.2, 0.85, 0.4), "min_depth": 80},
+	&"ruby": {"name": "Ruby", "value": 100, "material": &"crystal", "color": Color(0.95, 0.15, 0.3), "min_depth": 130},
 	&"sapphire": {"name": "Sapphire", "value": 120, "material": &"crystal", "color": Color(0.2, 0.4, 1.0), "min_depth": 190},
-	&"diamond": {"name": "Diamond", "value": 150, "material": &"crystal", "color": Color(0.55, 0.95, 1.0), "min_depth": 260},
-	&"black_opal": {"name": "Black Opal", "value": 200, "material": &"crystal", "color": Color(0.45, 0.25, 0.7), "min_depth": 350},
+	&"diamond": {"name": "Diamond", "value": 140, "material": &"crystal", "color": Color(0.55, 0.95, 1.0), "min_depth": 260},
+	&"black_opal": {"name": "Black Opal", "value": 160, "material": &"crystal", "color": Color(0.45, 0.25, 0.7), "min_depth": 350},
 	&"coal": {"name": "Coal", "value": 10, "material": &"ore", "color": Color(0.15, 0.15, 0.17), "min_depth": 0},
 	&"copper": {"name": "Copper Ore", "value": 20, "material": &"ore", "color": Color(0.85, 0.48, 0.25), "min_depth": 10},
 	&"iron": {"name": "Iron Ore", "value": 30, "material": &"ore", "color": Color(0.52, 0.26, 0.2), "min_depth": 30},
@@ -51,10 +51,13 @@ static func color(id: StringName) -> Color:
 	return DATA[id].color
 
 
-## Money paid for mining one unit: its value plus flat income bonuses
-## (income_all + income_<material> + income_<item>).
+## Money paid for mining one unit:
+##   (base value + income_<item>) x value_<material> x value_all x machine_value
+## income_<item> are flat bonuses (level-up skills); the value_* stats are
+## multipliers from skills, Workshop purchases and machines.
 static func value_of(id: StringName, stats: StatBlock) -> int:
 	var def: Dictionary = DATA[id]
-	var bonus := stats.get_value(&"income_all") + stats.get_value(StringName("income_" + def.material)) \
-			+ stats.get_value(StringName("income_" + id))
-	return maxi(1, roundi(def.value + bonus))
+	var flat: float = def.value + stats.get_value(StringName("income_" + id))
+	var mult := stats.get_value(StringName("value_" + def.material)) * stats.get_value(&"value_all") \
+			* stats.get_value(&"machine_value")
+	return maxi(1, roundi(flat * mult))

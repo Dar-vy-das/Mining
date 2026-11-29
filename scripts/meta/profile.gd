@@ -12,7 +12,7 @@ const UPGRADES := {
 	&"tank": {"name": "Bigger Tank", "desc": "+10 max fuel", "stat": &"max_fuel", "add": 10.0, "mult": 0.0, "max": 5, "cost": 150},
 	&"bits": {"name": "Drill Bits", "desc": "+1 drill power", "stat": &"drill_power", "add": 1.0, "mult": 0.0, "max": 5, "cost": 200},
 	&"engine": {"name": "Tuned Engine", "desc": "-0.05 fuel/s use", "stat": &"fuel_saving", "add": 0.05, "mult": 0.0, "max": 5, "cost": 200},
-	&"lens": {"name": "Appraiser's Lens", "desc": "+10 money per crystal", "stat": &"income_crystal", "add": 10.0, "mult": 0.0, "max": 3, "cost": 400},
+	&"lens": {"name": "Appraiser's Lens", "desc": "+10% crystal price", "stat": &"value_crystal", "add": 0.0, "mult": 0.1, "max": 3, "cost": 400},
 }
 
 ## Set false (e.g. in tests) to keep the profile in memory only.

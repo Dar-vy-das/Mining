@@ -42,9 +42,10 @@ var stats := StatBlock.new({
 	&"fuel_per_rock": 0.0,
 	&"fuel_per_crystal": 0.0,
 	&"fuel_per_ore": 0.0,
-	&"income_all": 0.0,    # extra money per ore/crystal mined
-	&"income_crystal": 0.0,
-	&"income_ore": 0.0,    # (also income_<item>, e.g. income_gold)
+	&"value_ore": 1.0,     # price multipliers (see Items.value_of); flat
+	&"value_crystal": 1.0, # per-item bonuses use income_<item>, e.g. income_gold
+	&"value_all": 1.0,
+	&"machine_value": 1.0, # set by the machine type
 })
 var hull := 0.0
 var fuel := 0.0

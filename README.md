@@ -10,18 +10,21 @@ Core loop: **dig down → earn money from ores and crystals → level up for mor
 - **Fuel:** drains while idle/driving/digging; refill from red fuel caches in the ground.
 - **Money:** mining an ore or crystal pays its value immediately (dirt, clay, stone and granite pay nothing). Money is banked for the Workshop when the run ends.
 - **XP:** from dug blocks (harder = more) and new depth. Levelling is slow (30 XP for level 2, ~200 for level 6).
-- **Level-up skills are economic only:** flat extra money per ore, per crystal, per specific item, or per everything. Item skills unlock at a player level matching the item's depth (`min_level`) and pay more for deeper items (+5 coal/copper/iron, +10 silver/gold/platinum, +15 quartz/topaz/amethyst/emerald, +30 ruby/sapphire/diamond/black opal).
-- **Workshop** (start screen): spend banked money on passive machine upgrades (hull, fuel, drill power, fuel saving, crystal income) before a dive. Saved in `user://profile.json`.
+- **Level-up skills only change prices** and have no level limit:
+  - one per ore/crystal: **+50% of its base price per level** (coal 10 → 15 → 20 → 25…), unlocking at a level matching the item's depth (`min_level`);
+  - Ore Appraiser **+20%** all ores, Gem Appraiser **+20%** all crystals, Haggler **+10%** everything (per level, additive).
+- **Payout** = (base + per-item bonuses) × ore/crystal % × everything % × machine multiplier (`machine_value`, for future machines).
+- **Workshop** (start screen): spend banked money on passive machine upgrades (hull, fuel, drill power, fuel saving, +10% crystal price) before a dive. Saved in `user://profile.json`.
 - **Drill power** starts at 10; dig speed = (drill power + material bonus) / 10.
 - **Depth layers** (`data/biomes/`): Topsoil → Caverns (60 m) → Deep Rock (150 m) → Magma Belt (300 m) → Crystal Depths (450 m) → Abyss (600 m). Deeper = harder blocks, fewer fuel caches, more caves, better ores and crystals.
-- **Ores** (min depth → money): coal 0 m $10, copper 10 m $20, iron 30 m $30, silver 80 m $40, gold 150 m $50, platinum 250 m $60.
-- **Crystals** (min depth → money), about half as common as ores: quartz 0 m $20, topaz 15 m $30, amethyst 40 m $50, emerald 80 m $70, ruby 130 m $90, sapphire 190 m $120, diamond 260 m $150, black opal 350 m $200.
+- **Ores** (min depth → money), priced 10 × tier: coal 0 m $10, copper 10 m $20, iron 30 m $30, silver 80 m $40, gold 150 m $50, platinum 250 m $60.
+- **Crystals** (min depth → money), about half as common as ores, priced 20 × tier: quartz 0 m $20, topaz 15 m $40, amethyst 40 m $60, emerald 80 m $80, ruby 130 m $100, sapphire 190 m $120, diamond 260 m $140, black opal 350 m $160.
 - Generation never places an ore or crystal above its min depth (`Items.DATA`).
 - Terrain is endless: rows are generated ahead of the player and pruned above the Collapse.
 
 ## Adding content
 
-- **Level-up skill:** add `data/skills/<id>.tres` with `effect = stat_bonus.gd`, an optional `min_level` and flat `stat_modifiers` on `income_all`, `income_<material>` or `income_<item>` (e.g. `{"stat": &"income_gold", "add": 10.0, "mult": 0.0}`).
+- **Level-up skill:** add `data/skills/<id>.tres` with `effect = stat_bonus.gd`, `max_level = 0` (no limit), an optional `min_level`, and `stat_modifiers`: flat `income_<item>` (e.g. `{"stat": &"income_gold", "add": 25.0, "mult": 0.0}`) or a percentage on `value_ore` / `value_crystal` / `value_all` (e.g. `"add": 0.0, "mult": 0.2`).
 - **Ore/crystal:** add an entry to `Items.DATA` (`scripts/items/items.gd`, with value and `min_depth`) and a block in `Terrain.BLOCK_DATA` with `"item"`.
 - **Biome:** add a `BiomeData` `.tres` to `data/biomes/` with a `start_depth`, block weights and cave threshold.
 - **Workshop upgrade:** add an entry to `Profile.UPGRADES` in `scripts/meta/profile.gd`.

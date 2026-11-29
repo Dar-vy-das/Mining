@@ -37,7 +37,7 @@ func offer(count := 3, from_pool := SkillData.Pool.LEVEL_UP, min_rarity := Skill
 	var candidates := []
 	var weights := []
 	for skill in pool:
-		if skill.pool != from_pool or skill.rarity < min_rarity or level_of(skill.id) >= skill.max_level:
+		if skill.pool != from_pool or skill.rarity < min_rarity or skill.is_maxed(level_of(skill.id)):
 			continue
 		if skill.min_level > Run.level:
 			continue
