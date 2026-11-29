@@ -5,6 +5,8 @@ extends Node
 signal xp_changed(xp: float, needed: float, level: int)
 signal leveled_up(level: int)
 signal ended(reason: String)
+signal crystals_changed(crystals: int)
+signal keys_changed(keys: int)
 
 var seed := 0
 var level := 1
@@ -13,6 +15,11 @@ var elapsed := 0.0
 var depth := 0
 var max_depth := 0
 var is_over := false
+## Crystals currently held (spendable in events, banked at the end of the run).
+var crystals := 0
+## Total crystals collected this run.
+var crystals_collected := 0
+var keys := 0
 var end_reason := ""
 
 
@@ -25,6 +32,11 @@ func reset(run_seed: int = 0) -> void:
 	max_depth = 0
 	is_over = false
 	end_reason = ""
+	crystals = 0
+	crystals_collected = 0
+	keys = 0
+	crystals_changed.emit(crystals)
+	keys_changed.emit(keys)
 	xp_changed.emit(xp, xp_needed(), level)
 
 
@@ -56,6 +68,35 @@ func update_depth(metres: int) -> int:
 	var gained := maxi(0, metres - max_depth)
 	max_depth = maxi(max_depth, metres)
 	return gained
+
+
+func add_crystals(amount: int) -> void:
+	if is_over or amount <= 0:
+		return
+	crystals += amount
+	crystals_collected += amount
+	crystals_changed.emit(crystals)
+
+
+func spend_crystals(amount: int) -> bool:
+	if amount > crystals:
+		return false
+	crystals -= amount
+	crystals_changed.emit(crystals)
+	return true
+
+
+func add_key() -> void:
+	keys += 1
+	keys_changed.emit(keys)
+
+
+func use_key() -> bool:
+	if keys <= 0:
+		return false
+	keys -= 1
+	keys_changed.emit(keys)
+	return true
 
 
 func end(reason: String) -> void:

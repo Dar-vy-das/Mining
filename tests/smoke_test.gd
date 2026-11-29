@@ -10,6 +10,9 @@ var _failures := 0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	Profile.persist = false
+	Profile.crystals = 0
+	Profile.upgrades.clear()
 	var game := GAME.instantiate()
 	add_child(game)
 	var player: Player = game.get_node("Player")
@@ -18,6 +21,8 @@ func _ready() -> void:
 	var skills: SkillManager = game.get_node("SkillManager")
 	var level_up: LevelUpScreen = game.get_node("LevelUpScreen")
 	var game_over: GameOverScreen = game.get_node("GameOverScreen")
+	var director: EventDirector = game.get_node("EventDirector")
+	var dialog: EventDialog = game.get_node("EventDialog")
 	# No natural level-ups while testing movement.
 	player.stats.set_base(&"xp_gain", 0.0)
 
@@ -79,8 +84,64 @@ func _ready() -> void:
 				skills.acquire(data)
 	_check(skills.owned_skills().size() == skills.pool.size(), "all skills acquired")
 	_check(player.stats.get_value(&"thrust") > 0.0, "thrusters skill enables thrust")
-	_check(collapse.speed_multiplier < 1.0, "collapse brace slows the collapse")
+	_check(is_equal_approx(collapse.speed_multiplier, 1.0), "no skill changes the collapse")
 	await _frames(10)
+
+	# --- Crystals ---
+	var probe := terrain.cell_at(player.global_position) + Vector2i(0, 6)
+	var crystals_before := Run.crystals
+	terrain.set_block(probe, Terrain.Block.RUBY)
+	terrain.remove_block(probe, &"skill")
+	_check(Run.crystals > crystals_before, "digging a crystal gives crystals (%d -> %d)" % [crystals_before, Run.crystals])
+	_check(player.dig_speed(Vector2i(probe.x, probe.y + 1)) > 0.0, "dig speed per material")
+	terrain.set_block(probe, Terrain.Block.STONE)
+	var rock_speed := player.dig_speed(probe)
+	terrain.set_block(probe, Terrain.Block.DIRT)
+	_check(rock_speed > player.dig_speed(probe), "stone splitter speeds up rock only")
+
+	# --- Events ---
+	terrain.ensure_generated(terrain.generated_to() + 300)
+	var placed := {}
+	for e in director.events():
+		placed[e.data.id] = true
+	_check(director.pool.size() == 7, "event pool loaded (%d)" % director.pool.size())
+	_check(placed.size() >= 3, "events placed in terrain: %s" % ", ".join(placed.keys()))
+	# Exercise every event type via a fresh room.
+	var row := terrain.generated_to() - 8
+	for data in director.pool:
+		var event := director.spawn_event(data, Rect2i(Vector2i(5, row), data.room_size))
+		Run.crystals = 500
+		event.interact()
+		await _frames(1)
+		var opened := dialog.is_open() or level_up.is_open()
+		_check(opened, "%s opens a dialog or offer" % data.id)
+		if dialog.is_open():
+			await get_tree().create_timer(EventDialog.INPUT_DELAY + 0.05, true).timeout
+			dialog.choose(0)
+			await _frames(1)
+		if level_up.is_open():
+			await get_tree().create_timer(LevelUpScreen.INPUT_DELAY + 0.05, true).timeout
+			level_up.pick(0)
+			await _frames(1)
+		dialog.close()
+		row -= 4
+	Run.crystals = 0
+	var vault_data: EventData = director.pool.filter(func(d: EventData) -> bool: return d.id == &"vault")[0]
+	var vault := director.spawn_event(vault_data, Rect2i(Vector2i(20, row), vault_data.room_size))
+	Run.add_key()
+	vault.interact()
+	await get_tree().create_timer(EventDialog.INPUT_DELAY + 0.05, true).timeout
+	dialog.choose(0)
+	await _frames(1)
+	_check(Run.keys == 0 and Run.crystals > 0 and vault.used, "vault opens with a key and pays crystals")
+	if level_up.is_open():
+		await get_tree().create_timer(LevelUpScreen.INPUT_DELAY + 0.05, true).timeout
+		level_up.pick(0)
+	if dialog.is_open():
+		await get_tree().create_timer(EventDialog.INPUT_DELAY + 0.05, true).timeout
+		dialog.choose(0)
+	await _frames(2)
+	_check(not get_tree().paused, "game resumes after events")
 
 	# --- Fall damage, last stand, death ---
 	var hull_before := player.hull
@@ -95,6 +156,14 @@ func _ready() -> void:
 	_check(Run.end_reason.contains("collapse"), "end reason mentions the collapse")
 	await _frames(2)
 	_check(game_over.visible and get_tree().paused, "game over screen shown and game paused")
+	_check(Profile.crystals == Run.crystals and Profile.runs == 1, "leftover crystals banked to profile")
+
+	# --- Workshop upgrades ---
+	Profile.crystals = 1000
+	_check(Profile.buy(&"armor") and Profile.upgrade_level(&"armor") == 1, "workshop upgrade can be bought")
+	var fresh := StatBlock.new({&"max_hull": 100.0})
+	Profile.apply_upgrades(fresh)
+	_check(is_equal_approx(fresh.get_value(&"max_hull"), 110.0), "workshop upgrade applies to machine stats")
 
 	print("SMOKE TEST %s" % ("PASSED" if _failures == 0 else "FAILED (%d)" % _failures))
 	get_tree().paused = false

@@ -1,16 +1,18 @@
 class_name LevelUpScreen
 extends CanvasLayer
-## Pauses the game and offers 3 skills to choose from. Queues multiple level-ups.
+## Pauses the game and offers skills to choose from. Used for level-ups
+## (queued, one screen per level) and for special offers from events.
 
 ## Ignore taps for this long after opening, so held controls don't pick by accident.
 const INPUT_DELAY := 0.4
 
 var skills: SkillManager
 
-var _pending := 0
+var _queue: Array = []  # Array of {"title": String, "subtitle": String, "choices": Array or null}
 var _choices: Array = []
 var _cards: VBoxContainer
 var _title: Label
+var _subtitle: Label
 
 
 func _ready() -> void:
@@ -20,8 +22,18 @@ func _ready() -> void:
 	_build()
 
 
+## Queues a level-up offer (choices are rolled when it is shown).
 func enqueue() -> void:
-	_pending += 1
+	_queue.append({"title": "", "subtitle": "Choose a skill", "choices": null})
+	if not visible:
+		_show_next()
+
+
+## Queues a specific offer, e.g. from an event.
+func open_offer(title: String, subtitle: String, choices: Array) -> void:
+	if choices.is_empty():
+		return
+	_queue.append({"title": title, "subtitle": subtitle, "choices": choices})
 	if not visible:
 		_show_next()
 
@@ -37,35 +49,39 @@ func pick(index: int) -> void:
 
 
 func close() -> void:
-	_pending = 0
+	_queue.clear()
 	visible = false
 
 
 func _show_next() -> void:
-	if _pending <= 0 or Run.is_over:
+	if Run.is_over:
+		_queue.clear()
 		return
-	_choices = skills.offer(3)
-	if _choices.is_empty():
-		_pending = 0
+	while not _queue.is_empty():
+		var entry: Dictionary = _queue.pop_front()
+		_choices = entry.choices if entry.choices != null else skills.offer(3)
+		if _choices.is_empty():
+			continue
+		var pending_levels := _queue.filter(func(e: Dictionary) -> bool: return e.choices == null).size()
+		_title.text = entry.title if entry.title else "LEVEL %d" % (Run.level - pending_levels)
+		_subtitle.text = entry.subtitle
+		for child in _cards.get_children():
+			child.queue_free()
+		for data: SkillData in _choices:
+			_cards.add_child(_make_card(data))
+		visible = true
+		get_tree().paused = true
+		_set_cards_enabled(false)
+		await get_tree().create_timer(INPUT_DELAY, true).timeout
+		_set_cards_enabled(true)
 		return
-	_pending -= 1
-	_title.text = "LEVEL %d" % (Run.level - _pending)
-	for child in _cards.get_children():
-		child.queue_free()
-	for data: SkillData in _choices:
-		_cards.add_child(_make_card(data))
-	visible = true
-	get_tree().paused = true
-	_set_cards_enabled(false)
-	await get_tree().create_timer(INPUT_DELAY, true).timeout
-	_set_cards_enabled(true)
 
 
 func _choose(data: SkillData) -> void:
 	skills.acquire(data)
 	visible = false
 	get_tree().paused = false
-	if _pending > 0:
+	if not _queue.is_empty():
 		_show_next.call_deferred()
 
 
@@ -120,11 +136,10 @@ func _build() -> void:
 	_title.add_theme_color_override(&"font_color", Color(1, 0.85, 0.3))
 	box.add_child(_title)
 
-	var hint := Label.new()
-	hint.text = "Choose a skill"
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.add_theme_font_size_override(&"font_size", 30)
-	box.add_child(hint)
+	_subtitle = Label.new()
+	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_subtitle.add_theme_font_size_override(&"font_size", 30)
+	box.add_child(_subtitle)
 
 	_cards = VBoxContainer.new()
 	_cards.add_theme_constant_override(&"separation", 22)

@@ -12,6 +12,10 @@ var _collapse: Collapse
 @onready var _xp_bar: StatBar = %XPBar
 @onready var _collapse_label: Label = %CollapseLabel
 @onready var _thrust_anchor: Control = %ThrustAnchor
+@onready var _crystal_label: Label = %CrystalLabel
+@onready var _key_label: Label = %KeyLabel
+@onready var _interact_anchor: Control = %InteractAnchor
+@onready var _interact_button: TouchActionButton = %InteractButton
 
 
 func bind(player: Player, collapse: Collapse) -> void:
@@ -21,6 +25,11 @@ func bind(player: Player, collapse: Collapse) -> void:
 	player.fuel_changed.connect(_on_fuel_changed)
 	Run.xp_changed.connect(_on_xp_changed)
 	Events.subscribe(&"ability_unlocked", _on_ability_unlocked)
+	Run.crystals_changed.connect(_on_crystals_changed)
+	Run.keys_changed.connect(_on_keys_changed)
+	_on_crystals_changed(Run.crystals)
+	_on_keys_changed(Run.keys)
+	show_interact(null)
 	_on_hull_changed(player.hull, player.max_hull())
 	_on_fuel_changed(player.fuel, player.max_fuel())
 	_on_xp_changed(Run.xp, Run.xp_needed(), Run.level)
@@ -54,6 +63,22 @@ func _on_xp_changed(xp: float, needed: float, level: int) -> void:
 	_xp_bar.max_value = needed
 	_xp_bar.value = xp
 	_xp_bar.label = "LV %d" % level
+
+
+## Shows the interact button for an event (null hides it).
+func show_interact(event: GameEvent) -> void:
+	_interact_anchor.visible = event != null
+	if event:
+		_interact_button.text = event.prompt()
+
+
+func _on_crystals_changed(crystals: int) -> void:
+	_crystal_label.text = "◆ %d" % crystals
+
+
+func _on_keys_changed(keys: int) -> void:
+	_key_label.visible = keys > 0
+	_key_label.text = "KEY x%d" % keys
 
 
 func _on_ability_unlocked(payload: Dictionary) -> void:

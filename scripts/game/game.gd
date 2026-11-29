@@ -1,9 +1,10 @@
 extends Node2D
-## Gameplay scene: runs one dive. Wires terrain, collapse, player, skills and UI,
-## awards XP, and ends the run on death.
+## Gameplay scene: runs one dive. Wires terrain, collapse, player, skills,
+## events and UI, awards XP/crystals, and ends the run on death.
 
 ## Rows generated ahead of the player.
 const GENERATE_AHEAD := 40
+const WORKSHOP_SCENE := "res://scenes/menu/workshop.tscn"
 
 ## 0 = random seed each run.
 @export var run_seed := 0
@@ -13,14 +14,19 @@ const GENERATE_AHEAD := 40
 @onready var _player: Player = $Player
 @onready var _camera: Camera2D = $Player/Camera2D
 @onready var _skills: SkillManager = $SkillManager
+@onready var _events: EventDirector = $EventDirector
 @onready var _hud = $HUD
 @onready var _level_up: LevelUpScreen = $LevelUpScreen
+@onready var _dialog: EventDialog = $EventDialog
 @onready var _game_over: GameOverScreen = $GameOverScreen
 
 
 func _ready() -> void:
 	get_tree().paused = false
 	Run.reset(run_seed)
+	Profile.apply_upgrades(_player.stats)
+	_player.hull = _player.max_hull()
+	_player.fuel = _player.max_fuel()
 	_terrain.setup(Run.seed)
 
 	_player.terrain = _terrain
@@ -28,6 +34,8 @@ func _ready() -> void:
 	_collapse.start(_terrain, _player)
 	_skills.setup(_player, _terrain, _collapse, Run.seed)
 	_level_up.skills = _skills
+	_events.setup(_player, _terrain, _skills, _dialog, _level_up, _collapse, Run.seed)
+	_events.interact_target_changed.connect(_hud.show_interact)
 	_hud.bind(_player, _collapse)
 
 	_camera.limit_left = int(_terrain.global_position.x)
@@ -40,6 +48,7 @@ func _ready() -> void:
 	Run.ended.connect(_on_run_ended)
 	_player.died.connect(Run.end)
 	_game_over.restart_requested.connect(_restart)
+	_game_over.workshop_requested.connect(_to_workshop)
 
 
 func _physics_process(_delta: float) -> void:
@@ -55,10 +64,17 @@ func _physics_process(_delta: float) -> void:
 
 func _on_block_dug(payload: Dictionary) -> void:
 	var data: Dictionary = Terrain.BLOCK_DATA[payload.block]
+	var at := _terrain.cell_center(payload.cell)
 	Run.add_xp(data.xp * _player.stats.get_value(&"xp_gain"))
 	if data.has("fuel"):
 		_player.add_fuel(data.fuel)
-		Fx.burst(self, _terrain.cell_center(payload.cell), 50.0, Color(1, 0.75, 0.2))
+		Fx.burst(self, at, 50.0, Color(1, 0.75, 0.2))
+	if data.has("crystals"):
+		Run.add_crystals(maxi(1, roundi(data.crystals * _player.stats.get_value(&"crystal_value"))))
+		Fx.burst(self, at, 40.0, data.gem)
+	if data.has("key"):
+		Run.add_key()
+		Fx.burst(self, at, 60.0, Color(1, 0.85, 0.3))
 
 
 func _on_leveled_up(_level: int) -> void:
@@ -67,10 +83,18 @@ func _on_leveled_up(_level: int) -> void:
 
 func _on_run_ended(reason: String) -> void:
 	_level_up.close()
+	_dialog.close()
 	get_tree().paused = true
-	_game_over.show_result(reason, _skills.owned_skills().size())
+	var banked := Run.crystals
+	Profile.bank_run(banked, Run.max_depth)
+	_game_over.show_result(reason, _skills.owned_skills().size(), banked)
 
 
 func _restart() -> void:
 	get_tree().paused = false
 	get_tree().reload_current_scene()
+
+
+func _to_workshop() -> void:
+	get_tree().paused = false
+	get_tree().change_scene_to_file(WORKSHOP_SCENE)

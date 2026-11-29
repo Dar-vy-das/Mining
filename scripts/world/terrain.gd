@@ -5,20 +5,37 @@ extends TileMapLayer
 ## Depth layers come from BiomeData resources in res://data/biomes/.
 ## If no TileSet is assigned, a placeholder one is generated (atlas x = Block).
 
-enum Block { GRASS, DIRT, CLAY, STONE, GRANITE, BEDROCK, FUEL }
+signal rows_generated(up_to_row: int)
+
+enum Block {
+	GRASS, DIRT, CLAY, STONE, GRANITE, BEDROCK, FUEL,
+	QUARTZ, AMETHYST, RUBY, DIAMOND, BRICK, KEY,
+}
 
 const BLOCK_SIZE := 80
 const BIOME_DIR := "res://data/biomes/"
 
-## Per-block data, keyed by Block. dig_time <= 0 means unbreakable.
+## Per-block data, keyed by Block.
+##   dig_time <= 0: unbreakable.  material: soil / rock / crystal (dig-speed stats).
+##   crystals: crystal value when dug.  host/gem: placeholder art for crystals.
 const BLOCK_DATA := {
-	Block.GRASS: {"color": Color(0.36, 0.62, 0.23), "dig_time": 0.25, "xp": 1},
-	Block.DIRT: {"color": Color(0.55, 0.36, 0.2), "dig_time": 0.3, "xp": 1},
-	Block.CLAY: {"color": Color(0.66, 0.42, 0.3), "dig_time": 0.5, "xp": 2},
-	Block.STONE: {"color": Color(0.45, 0.45, 0.48), "dig_time": 0.9, "xp": 3},
-	Block.GRANITE: {"color": Color(0.5, 0.33, 0.38), "dig_time": 1.6, "xp": 5},
-	Block.BEDROCK: {"color": Color(0.17, 0.16, 0.2), "dig_time": 0.0, "xp": 0},
-	Block.FUEL: {"color": Color(0.55, 0.36, 0.2), "dig_time": 0.2, "xp": 0, "fuel": 30.0},
+	Block.GRASS: {"color": Color(0.36, 0.62, 0.23), "dig_time": 0.25, "xp": 1, "material": &"soil"},
+	Block.DIRT: {"color": Color(0.55, 0.36, 0.2), "dig_time": 0.3, "xp": 1, "material": &"soil"},
+	Block.CLAY: {"color": Color(0.66, 0.42, 0.3), "dig_time": 0.5, "xp": 2, "material": &"soil"},
+	Block.STONE: {"color": Color(0.45, 0.45, 0.48), "dig_time": 0.9, "xp": 3, "material": &"rock"},
+	Block.GRANITE: {"color": Color(0.5, 0.33, 0.38), "dig_time": 1.6, "xp": 5, "material": &"rock"},
+	Block.BEDROCK: {"color": Color(0.17, 0.16, 0.2), "dig_time": 0.0, "xp": 0, "material": &"rock"},
+	Block.FUEL: {"color": Color(0.55, 0.36, 0.2), "dig_time": 0.2, "xp": 0, "material": &"soil", "fuel": 30.0},
+	Block.QUARTZ: {"color": Color(0.55, 0.36, 0.2), "dig_time": 0.35, "xp": 2, "material": &"crystal",
+			"crystals": 1, "gem": Color(0.95, 0.9, 1.0)},
+	Block.AMETHYST: {"color": Color(0.55, 0.36, 0.2), "dig_time": 0.5, "xp": 4, "material": &"crystal",
+			"crystals": 3, "gem": Color(0.7, 0.4, 0.95)},
+	Block.RUBY: {"color": Color(0.45, 0.45, 0.48), "dig_time": 0.8, "xp": 7, "material": &"crystal",
+			"crystals": 8, "gem": Color(0.95, 0.15, 0.3)},
+	Block.DIAMOND: {"color": Color(0.45, 0.45, 0.48), "dig_time": 1.2, "xp": 12, "material": &"crystal",
+			"crystals": 20, "gem": Color(0.55, 0.95, 1.0)},
+	Block.BRICK: {"color": Color(0.5, 0.42, 0.32), "dig_time": 0.7, "xp": 1, "material": &"rock"},
+	Block.KEY: {"color": Color(0.55, 0.36, 0.2), "dig_time": 0.3, "xp": 5, "material": &"soil", "key": true},
 }
 
 ## World width in blocks (including the two bedrock walls).
@@ -69,6 +86,37 @@ func ensure_generated(row: int) -> void:
 		_generate_row(_generated_to)
 		_generated_to += 1
 	_background.queue_redraw()
+	rows_generated.emit(_generated_to)
+
+
+func generated_to() -> int:
+	return _generated_to
+
+
+func pruned_to() -> int:
+	return _pruned_to
+
+
+func set_block(cell: Vector2i, block: int) -> void:
+	if block == -1:
+		erase_cell(cell)
+	else:
+		set_cell(cell, 0, Vector2i(block, 0))
+
+
+## Carves an empty room (interior rect, in cells) framed by brick.
+func stamp_room(interior: Rect2i) -> void:
+	var frame := interior.grow(1)
+	for x in range(frame.position.x, frame.end.x):
+		for y in range(frame.position.y, frame.end.y):
+			var inside := interior.has_point(Vector2i(x, y))
+			set_block(Vector2i(x, y), -1 if inside else Block.BRICK)
+
+
+## Material of the block at cell (&"soil", &"rock", &"crystal"), or &"" if empty.
+func material_of(cell: Vector2i) -> StringName:
+	var block := get_block(cell)
+	return &"" if block == -1 else BLOCK_DATA[block].material
 
 
 ## Removes every row above `row` (buried by the Collapse).
@@ -224,11 +272,34 @@ func _build_placeholder_tileset() -> TileSet:
 			base = BLOCK_DATA[Block.DIRT].color
 		image.fill_rect(Rect2i(ox, 0, BLOCK_SIZE, BLOCK_SIZE), base.darkened(0.35))
 		image.fill_rect(Rect2i(ox + 3, 3, BLOCK_SIZE - 6, BLOCK_SIZE - 6), base)
-		for i in 14:
-			var p := Vector2i(rng.randi_range(8, BLOCK_SIZE - 14), rng.randi_range(8, BLOCK_SIZE - 14))
-			var speck := base.darkened(0.15) if i % 2 == 0 else base.lightened(0.12)
-			image.fill_rect(Rect2i(ox + p.x, p.y, 6, 6), speck)
+		if block != Block.BRICK:
+			for i in 14:
+				var p := Vector2i(rng.randi_range(8, BLOCK_SIZE - 14), rng.randi_range(8, BLOCK_SIZE - 14))
+				var speck := base.darkened(0.15) if i % 2 == 0 else base.lightened(0.12)
+				image.fill_rect(Rect2i(ox + p.x, p.y, 6, 6), speck)
+		if BLOCK_DATA[block].has("gem"):
+			var gem: Color = BLOCK_DATA[block].gem
+			_fill_diamond(image, Vector2i(ox + 28, 30), 14, gem.darkened(0.3))
+			_fill_diamond(image, Vector2i(ox + 28, 30), 9, gem)
+			_fill_diamond(image, Vector2i(ox + 52, 50), 11, gem.darkened(0.3))
+			_fill_diamond(image, Vector2i(ox + 52, 50), 7, gem)
+			_fill_diamond(image, Vector2i(ox + 30, 60), 7, gem)
+			image.fill_rect(Rect2i(ox + 24, 25, 3, 3), Color.WHITE)
 		match block:
+			Block.BRICK:
+				var mortar := base.darkened(0.4)
+				for row in 4:
+					image.fill_rect(Rect2i(ox, row * 20, BLOCK_SIZE, 3), mortar)
+					var shift := 0 if row % 2 == 0 else 20
+					for col in 3:
+						image.fill_rect(Rect2i(ox + shift + col * 40, row * 20, 3, 20), mortar)
+			Block.KEY:
+				var gold := Color(1.0, 0.8, 0.2)
+				image.fill_rect(Rect2i(ox + 16, 28, 22, 22), gold.darkened(0.3))
+				image.fill_rect(Rect2i(ox + 21, 33, 12, 12), base)
+				image.fill_rect(Rect2i(ox + 38, 36, 28, 7), gold)
+				image.fill_rect(Rect2i(ox + 52, 43, 5, 9), gold)
+				image.fill_rect(Rect2i(ox + 60, 43, 5, 12), gold)
 			Block.GRASS:
 				var green: Color = BLOCK_DATA[Block.GRASS].color
 				image.fill_rect(Rect2i(ox, 0, BLOCK_SIZE, 22), green)
@@ -259,3 +330,9 @@ func _build_placeholder_tileset() -> TileSet:
 		data.add_collision_polygon(0)
 		data.set_collision_polygon_points(0, 0, square)
 	return ts
+
+
+static func _fill_diamond(image: Image, center: Vector2i, radius: int, color: Color) -> void:
+	for dy in range(-radius, radius + 1):
+		var half := radius - absi(dy)
+		image.fill_rect(Rect2i(center.x - half, center.y + dy, half * 2 + 1, 1), color)

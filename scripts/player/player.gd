@@ -29,7 +29,11 @@ var stats := StatBlock.new({
 	&"max_hull": 100.0,
 	&"max_fuel": 100.0,
 	&"move_speed": 360.0,
-	&"drill_power": 1.0,   # dig speed multiplier
+	&"drill_power": 1.0,   # dig speed multiplier (all blocks)
+	&"dig_soil": 1.0,      # extra dig speed multiplier per material
+	&"dig_rock": 1.0,
+	&"dig_crystal": 1.0,
+	&"crystal_value": 1.0,
 	&"fuel_use": 1.0,      # fuel consumption multiplier
 	&"fall_damage": 1.0,   # fall damage multiplier
 	&"xp_gain": 1.0,
@@ -221,7 +225,7 @@ func _dig(cell: Vector2i, delta: float) -> void:
 		_is_digging = true
 		_dig_cell = cell
 		_dig_elapsed = 0.0
-	_dig_elapsed += delta * stats.get_value(&"drill_power")
+	_dig_elapsed += delta * dig_speed(cell)
 	var duration := terrain.dig_time(cell)
 	terrain.set_dig_progress(cell, _dig_elapsed / duration)
 	if _dig_elapsed >= duration:
@@ -229,6 +233,13 @@ func _dig(cell: Vector2i, delta: float) -> void:
 		_is_digging = false
 		_dig_cell = NO_TARGET
 		terrain.remove_block(cell, &"drill", direction)
+
+
+## Dig speed multiplier for the block at cell (drill power x material bonus).
+func dig_speed(cell: Vector2i) -> float:
+	var material := terrain.material_of(cell)
+	var bonus := stats.get_value(StringName("dig_" + material)) if material else 1.0
+	return stats.get_value(&"drill_power") * bonus
 
 
 func _stop_digging() -> void:

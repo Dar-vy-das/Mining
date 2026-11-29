@@ -33,11 +33,11 @@ func owned_skills() -> Array:
 
 
 ## Up to `count` distinct skills that can still be taken, weighted by rarity.
-func offer(count := 3) -> Array:
+func offer(count := 3, min_rarity := SkillData.Rarity.COMMON) -> Array:
 	var candidates := []
 	var weights := []
 	for skill in pool:
-		if level_of(skill.id) >= skill.max_level:
+		if skill.rarity < min_rarity or level_of(skill.id) >= skill.max_level:
 			continue
 		if not skill.machines.is_empty() and not skill.machines.has(machine_id):
 			continue

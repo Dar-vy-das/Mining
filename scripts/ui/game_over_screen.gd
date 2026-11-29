@@ -3,10 +3,12 @@ extends CanvasLayer
 ## Shown when the run ends: reason, stats and a restart button.
 
 signal restart_requested
+signal workshop_requested
 
 var _reason: Label
 var _stats: Label
 var _restart: Button
+var _workshop: Button
 
 
 func _ready() -> void:
@@ -16,16 +18,18 @@ func _ready() -> void:
 	_build()
 
 
-func show_result(reason: String, skill_count: int) -> void:
+func show_result(reason: String, skill_count: int, banked: int) -> void:
 	_reason.text = reason
 	var minutes := int(Run.elapsed) / 60
 	var seconds := int(Run.elapsed) % 60
-	_stats.text = "Max depth: %d m\nLevel: %d\nSkills: %d\nTime: %d:%02d" % [
-		Run.max_depth, Run.level, skill_count, minutes, seconds]
+	_stats.text = "Max depth: %d m\nLevel: %d\nSkills: %d\nTime: %d:%02d\n\nCrystals banked: %d" % [
+		Run.max_depth, Run.level, skill_count, minutes, seconds, banked]
 	visible = true
 	_restart.disabled = true
+	_workshop.disabled = true
 	await get_tree().create_timer(0.6, true).timeout
 	_restart.disabled = false
+	_workshop.disabled = false
 
 
 func _build() -> void:
@@ -37,7 +41,7 @@ func _build() -> void:
 	var anchor := ScreenAnchor.new()
 	anchor.corner = ScreenAnchor.Corner.CENTER
 	anchor.margin = Vector2.ZERO
-	anchor.size = Vector2(600, 760)
+	anchor.size = Vector2(600, 980)
 	add_child(anchor)
 
 	var box := VBoxContainer.new()
@@ -76,3 +80,16 @@ func _build() -> void:
 		_restart.add_theme_stylebox_override(state, style)
 	_restart.pressed.connect(func() -> void: restart_requested.emit())
 	box.add_child(_restart)
+
+	_workshop = Button.new()
+	_workshop.text = "WORKSHOP"
+	_workshop.custom_minimum_size = Vector2(420, 100)
+	_workshop.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_workshop.add_theme_font_size_override(&"font_size", 34)
+	var style2 := StyleBoxFlat.new()
+	style2.bg_color = Color(0.25, 0.3, 0.4)
+	style2.set_corner_radius_all(24)
+	for state in [&"normal", &"hover", &"pressed", &"focus", &"disabled"]:
+		_workshop.add_theme_stylebox_override(state, style2)
+	_workshop.pressed.connect(func() -> void: workshop_requested.emit())
+	box.add_child(_workshop)
