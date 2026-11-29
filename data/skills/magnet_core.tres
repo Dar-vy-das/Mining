@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="SkillData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/skills/skill_data.gd" id="1_data"]
+[ext_resource type="Script" path="res://scripts/skills/effects/magnet_core.gd" id="2_effect"]
+
+[resource]
+script = ExtResource("1_data")
+id = &"magnet_core"
+display_name = "Magnet Core"
+description = "Drilling an ore pulls every ore around it loose too. Larger radius at level 2."
+rarity = 1
+max_level = 2
+pool = 1
+effect = ExtResource("2_effect")

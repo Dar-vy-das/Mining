@@ -72,15 +72,18 @@ func _ready() -> void:
 	for y in range(terrain.pruned_to(), 720):
 		for x in terrain.width:
 			var block := terrain.get_block(Vector2i(x, y))
-			if block == -1 or Terrain.BLOCK_DATA[block].material != &"crystal":
+			if block == -1 or not Terrain.BLOCK_DATA[block].has("item"):
 				continue
 			var item: StringName = Terrain.BLOCK_DATA[block].item
 			found[item] = found.get(item, 0) + 1
 			if Items.min_depth(item) > y:
 				too_shallow.append("%s@%d" % [item, y])
-	_check(too_shallow.is_empty(), "no crystal above its min depth %s" % str(too_shallow.slice(0, 5)))
-	_check(found.size() == Items.CRYSTALS.size(), "all %d crystal types generate by 720 m (%d found)" % [Items.CRYSTALS.size(), found.size()])
-	print("      crystals in 720 m: ", found)
+	_check(too_shallow.is_empty(), "no crystal or ore above its min depth %s" % str(too_shallow.slice(0, 5)))
+	var crystals_found := Items.CRYSTALS.filter(func(id: StringName) -> bool: return found.has(id)).size()
+	var ores_found := Items.ORES.filter(func(id: StringName) -> bool: return found.has(id)).size()
+	_check(Items.CRYSTALS.size() == 8 and crystals_found == 8, "all 8 crystal types generate (%d found)" % crystals_found)
+	_check(ores_found == Items.ORES.size(), "all %d ore types generate (%d found)" % [Items.ORES.size(), ores_found])
+	print("      resources in 720 m: ", found)
 
 	# --- Level up & skills ---
 	_check(Run.xp_needed(1) >= 30.0 and Run.xp_needed(5) > 150.0, "levelling curve is steep (L1 %d, L5 %d)" % [Run.xp_needed(1), Run.xp_needed(5)])

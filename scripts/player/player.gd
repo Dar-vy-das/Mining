@@ -33,19 +33,23 @@ var stats := StatBlock.new({
 	&"dig_soil": 1.0,      # extra dig speed multiplier per material
 	&"dig_rock": 1.0,
 	&"dig_crystal": 1.0,
+	&"dig_ore": 1.0,
 	&"fuel_use": 1.0,      # fuel consumption multiplier
 	&"fall_damage": 1.0,   # fall damage multiplier
 	&"xp_gain": 1.0,       # all XP
 	&"xp_soil": 1.0,       # XP multiplier per material
 	&"xp_rock": 1.0,
 	&"xp_crystal": 1.0,
+	&"xp_ore": 1.0,
 	&"fuel_per_soil": 0.0, # fuel gained per block of a material
 	&"fuel_per_rock": 0.0,
 	&"fuel_per_crystal": 0.0,
+	&"fuel_per_ore": 0.0,
 	&"sell_value": 1.0,    # all sell prices
 	&"value_soil": 1.0,    # sell price multiplier per material
 	&"value_rock": 1.0,
 	&"value_crystal": 1.0,
+	&"value_ore": 1.0,
 	&"cargo_capacity": 50.0,
 	&"thrust": 0.0,        # > 0 enables thrusters
 	&"thrust_fuel_use": 1.0,

@@ -10,15 +10,16 @@ signal rows_generated(up_to_row: int)
 enum Block {
 	GRASS, DIRT, CLAY, STONE, GRANITE, BEDROCK, FUEL,
 	QUARTZ, AMETHYST, RUBY, DIAMOND, BRICK, KEY,
-	TOPAZ, EMERALD, SAPPHIRE, BLACK_OPAL, PAINITE, STARSTONE,
+	TOPAZ, EMERALD, SAPPHIRE, BLACK_OPAL,
+	COAL, COPPER, IRON, SILVER, GOLD, PLATINUM,
 }
 
 const BLOCK_SIZE := 80
 const BIOME_DIR := "res://data/biomes/"
 
 ## Per-block data, keyed by Block.
-##   dig_time <= 0: unbreakable.  material: soil / rock / crystal (dig-speed stats).
-##   item: resource added to the cargo hold (see Items).  gem: placeholder crystal art.
+##   dig_time <= 0: unbreakable.  material: soil / rock / crystal / ore (per-material stats).
+##   item: resource added to the cargo hold (see Items).  gem / ore: placeholder art colour.
 const BLOCK_DATA := {
 	Block.GRASS: {"color": Color(0.36, 0.62, 0.23), "dig_time": 0.25, "xp": 1, "material": &"soil"},
 	Block.DIRT: {"color": Color(0.55, 0.36, 0.2), "dig_time": 0.3, "xp": 1, "material": &"soil"},
@@ -45,10 +46,18 @@ const BLOCK_DATA := {
 			"item": &"sapphire", "gem": Color(0.2, 0.4, 1.0)},
 	Block.BLACK_OPAL: {"color": Color(0.5, 0.33, 0.38), "dig_time": 1.3, "xp": 15, "material": &"crystal",
 			"item": &"black_opal", "gem": Color(0.45, 0.25, 0.7)},
-	Block.PAINITE: {"color": Color(0.5, 0.33, 0.38), "dig_time": 1.6, "xp": 20, "material": &"crystal",
-			"item": &"painite", "gem": Color(0.85, 0.35, 0.15)},
-	Block.STARSTONE: {"color": Color(0.17, 0.16, 0.2), "dig_time": 2.0, "xp": 30, "material": &"crystal",
-			"item": &"starstone", "gem": Color(1.0, 0.97, 0.6)},
+	Block.COAL: {"color": Color(0.45, 0.45, 0.48), "dig_time": 0.6, "xp": 2, "material": &"ore",
+			"item": &"coal", "ore": Color(0.12, 0.12, 0.14), "fuel": 4.0},
+	Block.COPPER: {"color": Color(0.45, 0.45, 0.48), "dig_time": 0.7, "xp": 3, "material": &"ore",
+			"item": &"copper", "ore": Color(0.85, 0.48, 0.25)},
+	Block.IRON: {"color": Color(0.45, 0.45, 0.48), "dig_time": 0.9, "xp": 4, "material": &"ore",
+			"item": &"iron", "ore": Color(0.52, 0.26, 0.2)},
+	Block.SILVER: {"color": Color(0.45, 0.45, 0.48), "dig_time": 1.1, "xp": 7, "material": &"ore",
+			"item": &"silver", "ore": Color(0.88, 0.9, 0.93)},
+	Block.GOLD: {"color": Color(0.5, 0.33, 0.38), "dig_time": 1.2, "xp": 10, "material": &"ore",
+			"item": &"gold", "ore": Color(1.0, 0.82, 0.2)},
+	Block.PLATINUM: {"color": Color(0.5, 0.33, 0.38), "dig_time": 1.6, "xp": 15, "material": &"ore",
+			"item": &"platinum", "ore": Color(0.78, 0.92, 0.97)},
 }
 
 ## World width in blocks (including the two bedrock walls).
@@ -244,16 +253,16 @@ func _generate_row(y: int) -> void:
 			if not is_cave:
 				var i := WeightedRandom.pick_index(weights, _rng)
 				block = int(keys[i]) if i != -1 else Block.DIRT
-				block = _enforce_crystal_depth(block, y)
+				block = _enforce_min_depth(block, y)
 		if block != -1:
 			set_cell(Vector2i(x, y), 0, Vector2i(block, 0))
 
 
-## Valuable crystals only exist deep down: anything picked above its
-## min_depth becomes the rock it would be embedded in.
-func _enforce_crystal_depth(block: int, y: int) -> int:
+## Valuable crystals and ores only exist deep down: anything picked above
+## its min_depth becomes the rock it would be embedded in.
+func _enforce_min_depth(block: int, y: int) -> int:
 	var item: StringName = BLOCK_DATA[block].get("item", &"")
-	if item and BLOCK_DATA[block].material == &"crystal" and Items.min_depth(item) > y:
+	if item and Items.min_depth(item) > y:
 		return Block.STONE if y > 40 else Block.DIRT
 	return block
 
@@ -308,6 +317,13 @@ func _build_placeholder_tileset() -> TileSet:
 			_fill_diamond(image, Vector2i(ox + 52, 50), 7, gem)
 			_fill_diamond(image, Vector2i(ox + 30, 60), 7, gem)
 			image.fill_rect(Rect2i(ox + 24, 25, 3, 3), Color.WHITE)
+		if BLOCK_DATA[block].has("ore"):
+			var ore: Color = BLOCK_DATA[block].ore
+			for nugget: Rect2i in [Rect2i(14, 14, 16, 12), Rect2i(46, 18, 14, 14), Rect2i(22, 44, 18, 14),
+					Rect2i(52, 50, 12, 12), Rect2i(34, 30, 10, 8)]:
+				image.fill_rect(Rect2i(ox + nugget.position.x - 2, nugget.position.y - 2, nugget.size.x + 4, nugget.size.y + 4), ore.darkened(0.45))
+				image.fill_rect(Rect2i(ox + nugget.position.x, nugget.position.y, nugget.size.x, nugget.size.y), ore)
+				image.fill_rect(Rect2i(ox + nugget.position.x + 2, nugget.position.y + 2, 4, 3), ore.lightened(0.4))
 		match block:
 			Block.BRICK:
 				var mortar := base.darkened(0.4)
