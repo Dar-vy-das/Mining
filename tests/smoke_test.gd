@@ -83,6 +83,15 @@ func _ready() -> void:
 	_check(Items.CRYSTALS.size() == 8 and crystals_found == 8, "all 8 crystal types generate (%d found)" % crystals_found)
 	_check(ores_found == Items.ORES.size(), "all %d ore types generate (%d found)" % [Items.ORES.size(), ores_found])
 	print("      resources in 720 m: ", found)
+	var ore_total := 0
+	var crystal_total := 0
+	for id: StringName in found:
+		if Items.DATA[id].material == &"ore":
+			ore_total += found[id]
+		else:
+			crystal_total += found[id]
+	var ratio := crystal_total / float(ore_total)
+	_check(ratio > 0.35 and ratio < 0.65, "crystals ~half as common as ores (%d vs %d, %.2f)" % [crystal_total, ore_total, ratio])
 
 	# --- Level up & skills ---
 	_check(Run.xp_needed(1) >= 30.0 and Run.xp_needed(5) > 150.0, "levelling curve is steep (L1 %d, L5 %d)" % [Run.xp_needed(1), Run.xp_needed(5)])

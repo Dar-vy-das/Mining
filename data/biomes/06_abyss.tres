@@ -6,6 +6,6 @@
 script = ExtResource("1_biome")
 display_name = "Abyss"
 start_depth = 600
-block_weights = {4: 60.0, 5: 10.0, 6: 1.0, 10: 1.4, 16: 1.4, 21: 1.5, 22: 1.5}
+block_weights = {4: 60.0, 5: 10.0, 6: 1.0, 10: 0.75, 16: 0.75, 21: 1.5, 22: 1.5}
 cave_threshold = 0.27
 background_color = Color(0.04, 0.03, 0.06, 1)
