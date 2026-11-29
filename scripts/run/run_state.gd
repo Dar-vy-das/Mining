@@ -6,7 +6,6 @@ signal xp_changed(xp: float, needed: float, level: int)
 signal leveled_up(level: int)
 signal ended(reason: String)
 signal money_changed(money: int)
-signal keys_changed(keys: int)
 
 var seed := 0
 var level := 1
@@ -15,11 +14,10 @@ var elapsed := 0.0
 var depth := 0
 var max_depth := 0
 var is_over := false
-## Money currently held (from selling cargo; spent at events, banked at the end).
+## Money earned from mining this run (banked for the Workshop at the end).
 var money := 0
 ## Total money earned this run.
 var money_earned := 0
-var keys := 0
 var end_reason := ""
 
 
@@ -34,9 +32,7 @@ func reset(run_seed: int = 0) -> void:
 	end_reason = ""
 	money = 0
 	money_earned = 0
-	keys = 0
 	money_changed.emit(money)
-	keys_changed.emit(keys)
 	xp_changed.emit(xp, xp_needed(), level)
 
 
@@ -83,19 +79,6 @@ func spend_money(amount: int) -> bool:
 		return false
 	money -= amount
 	money_changed.emit(money)
-	return true
-
-
-func add_key() -> void:
-	keys += 1
-	keys_changed.emit(keys)
-
-
-func use_key() -> bool:
-	if keys <= 0:
-		return false
-	keys -= 1
-	keys_changed.emit(keys)
 	return true
 
 

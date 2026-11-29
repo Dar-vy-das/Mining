@@ -5,20 +5,13 @@ const COLLAPSE_WARNING_ROWS := 3.0
 
 var _player: Player
 var _collapse: Collapse
-var _ability_label := "USE"
 
 @onready var _depth_label: Label = %DepthLabel
 @onready var _hull_bar: StatBar = %HullBar
 @onready var _fuel_bar: StatBar = %FuelBar
 @onready var _xp_bar: StatBar = %XPBar
 @onready var _collapse_label: Label = %CollapseLabel
-@onready var _thrust_anchor: Control = %ThrustAnchor
 @onready var _money_label: Label = %MoneyLabel
-@onready var _ability_anchor: Control = %AbilityAnchor
-@onready var _ability_button: TouchActionButton = %AbilityButton
-@onready var _key_label: Label = %KeyLabel
-@onready var _interact_anchor: Control = %InteractAnchor
-@onready var _interact_button: TouchActionButton = %InteractButton
 
 
 func bind(player: Player, collapse: Collapse) -> void:
@@ -27,18 +20,11 @@ func bind(player: Player, collapse: Collapse) -> void:
 	player.hull_changed.connect(_on_hull_changed)
 	player.fuel_changed.connect(_on_fuel_changed)
 	Run.xp_changed.connect(_on_xp_changed)
-	Events.subscribe(&"ability_unlocked", _on_ability_unlocked)
-	Events.subscribe(&"ability_cooldown", _on_ability_cooldown)
 	Run.money_changed.connect(_on_money_changed)
-	Run.keys_changed.connect(_on_keys_changed)
 	_on_money_changed(Run.money)
-	_ability_anchor.visible = false
-	_on_keys_changed(Run.keys)
-	show_interact(null)
 	_on_hull_changed(player.hull, player.max_hull())
 	_on_fuel_changed(player.fuel, player.max_fuel())
 	_on_xp_changed(Run.xp, Run.xp_needed(), Run.level)
-	_thrust_anchor.visible = false
 
 
 func _process(_delta: float) -> void:
@@ -70,32 +56,5 @@ func _on_xp_changed(xp: float, needed: float, level: int) -> void:
 	_xp_bar.label = "LV %d" % level
 
 
-## Shows the interact button for an event (null hides it).
-func show_interact(event: GameEvent) -> void:
-	_interact_anchor.visible = event != null
-	if event:
-		_interact_button.text = event.prompt()
-
-
 func _on_money_changed(money: int) -> void:
 	_money_label.text = "$%d" % money
-
-
-func _on_ability_cooldown(payload: Dictionary) -> void:
-	if payload.action == &"ability":
-		_ability_button.text = _ability_label if payload.remaining <= 0.0 else "%d" % ceili(payload.remaining)
-
-
-func _on_keys_changed(keys: int) -> void:
-	_key_label.visible = keys > 0
-	_key_label.text = "KEY x%d" % keys
-
-
-func _on_ability_unlocked(payload: Dictionary) -> void:
-	match payload.action:
-		&"thrust":
-			_thrust_anchor.visible = true
-		&"ability":
-			_ability_label = payload.get("label", "USE")
-			_ability_button.text = _ability_label
-			_ability_anchor.visible = true

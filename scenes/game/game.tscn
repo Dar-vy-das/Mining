@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/game/game.gd" id="1_game"]
 [ext_resource type="Script" path="res://scripts/world/terrain.gd" id="2_terrain"]
@@ -8,17 +8,12 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="6_hud"]
 [ext_resource type="Script" path="res://scripts/ui/level_up_screen.gd" id="7_level_up"]
 [ext_resource type="Script" path="res://scripts/ui/game_over_screen.gd" id="8_game_over"]
-[ext_resource type="Script" path="res://scripts/events/event_director.gd" id="9_director"]
-[ext_resource type="Script" path="res://scripts/ui/event_dialog.gd" id="10_dialog"]
 
 [node name="Game" type="Node2D"]
 script = ExtResource("1_game")
 
 [node name="Terrain" type="TileMapLayer" parent="."]
 script = ExtResource("2_terrain")
-
-[node name="EventDirector" type="Node2D" parent="."]
-script = ExtResource("9_director")
 
 [node name="Player" parent="." instance=ExtResource("4_player")]
 
@@ -36,6 +31,3 @@ script = ExtResource("7_level_up")
 
 [node name="GameOverScreen" type="CanvasLayer" parent="."]
 script = ExtResource("8_game_over")
-
-[node name="EventDialog" type="CanvasLayer" parent="."]
-script = ExtResource("10_dialog")

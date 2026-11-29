@@ -23,8 +23,6 @@ func _ready() -> void:
 	var skills: SkillManager = game.get_node("SkillManager")
 	var level_up: LevelUpScreen = game.get_node("LevelUpScreen")
 	var game_over: GameOverScreen = game.get_node("GameOverScreen")
-	var director: EventDirector = game.get_node("EventDirector")
-	var dialog: EventDialog = game.get_node("EventDialog")
 	# No natural level-ups while testing movement.
 	player.stats.set_base(&"xp_gain", 0.0)
 
@@ -123,10 +121,6 @@ func _ready() -> void:
 			locked_ok = locked_ok and data.min_level <= Run.level
 	var diamond: SkillData = skills.pool.filter(func(d: SkillData) -> bool: return d.id == &"diamond_cutter")[0]
 	_check(locked_ok and diamond.min_level > Run.level, "item skills locked until their level (diamond: Lv %d)" % diamond.min_level)
-	var event_only := true
-	for data in skills.offer(9, SkillData.Pool.EVENT):
-		event_only = event_only and data.pool == SkillData.Pool.EVENT
-	_check(event_only, "events offer only interactive skills")
 	await get_tree().create_timer(LevelUpScreen.INPUT_DELAY + 0.1, true).timeout
 	level_up.pick(0)
 	await _frames(2)
@@ -138,21 +132,17 @@ func _ready() -> void:
 			if skills.level_of(data.id) < data.max_level:
 				skills.acquire(data)
 	_check(skills.owned_skills().size() == skills.pool.size(), "all %d skills acquired" % skills.pool.size())
-	_check(player.stats.get_value(&"thrust") > 0.0, "thrusters skill enables thrust")
-	_check(player.stats.get_value(&"income_ore") >= 1.0 and player.stats.get_value(&"fuel_per_rock") > 0.0, "income and shop skills change stats")
+	_check(player.stats.get_value(&"income_ore") >= 10.0 and player.stats.get_value(&"income_ruby") >= 30.0, "income skills add flat money")
 	_check(is_equal_approx(collapse.speed_multiplier, 1.0), "no skill changes the collapse")
 	await _frames(10)
 
 	# --- Money from mining ---
 	var probe := terrain.cell_at(player.global_position) + Vector2i(0, 6)
 	terrain.set_block(probe, Terrain.Block.RUBY)
-	player.fuel = player.max_fuel() * 0.5
-	var fuel_mid := player.fuel
 	var money_before := Run.money
 	terrain.remove_block(probe, &"skill")
 	var ruby_pay := Run.money - money_before
 	_check(ruby_pay > Items.DATA.ruby.value, "mining a ruby pays money with bonuses (+$%d)" % ruby_pay)
-	_check(player.fuel > fuel_mid, "crystal siphon gives fuel")
 	money_before = Run.money
 	terrain.set_block(probe, Terrain.Block.GOLD)
 	terrain.remove_block(probe, &"skill")
@@ -172,82 +162,14 @@ func _ready() -> void:
 	_check(rock_after > rock_before and is_equal_approx(player.dig_speed(probe), soil_speed), "dig speed bonus applies per material")
 	terrain.set_block(probe, -1)
 
-	# --- Events ---
-	terrain.ensure_generated(terrain.generated_to() + 300)
-	var placed := {}
-	for e in director.events():
-		placed[e.data.id] = true
-	_check(director.pool.size() == 7, "event pool loaded (%d)" % director.pool.size())
-	_check(placed.has(&"shop"), "a shop is placed: %s" % ", ".join(placed.keys()))
-	# Shop sells upgrades for money.
-	var shop_data: EventData = director.pool.filter(func(d: EventData) -> bool: return d.id == &"shop")[0]
-	var row := terrain.generated_to() - 8
-	for data in skills.pool:
-		if data.pool == SkillData.Pool.SHOP:
-			skills.remove(data.id)  # all were maxed above; reset so the shop has stock
-	var shop := director.spawn_event(shop_data, Rect2i(Vector2i(5, row), shop_data.room_size))
-	Run.money = 100000
-	shop.interact()
-	await get_tree().create_timer(EventDialog.INPUT_DELAY + 0.05, true).timeout
-	dialog.choose(2)  # Machine upgrades
-	await _frames(2)
-	_check(dialog.is_open(), "shop opens its upgrade list")
-	var stocked: SkillData = shop._stock[0]
-	var level0 := skills.level_of(stocked.id)
-	var cost0: int = shop.upgrade_cost(stocked)
-	var money0 := Run.money
-	await get_tree().create_timer(EventDialog.INPUT_DELAY + 0.05, true).timeout
-	dialog.choose(0)
-	await _frames(2)
-	_check(skills.level_of(stocked.id) == level0 + 1 and Run.money == money0 - cost0, "buying an upgrade costs $%d and levels it" % cost0)
-	_check(shop.upgrade_cost(stocked) > cost0, "upgrade price rises after buying")
-	dialog.close()
-	row -= 4
-	# Exercise every event type via a fresh room.
-	for data in director.pool:
-		var event := director.spawn_event(data, Rect2i(Vector2i(5, row), data.room_size))
-		Run.money = 5000
-		event.interact()
-		await _frames(1)
-		_check(dialog.is_open() or level_up.is_open(), "%s opens a dialog or offer" % data.id)
-		if dialog.is_open():
-			await get_tree().create_timer(EventDialog.INPUT_DELAY + 0.05, true).timeout
-			dialog.choose(0)
-			await _frames(2)
-		if level_up.is_open():
-			await get_tree().create_timer(LevelUpScreen.INPUT_DELAY + 0.05, true).timeout
-			level_up.pick(0)
-			await _frames(2)
-		dialog.close()
-		row -= 4
-	Run.money = 0
-	var vault_data: EventData = director.pool.filter(func(d: EventData) -> bool: return d.id == &"vault")[0]
-	var vault := director.spawn_event(vault_data, Rect2i(Vector2i(20, row), vault_data.room_size))
-	Run.add_key()
-	vault.interact()
-	await get_tree().create_timer(EventDialog.INPUT_DELAY + 0.05, true).timeout
-	dialog.choose(0)
-	await _frames(1)
-	_check(Run.keys == 0 and Run.money > 0 and vault.used, "vault opens with a key and pays money")
-	if level_up.is_open():
-		await get_tree().create_timer(LevelUpScreen.INPUT_DELAY + 0.05, true).timeout
-		level_up.pick(0)
-	if dialog.is_open():
-		await get_tree().create_timer(EventDialog.INPUT_DELAY + 0.05, true).timeout
-		dialog.choose(0)
-	await _frames(2)
-	_check(not get_tree().paused, "game resumes after events")
+	_check(not ClassDB.class_exists(&"GameEvent") and not ResourceLoader.exists("res://scripts/events/game_event.gd"), "no event system")
 
-	# --- Fall damage, last stand, death ---
+	# --- Damage ---
 	var hull_before := player.hull
-	player.take_damage(player.hull - 1.0)  # Last Stand should save us
-	_check(player.hull >= player.max_hull() * 0.5 - 0.01 and not player.is_dead, "last stand repairs the hull")
-	_check(player.hull < hull_before or hull_before <= player.max_hull() * 0.5, "damage applied")
+	player.take_damage(10.0)
+	_check(is_equal_approx(player.hull, hull_before - 10.0) and not player.is_dead, "damage reduces hull")
 
 	# --- Collapse ---
-	for e in director.events():
-		e.queue_free()  # stop e.g. an Abandoned Driller still boring
-	await _frames(2)
 	Run.money = 321
 	var bank_expected := Run.money
 	collapse.front_y = player.top_y() + 1.0

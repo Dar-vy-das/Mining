@@ -9,7 +9,7 @@ signal rows_generated(up_to_row: int)
 
 enum Block {
 	GRASS, DIRT, CLAY, STONE, GRANITE, BEDROCK, FUEL,
-	QUARTZ, AMETHYST, RUBY, DIAMOND, BRICK, KEY,
+	QUARTZ, AMETHYST, RUBY, DIAMOND,
 	TOPAZ, EMERALD, SAPPHIRE, BLACK_OPAL,
 	COAL, COPPER, IRON, SILVER, GOLD, PLATINUM,
 }
@@ -36,8 +36,6 @@ const BLOCK_DATA := {
 			"item": &"ruby", "gem": Color(0.95, 0.15, 0.3)},
 	Block.DIAMOND: {"color": Color(0.45, 0.45, 0.48), "dig_time": 1.2, "xp": 12, "material": &"crystal",
 			"item": &"diamond", "gem": Color(0.55, 0.95, 1.0)},
-	Block.BRICK: {"color": Color(0.5, 0.42, 0.32), "dig_time": 0.7, "xp": 1, "material": &"rock"},
-	Block.KEY: {"color": Color(0.55, 0.36, 0.2), "dig_time": 0.3, "xp": 5, "material": &"soil", "key": true},
 	Block.TOPAZ: {"color": Color(0.55, 0.36, 0.2), "dig_time": 0.4, "xp": 3, "material": &"crystal",
 			"item": &"topaz", "gem": Color(1.0, 0.75, 0.2)},
 	Block.EMERALD: {"color": Color(0.45, 0.45, 0.48), "dig_time": 0.7, "xp": 6, "material": &"crystal",
@@ -124,15 +122,6 @@ func set_block(cell: Vector2i, block: int) -> void:
 		erase_cell(cell)
 	else:
 		set_cell(cell, 0, Vector2i(block, 0))
-
-
-## Carves an empty room (interior rect, in cells) framed by brick.
-func stamp_room(interior: Rect2i) -> void:
-	var frame := interior.grow(1)
-	for x in range(frame.position.x, frame.end.x):
-		for y in range(frame.position.y, frame.end.y):
-			var inside := interior.has_point(Vector2i(x, y))
-			set_block(Vector2i(x, y), -1 if inside else Block.BRICK)
 
 
 ## Material of the block at cell (&"soil", &"rock", &"crystal"), or &"" if empty.
@@ -304,11 +293,10 @@ func _build_placeholder_tileset() -> TileSet:
 			base = BLOCK_DATA[Block.DIRT].color
 		image.fill_rect(Rect2i(ox, 0, BLOCK_SIZE, BLOCK_SIZE), base.darkened(0.35))
 		image.fill_rect(Rect2i(ox + 3, 3, BLOCK_SIZE - 6, BLOCK_SIZE - 6), base)
-		if block != Block.BRICK:
-			for i in 14:
-				var p := Vector2i(rng.randi_range(8, BLOCK_SIZE - 14), rng.randi_range(8, BLOCK_SIZE - 14))
-				var speck := base.darkened(0.15) if i % 2 == 0 else base.lightened(0.12)
-				image.fill_rect(Rect2i(ox + p.x, p.y, 6, 6), speck)
+		for i in 14:
+			var p := Vector2i(rng.randi_range(8, BLOCK_SIZE - 14), rng.randi_range(8, BLOCK_SIZE - 14))
+			var speck := base.darkened(0.15) if i % 2 == 0 else base.lightened(0.12)
+			image.fill_rect(Rect2i(ox + p.x, p.y, 6, 6), speck)
 		if BLOCK_DATA[block].has("gem"):
 			var gem: Color = BLOCK_DATA[block].gem
 			_fill_diamond(image, Vector2i(ox + 28, 30), 14, gem.darkened(0.3))
@@ -325,20 +313,6 @@ func _build_placeholder_tileset() -> TileSet:
 				image.fill_rect(Rect2i(ox + nugget.position.x, nugget.position.y, nugget.size.x, nugget.size.y), ore)
 				image.fill_rect(Rect2i(ox + nugget.position.x + 2, nugget.position.y + 2, 4, 3), ore.lightened(0.4))
 		match block:
-			Block.BRICK:
-				var mortar := base.darkened(0.4)
-				for row in 4:
-					image.fill_rect(Rect2i(ox, row * 20, BLOCK_SIZE, 3), mortar)
-					var shift := 0 if row % 2 == 0 else 20
-					for col in 3:
-						image.fill_rect(Rect2i(ox + shift + col * 40, row * 20, 3, 20), mortar)
-			Block.KEY:
-				var gold := Color(1.0, 0.8, 0.2)
-				image.fill_rect(Rect2i(ox + 16, 28, 22, 22), gold.darkened(0.3))
-				image.fill_rect(Rect2i(ox + 21, 33, 12, 12), base)
-				image.fill_rect(Rect2i(ox + 38, 36, 28, 7), gold)
-				image.fill_rect(Rect2i(ox + 52, 43, 5, 9), gold)
-				image.fill_rect(Rect2i(ox + 60, 43, 5, 12), gold)
 			Block.GRASS:
 				var green: Color = BLOCK_DATA[Block.GRASS].color
 				image.fill_rect(Rect2i(ox, 0, BLOCK_SIZE, 22), green)

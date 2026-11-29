@@ -6,6 +6,6 @@
 script = ExtResource("1_biome")
 display_name = "Crystal Depths"
 start_depth = 450
-block_weights = {3: 25.0, 4: 55.0, 5: 7.0, 6: 1.1, 15: 0.57, 10: 0.71, 16: 0.47, 20: 1.0, 21: 1.5, 22: 1.0}
+block_weights = {3: 25.0, 4: 55.0, 5: 7.0, 6: 1.1, 13: 0.57, 10: 0.71, 14: 0.47, 18: 1.0, 19: 1.5, 20: 1.0}
 cave_threshold = 0.3
 background_color = Color(0.06, 0.08, 0.16, 1)

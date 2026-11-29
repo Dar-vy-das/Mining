@@ -1,6 +1,6 @@
 extends Node2D
-## Gameplay scene: runs one dive. Wires terrain, collapse, player, skills,
-## events and UI, awards XP/crystals, and ends the run on death.
+## Gameplay scene: runs one dive. Wires terrain, collapse, player, skills and
+## UI, awards XP and money, and ends the run on death.
 
 ## Rows generated ahead of the player.
 const GENERATE_AHEAD := 40
@@ -14,10 +14,8 @@ const WORKSHOP_SCENE := "res://scenes/menu/workshop.tscn"
 @onready var _player: Player = $Player
 @onready var _camera: Camera2D = $Player/Camera2D
 @onready var _skills: SkillManager = $SkillManager
-@onready var _events: EventDirector = $EventDirector
 @onready var _hud = $HUD
 @onready var _level_up: LevelUpScreen = $LevelUpScreen
-@onready var _dialog: EventDialog = $EventDialog
 @onready var _game_over: GameOverScreen = $GameOverScreen
 
 
@@ -34,8 +32,6 @@ func _ready() -> void:
 	_collapse.start(_terrain, _player)
 	_skills.setup(_player, _terrain, _collapse, Run.seed)
 	_level_up.skills = _skills
-	_events.setup(_player, _terrain, _skills, _dialog, _level_up, _collapse, Run.seed)
-	_events.interact_target_changed.connect(_hud.show_interact)
 	_hud.bind(_player, _collapse)
 
 	_camera.limit_left = int(_terrain.global_position.x)
@@ -81,9 +77,6 @@ func _on_block_dug(payload: Dictionary) -> void:
 		Fx.float_text(self, at, "+$%d" % value, Color(0.5, 1, 0.55))
 		if data.has("gem"):
 			Fx.burst(self, at, 40.0, data.gem)
-	if data.has("key"):
-		Run.add_key()
-		Fx.burst(self, at, 60.0, Color(1, 0.85, 0.3))
 
 
 func _on_leveled_up(_level: int) -> void:
@@ -92,7 +85,6 @@ func _on_leveled_up(_level: int) -> void:
 
 func _on_run_ended(reason: String) -> void:
 	_level_up.close()
-	_dialog.close()
 	get_tree().paused = true
 	var banked := Run.money
 	Profile.bank_run(banked, Run.max_depth)

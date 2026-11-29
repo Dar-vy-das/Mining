@@ -1,7 +1,7 @@
 class_name Player
 extends CharacterBody2D
 ## Mining car. Drives left/right, digs the block it pushes against, digs
-## straight down while "dig_down" is held, and (with a skill) thrusts upward.
+## straight down while "dig_down" is held.
 ## Has hull (HP) and fuel; all tunable numbers live in `stats` so skills,
 ## machines and difficulty can modify them.
 
@@ -17,13 +17,10 @@ const FALL_DAMAGE_PER_SPEED := 0.06
 @export var acceleration := 2400.0
 @export var gravity := 2400.0
 @export var max_fall_speed := 1600.0
-@export var thrust_acceleration := 5200.0
-@export var thrust_speed := 480.0
 @export_group("Fuel use per second")
 @export var idle_fuel_use := 0.5
 @export var drive_fuel_use := 1.0
 @export var dig_fuel_use := 1.6
-@export var thrust_fuel_use := 3.0
 
 var stats := StatBlock.new({
 	&"max_hull": 100.0,
@@ -48,8 +45,6 @@ var stats := StatBlock.new({
 	&"income_all": 0.0,    # extra money per ore/crystal mined
 	&"income_crystal": 0.0,
 	&"income_ore": 0.0,    # (also income_<item>, e.g. income_gold)
-	&"thrust": 0.0,        # > 0 enables thrusters
-	&"thrust_fuel_use": 1.0,
 })
 var hull := 0.0
 var fuel := 0.0
@@ -130,11 +125,10 @@ func _physics_process(delta: float) -> void:
 		return
 	var dir := int(signf(Input.get_axis(&"move_left", &"move_right")))
 	var dig_down := Input.is_action_pressed(&"dig_down")
-	var thrusting := stats.get_value(&"thrust") > 0.0 and Input.is_action_pressed(&"thrust") and fuel > 0.0
 	if dir != 0:
 		facing = dir
 
-	var target := NO_TARGET if thrusting else _find_dig_target(dir, dig_down)
+	var target := _find_dig_target(dir, dig_down)
 	if target != NO_TARGET:
 		_dig(target, delta)
 	else:
@@ -148,10 +142,7 @@ func _physics_process(delta: float) -> void:
 		velocity.x = 0.0
 	else:
 		velocity.x = move_toward(velocity.x, dir * move_speed, acceleration * delta)
-	if thrusting:
-		velocity.y = maxf(velocity.y - thrust_acceleration * delta, -thrust_speed * stats.get_value(&"thrust"))
-	else:
-		velocity.y = minf(velocity.y + gravity * delta, max_fall_speed)
+	velocity.y = minf(velocity.y + gravity * delta, max_fall_speed)
 
 	var was_on_floor := is_on_floor()
 	var impact_speed := velocity.y
@@ -163,11 +154,10 @@ func _physics_process(delta: float) -> void:
 	elif not was_on_floor:
 		_on_landed(impact_speed)
 
-	_use_fuel(delta, dir, thrusting)
+	_use_fuel(delta, dir)
 	_visual.facing = facing
 	_visual.drilling = _is_digging
 	_visual.drill_down = digging_down
-	_visual.thrusting = thrusting
 
 
 func _on_stat_changed(stat: StringName) -> void:
@@ -191,15 +181,13 @@ func _on_landed(impact_speed: float) -> void:
 	take_damage(damage * stats.get_value(&"fall_damage"), "Fell too far")
 
 
-func _use_fuel(delta: float, dir: int, thrusting: bool) -> void:
+func _use_fuel(delta: float, dir: int) -> void:
 	var rate := idle_fuel_use
 	if _is_digging:
 		rate = dig_fuel_use
 	elif dir != 0:
 		rate = drive_fuel_use
 	rate = maxf(0.1, rate - stats.get_value(&"fuel_saving"))
-	if thrusting:
-		rate += thrust_fuel_use * stats.get_value(&"thrust_fuel_use")
 	fuel -= rate * delta
 	fuel_changed.emit(maxf(fuel, 0.0), max_fuel())
 	if fuel <= 0.0:
