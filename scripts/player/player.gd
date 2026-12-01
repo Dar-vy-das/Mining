@@ -13,6 +13,8 @@ const NO_TARGET := Vector2i(1 << 30, 1 << 30)
 ## Landing faster than this (units/s) damages the hull.
 const SAFE_LANDING_SPEED := 1000.0
 const FALL_DAMAGE_PER_SPEED := 0.06
+## Seconds between drill hits. Each hit deals drill_damage() and costs fuel_per_hit.
+const DRILL_TICK := 0.1
 
 @export var acceleration := 2400.0
 @export var gravity := 2400.0
@@ -20,13 +22,13 @@ const FALL_DAMAGE_PER_SPEED := 0.06
 @export_group("Fuel use per second")
 @export var idle_fuel_use := 0.5
 @export var drive_fuel_use := 1.0
-@export var dig_fuel_use := 1.6
 
 var stats := StatBlock.new({
 	&"max_hull": 100.0,
 	&"max_fuel": 100.0,
 	&"move_speed": 360.0,
-	&"drill_power": 10.0,  # dig speed = (drill_power + dig_<material>) / 10
+	&"drill_power": 10.0,  # damage per drill hit = (drill_power + dig_<material>) / 10
+	&"fuel_per_hit": 1.0,  # fuel used by each drill hit
 	&"dig_soil": 0.0,      # extra drill power per material
 	&"dig_rock": 0.0,
 	&"dig_crystal": 0.0,
@@ -55,7 +57,8 @@ var is_dead := false
 
 var _is_digging := false
 var _dig_cell := NO_TARGET
-var _dig_elapsed := 0.0
+var _dig_damage := 0.0  # damage dealt to _dig_cell so far
+var _drill_timer := 0.0
 var _fall_start_y := 0.0
 
 @onready var _visual: CarVisual = $Visual
@@ -182,14 +185,19 @@ func _on_landed(impact_speed: float) -> void:
 	take_damage(damage * stats.get_value(&"fall_damage"), "Fell too far")
 
 
+## Idle/driving fuel use over time. Drilling instead pays per hit (see _hit).
 func _use_fuel(delta: float, dir: int) -> void:
-	var rate := idle_fuel_use
 	if _is_digging:
-		rate = dig_fuel_use
-	elif dir != 0:
-		rate = drive_fuel_use
+		return
+	var rate := drive_fuel_use if dir != 0 else idle_fuel_use
 	rate = maxf(0.1, rate - stats.get_value(&"fuel_saving"))
-	fuel -= rate * delta
+	_spend_fuel(rate * delta)
+
+
+func _spend_fuel(amount: float) -> void:
+	if is_dead or amount <= 0.0:
+		return
+	fuel -= amount
 	fuel_changed.emit(maxf(fuel, 0.0), max_fuel())
 	if fuel <= 0.0:
 		fuel = 0.0
@@ -225,19 +233,31 @@ func _dig(cell: Vector2i, delta: float) -> void:
 	if not _is_digging or cell != _dig_cell:
 		_is_digging = true
 		_dig_cell = cell
-		_dig_elapsed = 0.0
-	_dig_elapsed += delta * dig_speed(cell)
-	var duration := terrain.dig_time(cell)
-	terrain.set_dig_progress(cell, _dig_elapsed / duration)
-	if _dig_elapsed >= duration:
+		_dig_damage = 0.0
+		_drill_timer = 0.0
+	_drill_timer += delta
+	while _drill_timer >= DRILL_TICK and _dig_cell == cell and not is_dead:
+		_drill_timer -= DRILL_TICK
+		_hit(cell)
+
+
+## One drill hit: costs fuel and deals drill_damage() to the block.
+func _hit(cell: Vector2i) -> void:
+	_spend_fuel(stats.get_value(&"fuel_per_hit"))
+	if is_dead:
+		return
+	_dig_damage += drill_damage(cell)
+	var health := terrain.health(cell)
+	terrain.set_dig_progress(cell, _dig_damage / health)
+	if _dig_damage >= health - 0.001:
 		var direction := cell - _current_cell()
 		_is_digging = false
 		_dig_cell = NO_TARGET
 		terrain.remove_block(cell, &"drill", direction)
 
 
-## Dig speed multiplier for the block at cell: (drill power + material bonus) / 10.
-func dig_speed(cell: Vector2i) -> float:
+## Damage per drill hit on the block at cell: (drill power + material bonus) / 10.
+func drill_damage(cell: Vector2i) -> float:
 	var material := terrain.material_of(cell)
 	var power := stats.get_value(&"drill_power")
 	if material:

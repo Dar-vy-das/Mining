@@ -12,6 +12,7 @@ var _collapse: Collapse
 @onready var _xp_bar: StatBar = %XPBar
 @onready var _collapse_label: Label = %CollapseLabel
 @onready var _money_label: Label = %MoneyLabel
+@onready var _artifact_label: Label = %ArtifactLabel
 
 
 func bind(player: Player, collapse: Collapse) -> void:
@@ -21,7 +22,9 @@ func bind(player: Player, collapse: Collapse) -> void:
 	player.fuel_changed.connect(_on_fuel_changed)
 	Run.xp_changed.connect(_on_xp_changed)
 	Run.money_changed.connect(_on_money_changed)
+	Run.artifacts_changed.connect(_on_artifacts_changed)
 	_on_money_changed(Run.money)
+	_on_artifacts_changed(Run.artifacts)
 	_on_hull_changed(player.hull, player.max_hull())
 	_on_fuel_changed(player.fuel, player.max_fuel())
 	_on_xp_changed(Run.xp, Run.xp_needed(), Run.level)
@@ -58,3 +61,8 @@ func _on_xp_changed(xp: float, needed: float, level: int) -> void:
 
 func _on_money_changed(money: int) -> void:
 	_money_label.text = "$%d" % money
+
+
+func _on_artifacts_changed(artifacts: int) -> void:
+	_artifact_label.text = "◆ %d" % artifacts
+	_artifact_label.visible = artifacts > 0

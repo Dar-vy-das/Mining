@@ -12,50 +12,55 @@ enum Block {
 	QUARTZ, AMETHYST, RUBY, DIAMOND,
 	TOPAZ, EMERALD, SAPPHIRE, BLACK_OPAL,
 	COAL, COPPER, IRON, SILVER, GOLD, PLATINUM,
+	ARTIFACT,
 }
 
 const BLOCK_SIZE := 80
 const BIOME_DIR := "res://data/biomes/"
+## Artifacts (rare finds spent on relics, the permanent Workshop upgrades) never appear above this row.
+const ARTIFACT_MIN_DEPTH := 8
 
 ## Per-block data, keyed by Block.
-##   dig_time <= 0: unbreakable.  material: soil / rock / crystal / ore (per-material stats).
+##   health: drill hits (of 1 damage) to break it; each hit costs fuel. <= 0: unbreakable.  material: soil / rock / crystal / ore (per-material stats).
 ##   item: valuable resource paid out when mined (see Items).  gem / ore: placeholder art colour.
 const BLOCK_DATA := {
-	Block.GRASS: {"color": Color(0.36, 0.62, 0.23), "dig_time": 0.25, "xp": 1, "material": &"soil"},
-	Block.DIRT: {"color": Color(0.55, 0.36, 0.2), "dig_time": 0.3, "xp": 1, "material": &"soil"},
-	Block.CLAY: {"color": Color(0.66, 0.42, 0.3), "dig_time": 0.5, "xp": 2, "material": &"soil"},
-	Block.STONE: {"color": Color(0.45, 0.45, 0.48), "dig_time": 0.9, "xp": 3, "material": &"rock"},
-	Block.GRANITE: {"color": Color(0.5, 0.33, 0.38), "dig_time": 1.6, "xp": 5, "material": &"rock"},
-	Block.BEDROCK: {"color": Color(0.17, 0.16, 0.2), "dig_time": 0.0, "xp": 0, "material": &"rock"},
-	Block.FUEL: {"color": Color(0.55, 0.36, 0.2), "dig_time": 0.2, "xp": 0, "material": &"soil", "fuel": 30.0},
-	Block.QUARTZ: {"color": Color(0.55, 0.36, 0.2), "dig_time": 0.35, "xp": 2, "material": &"crystal",
+	Block.GRASS: {"color": Color(0.36, 0.62, 0.23), "health": 3, "xp": 1, "material": &"soil"},
+	Block.DIRT: {"color": Color(0.55, 0.36, 0.2), "health": 3, "xp": 1, "material": &"soil"},
+	Block.CLAY: {"color": Color(0.66, 0.42, 0.3), "health": 5, "xp": 2, "material": &"soil"},
+	Block.STONE: {"color": Color(0.45, 0.45, 0.48), "health": 9, "xp": 3, "material": &"rock"},
+	Block.GRANITE: {"color": Color(0.5, 0.33, 0.38), "health": 16, "xp": 5, "material": &"rock"},
+	Block.BEDROCK: {"color": Color(0.17, 0.16, 0.2), "health": 0, "xp": 0, "material": &"rock"},
+	Block.FUEL: {"color": Color(0.55, 0.36, 0.2), "health": 2, "xp": 0, "material": &"soil", "fuel": 30.0},
+	Block.QUARTZ: {"color": Color(0.55, 0.36, 0.2), "health": 4, "xp": 2, "material": &"crystal",
 			"item": &"quartz", "gem": Color(0.95, 0.9, 1.0)},
-	Block.AMETHYST: {"color": Color(0.55, 0.36, 0.2), "dig_time": 0.5, "xp": 4, "material": &"crystal",
+	Block.AMETHYST: {"color": Color(0.55, 0.36, 0.2), "health": 5, "xp": 4, "material": &"crystal",
 			"item": &"amethyst", "gem": Color(0.7, 0.4, 0.95)},
-	Block.RUBY: {"color": Color(0.45, 0.45, 0.48), "dig_time": 0.8, "xp": 7, "material": &"crystal",
+	Block.RUBY: {"color": Color(0.45, 0.45, 0.48), "health": 8, "xp": 7, "material": &"crystal",
 			"item": &"ruby", "gem": Color(0.95, 0.15, 0.3)},
-	Block.DIAMOND: {"color": Color(0.45, 0.45, 0.48), "dig_time": 1.2, "xp": 12, "material": &"crystal",
+	Block.DIAMOND: {"color": Color(0.45, 0.45, 0.48), "health": 12, "xp": 12, "material": &"crystal",
 			"item": &"diamond", "gem": Color(0.55, 0.95, 1.0)},
-	Block.TOPAZ: {"color": Color(0.55, 0.36, 0.2), "dig_time": 0.4, "xp": 3, "material": &"crystal",
+	Block.TOPAZ: {"color": Color(0.55, 0.36, 0.2), "health": 4, "xp": 3, "material": &"crystal",
 			"item": &"topaz", "gem": Color(1.0, 0.75, 0.2)},
-	Block.EMERALD: {"color": Color(0.45, 0.45, 0.48), "dig_time": 0.7, "xp": 6, "material": &"crystal",
+	Block.EMERALD: {"color": Color(0.45, 0.45, 0.48), "health": 7, "xp": 6, "material": &"crystal",
 			"item": &"emerald", "gem": Color(0.2, 0.85, 0.4)},
-	Block.SAPPHIRE: {"color": Color(0.45, 0.45, 0.48), "dig_time": 1.0, "xp": 9, "material": &"crystal",
+	Block.SAPPHIRE: {"color": Color(0.45, 0.45, 0.48), "health": 10, "xp": 9, "material": &"crystal",
 			"item": &"sapphire", "gem": Color(0.2, 0.4, 1.0)},
-	Block.BLACK_OPAL: {"color": Color(0.5, 0.33, 0.38), "dig_time": 1.3, "xp": 15, "material": &"crystal",
+	Block.BLACK_OPAL: {"color": Color(0.5, 0.33, 0.38), "health": 13, "xp": 15, "material": &"crystal",
 			"item": &"black_opal", "gem": Color(0.45, 0.25, 0.7)},
-	Block.COAL: {"color": Color(0.45, 0.45, 0.48), "dig_time": 0.6, "xp": 2, "material": &"ore",
+	Block.COAL: {"color": Color(0.45, 0.45, 0.48), "health": 6, "xp": 2, "material": &"ore",
 			"item": &"coal", "ore": Color(0.12, 0.12, 0.14)},
-	Block.COPPER: {"color": Color(0.45, 0.45, 0.48), "dig_time": 0.7, "xp": 3, "material": &"ore",
+	Block.COPPER: {"color": Color(0.45, 0.45, 0.48), "health": 7, "xp": 3, "material": &"ore",
 			"item": &"copper", "ore": Color(0.85, 0.48, 0.25)},
-	Block.IRON: {"color": Color(0.45, 0.45, 0.48), "dig_time": 0.9, "xp": 4, "material": &"ore",
+	Block.IRON: {"color": Color(0.45, 0.45, 0.48), "health": 9, "xp": 4, "material": &"ore",
 			"item": &"iron", "ore": Color(0.52, 0.26, 0.2)},
-	Block.SILVER: {"color": Color(0.45, 0.45, 0.48), "dig_time": 1.1, "xp": 7, "material": &"ore",
+	Block.SILVER: {"color": Color(0.45, 0.45, 0.48), "health": 11, "xp": 7, "material": &"ore",
 			"item": &"silver", "ore": Color(0.88, 0.9, 0.93)},
-	Block.GOLD: {"color": Color(0.5, 0.33, 0.38), "dig_time": 1.2, "xp": 10, "material": &"ore",
+	Block.GOLD: {"color": Color(0.5, 0.33, 0.38), "health": 12, "xp": 10, "material": &"ore",
 			"item": &"gold", "ore": Color(1.0, 0.82, 0.2)},
-	Block.PLATINUM: {"color": Color(0.5, 0.33, 0.38), "dig_time": 1.6, "xp": 15, "material": &"ore",
+	Block.PLATINUM: {"color": Color(0.5, 0.33, 0.38), "health": 16, "xp": 15, "material": &"ore",
 			"item": &"platinum", "ore": Color(0.78, 0.92, 0.97)},
+	Block.ARTIFACT: {"color": Color(0.36, 0.33, 0.3), "health": 8, "xp": 10, "material": &"rock",
+			"artifact": true},
 }
 
 ## World width in blocks (including the two bedrock walls).
@@ -168,13 +173,13 @@ func has_block(cell: Vector2i) -> bool:
 
 
 func is_diggable(cell: Vector2i) -> bool:
-	return dig_time(cell) > 0.0
+	return health(cell) > 0
 
 
-## Seconds to dig the block at cell with a drill power of 1 (0 if not diggable).
-func dig_time(cell: Vector2i) -> float:
+## Health of the block at cell: damage needed to break it (0 if not diggable).
+func health(cell: Vector2i) -> int:
 	var block := get_block(cell)
-	return 0.0 if block == -1 else BLOCK_DATA[block].dig_time
+	return 0 if block == -1 else BLOCK_DATA[block].health
 
 
 ## Depth in metres (blocks below the surface) at a world position.
@@ -245,6 +250,13 @@ func _generate_row(y: int) -> void:
 				block = _enforce_min_depth(block, y)
 		if block != -1:
 			set_cell(Vector2i(x, y), 0, Vector2i(block, 0))
+	if y >= ARTIFACT_MIN_DEPTH and _rng.randf() < artifact_chance(y):
+		set_cell(Vector2i(_rng.randi_range(1, width - 2), y), 0, Vector2i(Block.ARTIFACT, 0))
+
+
+## Chance that a row holds an artifact: rare near the top, more common deeper.
+static func artifact_chance(row: int) -> float:
+	return minf(0.05 + row * 0.00015, 0.12)
 
 
 ## Valuable crystals and ores only exist deep down: anything picked above
@@ -324,6 +336,19 @@ func _build_placeholder_tileset() -> TileSet:
 				image.fill_rect(Rect2i(ox + 44, 10, 10, 10), Color(0.25, 0.25, 0.25))
 				image.fill_rect(Rect2i(ox + 30, 34, 20, 4), Color(1, 0.85, 0.3))
 				image.fill_rect(Rect2i(ox + 38, 26, 4, 20), Color(1, 0.85, 0.3))
+			Block.ARTIFACT:
+				# Golden relic: ringed amulet with a red jewel, glowing rim.
+				var glow := Color(1.0, 0.85, 0.35)
+				image.fill_rect(Rect2i(ox + 3, 3, BLOCK_SIZE - 6, 4), glow)
+				image.fill_rect(Rect2i(ox + 3, BLOCK_SIZE - 7, BLOCK_SIZE - 6, 4), glow)
+				image.fill_rect(Rect2i(ox + 3, 3, 4, BLOCK_SIZE - 6), glow)
+				image.fill_rect(Rect2i(ox + BLOCK_SIZE - 7, 3, 4, BLOCK_SIZE - 6), glow)
+				_fill_diamond(image, Vector2i(ox + 40, 42), 24, Color(0.55, 0.38, 0.08))
+				_fill_diamond(image, Vector2i(ox + 40, 42), 20, Color(1.0, 0.78, 0.2))
+				_fill_diamond(image, Vector2i(ox + 40, 42), 10, Color(0.55, 0.38, 0.08))
+				_fill_diamond(image, Vector2i(ox + 40, 42), 7, Color(0.9, 0.1, 0.15))
+				image.fill_rect(Rect2i(ox + 37, 38, 3, 3), Color.WHITE)
+				image.fill_rect(Rect2i(ox + 36, 12, 8, 8), Color(1.0, 0.78, 0.2))
 			Block.BEDROCK:
 				for i in 6:
 					var q := Vector2i(rng.randi_range(6, BLOCK_SIZE - 26), rng.randi_range(6, BLOCK_SIZE - 26))

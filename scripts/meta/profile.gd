@@ -1,24 +1,26 @@
 extends Node
-## Autoload "Profile": progress kept between runs — banked money, Workshop
-## upgrades (passive machine bonuses bought before a dive) and records.
+## Autoload "Profile": progress kept between runs — banked artifacts, relics
+## (permanent machine upgrades bought with artifacts in the Workshop) and records.
+## Money only matters within a run and is not kept.
 
 signal changed
 
 const SAVE_PATH := "user://profile.json"
 
-## Passive upgrades bought in the Workshop. cost = base_cost * (level + 1).
+## Relics: permanent upgrades bought with artifacts. cost = base_cost * (level + 1).
 const UPGRADES := {
-	&"armor": {"name": "Armor Plating", "desc": "+10 max hull", "stat": &"max_hull", "add": 10.0, "mult": 0.0, "max": 5, "cost": 150},
-	&"tank": {"name": "Bigger Tank", "desc": "+10 max fuel", "stat": &"max_fuel", "add": 10.0, "mult": 0.0, "max": 5, "cost": 150},
-	&"bits": {"name": "Drill Bits", "desc": "+1 drill power", "stat": &"drill_power", "add": 1.0, "mult": 0.0, "max": 5, "cost": 200},
-	&"engine": {"name": "Tuned Engine", "desc": "-0.05 fuel/s use", "stat": &"fuel_saving", "add": 0.05, "mult": 0.0, "max": 5, "cost": 200},
-	&"lens": {"name": "Appraiser's Lens", "desc": "+10% crystal price", "stat": &"value_crystal", "add": 0.0, "mult": 0.1, "max": 3, "cost": 400},
+	&"relic_plating": {"name": "Ancient Plating", "desc": "+15% max hull", "stat": &"max_hull", "add": 0.0, "mult": 0.15, "max": 5, "cost": 1},
+	&"relic_tank": {"name": "Bottomless Flask", "desc": "+15% max fuel", "stat": &"max_fuel", "add": 0.0, "mult": 0.15, "max": 5, "cost": 1},
+	&"relic_drill": {"name": "Runic Drill", "desc": "+10% drill power", "stat": &"drill_power", "add": 0.0, "mult": 0.1, "max": 5, "cost": 2},
+	&"relic_tome": {"name": "Miner's Tome", "desc": "+15% XP", "stat": &"xp_gain", "add": 0.0, "mult": 0.15, "max": 5, "cost": 2},
+	&"relic_idol": {"name": "Golden Idol", "desc": "+10% all prices", "stat": &"value_all", "add": 0.0, "mult": 0.1, "max": 5, "cost": 3},
 }
 
 ## Set false (e.g. in tests) to keep the profile in memory only.
 var persist := true
 
-var money := 0
+## Artifacts found in runs; spent on relic upgrades.
+var artifacts := 0
 var best_depth := 0
 var runs := 0
 var upgrades: Dictionary = {}  # StringName -> level
@@ -37,20 +39,20 @@ func upgrade_cost(id: StringName) -> int:
 
 
 func can_buy(id: StringName) -> bool:
-	return upgrade_level(id) < UPGRADES[id].max and money >= upgrade_cost(id)
+	return upgrade_level(id) < UPGRADES[id].max and artifacts >= upgrade_cost(id)
 
 
 func buy(id: StringName) -> bool:
 	if not can_buy(id):
 		return false
-	money -= upgrade_cost(id)
+	artifacts -= upgrade_cost(id)
 	upgrades[id] = upgrade_level(id) + 1
 	save_profile()
 	changed.emit()
 	return true
 
 
-## Applies Workshop upgrades to a machine's stats at the start of a run.
+## Applies relics to a machine's stats at the start of a run.
 func apply_upgrades(stats: StatBlock) -> void:
 	for id: StringName in UPGRADES:
 		var def: Dictionary = UPGRADES[id]
@@ -58,9 +60,9 @@ func apply_upgrades(stats: StatBlock) -> void:
 			stats.add_modifier(def.stat, def.add, def.mult, &"workshop")
 
 
-## Keeps the money left at the end of a run and records stats.
-func bank_run(run_money: int, depth: int) -> void:
-	money += run_money
+## Keeps the artifacts found in a run and records stats.
+func bank_run(run_artifacts: int, depth: int) -> void:
+	artifacts += run_artifacts
 	best_depth = maxi(best_depth, depth)
 	runs += 1
 	save_profile()
@@ -70,8 +72,8 @@ func bank_run(run_money: int, depth: int) -> void:
 func load_profile() -> void:
 	if not persist:
 		return
-	var data := SaveSystem.load_data(SAVE_PATH, {"money": 0, "crystals": 0, "best_depth": 0, "runs": 0, "upgrades": {}})
-	money = int(data.money) + int(data.crystals) * 10  # older saves stored crystals
+	var data := SaveSystem.load_data(SAVE_PATH, {"artifacts": 0, "best_depth": 0, "runs": 0, "upgrades": {}})
+	artifacts = int(data.artifacts)
 	best_depth = int(data.best_depth)
 	runs = int(data.runs)
 	upgrades.clear()
@@ -88,4 +90,4 @@ func save_profile() -> void:
 	for id: StringName in upgrades:
 		saved_upgrades[String(id)] = upgrades[id]
 	SaveSystem.save_data(SAVE_PATH, {
-		"money": money, "best_depth": best_depth, "runs": runs, "upgrades": saved_upgrades})
+		"artifacts": artifacts, "best_depth": best_depth, "runs": runs, "upgrades": saved_upgrades})

@@ -1,7 +1,8 @@
 extends Control
-## Pre-run screen: spend banked money on passive machine upgrades, then dive.
+## Pre-run screen: spend artifacts on relics (permanent machine upgrades), then dive.
 
 const GAME_SCENE := "res://scenes/game/game.tscn"
+const ARTIFACT_COLOR := Color(1, 0.8, 0.3)
 
 var _info: Label
 var _list: VBoxContainer
@@ -16,21 +17,40 @@ func _ready() -> void:
 
 
 func _refresh() -> void:
-	_info.text = "Money: $%d     Best depth: %d m" % [Profile.money, Profile.best_depth]
+	_info.text = "◆ %d artifacts     Best: %d m" % [Profile.artifacts, Profile.best_depth]
 	for child in _list.get_children():
 		child.queue_free()
+	_add_section("Relics", "Permanent upgrades paid with artifacts found deep in the mine", ARTIFACT_COLOR)
 	for id: StringName in Profile.UPGRADES:
-		var def: Dictionary = Profile.UPGRADES[id]
-		var level := Profile.upgrade_level(id)
-		var button := Button.new()
-		button.custom_minimum_size = Vector2(640, 110)
-		button.add_theme_font_size_override(&"font_size", 28)
-		var cost_text := "MAX" if level >= def.max else "$%d" % Profile.upgrade_cost(id)
-		button.text = "%s  %d/%d\n%s  —  %s" % [def.name, level, def.max, def.desc, cost_text]
-		button.disabled = not Profile.can_buy(id)
-		button.pressed.connect(func() -> void: Profile.buy(id))
-		_style(button, Color(0.25, 0.3, 0.4))
-		_list.add_child(button)
+		_add_upgrade(id, Color(0.42, 0.3, 0.12))
+
+
+func _add_section(title: String, hint: String, color: Color) -> void:
+	var label := Label.new()
+	label.text = title
+	label.add_theme_font_size_override(&"font_size", 36)
+	label.add_theme_color_override(&"font_color", color)
+	_list.add_child(label)
+	var sub := Label.new()
+	sub.text = hint
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub.add_theme_font_size_override(&"font_size", 24)
+	sub.modulate = Color(1, 1, 1, 0.7)
+	_list.add_child(sub)
+
+
+func _add_upgrade(id: StringName, color: Color) -> void:
+	var def: Dictionary = Profile.UPGRADES[id]
+	var level := Profile.upgrade_level(id)
+	var button := Button.new()
+	button.custom_minimum_size = Vector2(620, 100)
+	button.add_theme_font_size_override(&"font_size", 28)
+	var cost_text := "MAX" if level >= def.max else "◆ %d" % Profile.upgrade_cost(id)
+	button.text = "%s  %d/%d\n%s  —  %s" % [def.name, level, def.max, def.desc, cost_text]
+	button.disabled = not Profile.can_buy(id)
+	button.pressed.connect(func() -> void: Profile.buy(id))
+	_style(button, color)
+	_list.add_child(button)
 
 
 func _build() -> void:
@@ -63,16 +83,15 @@ func _build() -> void:
 	_info.add_theme_font_size_override(&"font_size", 30)
 	box.add_child(_info)
 
-	var hint := Label.new()
-	hint.text = "Passive upgrades for your machine"
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.add_theme_font_size_override(&"font_size", 26)
-	hint.modulate = Color(1, 1, 1, 0.7)
-	box.add_child(hint)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(scroll)
 
 	_list = VBoxContainer.new()
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override(&"separation", 14)
-	box.add_child(_list)
+	scroll.add_child(_list)
 
 	var start := Button.new()
 	start.text = "START DIVE"

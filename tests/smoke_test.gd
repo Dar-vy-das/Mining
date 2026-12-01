@@ -11,7 +11,7 @@ var _failures := 0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	Profile.persist = false
-	Profile.money = 0
+	Profile.artifacts = 0
 	Profile.runs = 0
 	Profile.best_depth = 0
 	Profile.upgrades.clear()
@@ -60,15 +60,35 @@ func _ready() -> void:
 	_check(player.fuel < fuel_before, "fuel drains over time")
 	player.add_fuel(1000.0)
 	_check(is_equal_approx(player.fuel, player.max_fuel()), "fuel refills up to max")
+	# Drilling costs fuel per hit: a 5-health block at 1 damage/hit = 5 hits = 5 fuel.
+	var clay_cell := terrain.cell_at(player.global_position) + Vector2i.DOWN
+	terrain.set_block(clay_cell, Terrain.Block.CLAY)
+	await _frames(5)
+	player.add_fuel(1000.0)
+	var fuel_start := player.fuel
+	Input.action_press(&"dig_down")
+	var hits := 0
+	while terrain.get_block(clay_cell) == Terrain.Block.CLAY and hits < 600:
+		await get_tree().physics_frame
+		hits += 1
+	Input.action_release(&"dig_down")
+	var used := fuel_start - player.fuel
+	_check(not terrain.has_block(clay_cell) and absf(used - 5.0) < 0.05, "drilling a 5-health block uses 5 fuel (used %.2f)" % used)
+	await _frames(30)
 
 	# --- Terrain streaming & crystal depths ---
 	terrain.ensure_generated(720)
 	_check(terrain.biome_at(350).display_name != terrain.biome_at(10).display_name, "deeper rows use deeper biomes")
 	var found := {}
 	var too_shallow := []
+	var artifacts_found := 0
+	var artifact_too_shallow := false
 	for y in range(terrain.pruned_to(), 720):
 		for x in terrain.width:
 			var block := terrain.get_block(Vector2i(x, y))
+			if block == Terrain.Block.ARTIFACT:
+				artifacts_found += 1
+				artifact_too_shallow = artifact_too_shallow or y < Terrain.ARTIFACT_MIN_DEPTH
 			if block == -1 or not Terrain.BLOCK_DATA[block].has("item"):
 				continue
 			var item: StringName = Terrain.BLOCK_DATA[block].item
@@ -80,7 +100,9 @@ func _ready() -> void:
 	var ores_found := Items.ORES.filter(func(id: StringName) -> bool: return found.has(id)).size()
 	_check(Items.CRYSTALS.size() == 8 and crystals_found == 8, "all 8 crystal types generate (%d found)" % crystals_found)
 	_check(ores_found == Items.ORES.size(), "all %d ore types generate (%d found)" % [Items.ORES.size(), ores_found])
-	print("      resources in 720 m: ", found)
+	print("      resources in 720 m: ", found, "  artifacts: ", artifacts_found)
+	_check(artifacts_found >= 20 and artifacts_found <= 120 and not artifact_too_shallow, "artifacts are rare and generate below %d m (%d found)" % [Terrain.ARTIFACT_MIN_DEPTH, artifacts_found])
+	_check(Terrain.artifact_chance(400) > Terrain.artifact_chance(20), "artifacts are more common deeper")
 	var ore_total := 0
 	var crystal_total := 0
 	for id: StringName in found:
@@ -128,8 +150,13 @@ func _ready() -> void:
 		for i in 2:
 			skills.acquire(data)
 	_check(skills.owned_skills().size() == skills.pool.size(), "all %d skills acquired" % skills.pool.size())
-	_check(is_equal_approx(player.stats.get_value(&"income_coal"), 10.0) and is_equal_approx(player.stats.get_value(&"income_ruby"), 100.0), "item skills add 50% of base per level")
-	_check(is_equal_approx(player.stats.get_value(&"value_ore"), 1.4) and is_equal_approx(player.stats.get_value(&"value_all"), 1.2), "ore +20% and everything +10% per level")
+	# Levels include the random card picked above.
+	var coal_lv := skills.level_of(&"coal_broker")
+	var ruby_lv := skills.level_of(&"ruby_dealer")
+	var ore_mult := 1.0 + 0.2 * skills.level_of(&"ore_appraiser")
+	var all_mult := 1.0 + 0.1 * skills.level_of(&"haggler")
+	_check(is_equal_approx(player.stats.get_value(&"income_coal"), 5.0 * coal_lv) and is_equal_approx(player.stats.get_value(&"income_ruby"), 50.0 * ruby_lv), "item skills add 50% of base per level")
+	_check(is_equal_approx(player.stats.get_value(&"value_ore"), ore_mult) and is_equal_approx(player.stats.get_value(&"value_all"), all_mult), "ore +20% and everything +10% per level")
 	_check(is_equal_approx(collapse.speed_multiplier, 1.0), "no skill changes the collapse")
 	await _frames(10)
 
@@ -139,8 +166,8 @@ func _ready() -> void:
 	var money_before := Run.money
 	terrain.remove_block(probe, &"skill")
 	var ruby_pay := Run.money - money_before
-	var ruby_expected := roundi((100 + 100) * 1.4 * 1.2)
-	_check(ruby_pay == ruby_expected, "ruby pays (100 + 2x50) x 1.4 x 1.2 = $%d (got $%d)" % [ruby_expected, ruby_pay])
+	var ruby_expected := roundi((100 + 50 * ruby_lv) * ore_mult * all_mult)
+	_check(ruby_pay == ruby_expected, "ruby pays (100 + %dx50) x %.1f x %.1f = $%d (got $%d)" % [ruby_lv, ore_mult, all_mult, ruby_expected, ruby_pay])
 	money_before = Run.money
 	terrain.set_block(probe, Terrain.Block.GOLD)
 	terrain.remove_block(probe, &"skill")
@@ -151,13 +178,17 @@ func _ready() -> void:
 		terrain.remove_block(probe, &"skill")
 	_check(Run.money == money_before, "dirt, clay, stone and granite pay nothing")
 	terrain.set_block(probe, Terrain.Block.STONE)
-	var rock_before := player.dig_speed(probe)
+	var rock_before := player.drill_damage(probe)
 	player.stats.add_modifier(&"dig_rock", 5.0, 0.0, &"test")
-	var rock_after := player.dig_speed(probe)
+	var rock_after := player.drill_damage(probe)
 	terrain.set_block(probe, Terrain.Block.DIRT)
-	var soil_speed := player.dig_speed(probe)
+	var soil_speed := player.drill_damage(probe)
 	player.stats.remove_source(&"test")
-	_check(rock_after > rock_before and is_equal_approx(player.dig_speed(probe), soil_speed), "dig speed bonus applies per material")
+	_check(rock_after > rock_before and is_equal_approx(player.drill_damage(probe), soil_speed), "drill damage bonus applies per material")
+	money_before = Run.money
+	terrain.set_block(probe, Terrain.Block.ARTIFACT)
+	terrain.remove_block(probe, &"skill")
+	_check(Run.artifacts == 1 and Run.money == money_before, "digging an artifact collects it (and pays no money)")
 	terrain.set_block(probe, -1)
 
 	_check(not ClassDB.class_exists(&"GameEvent") and not ResourceLoader.exists("res://scripts/events/game_event.gd"), "no event system")
@@ -168,22 +199,24 @@ func _ready() -> void:
 	_check(is_equal_approx(player.hull, hull_before - 10.0) and not player.is_dead, "damage reduces hull")
 
 	# --- Collapse ---
-	Run.money = 321
-	var bank_expected := Run.money
 	collapse.front_y = player.top_y() + 1.0
 	await _frames(3)
 	_check(player.is_dead and Run.is_over, "collapse crushes the player")
 	_check(Run.end_reason.contains("collapse"), "end reason mentions the collapse")
 	await _frames(2)
 	_check(game_over.visible and get_tree().paused, "game over screen shown and game paused")
-	_check(Profile.money == bank_expected and Profile.runs == 1, "leftover money banked ($%d)" % bank_expected)
+	_check(Profile.artifacts == 1 and Profile.runs == 1, "artifacts banked at the end of the run")
+	_check(not "money" in Profile, "money is not kept between runs")
 
-	# --- Workshop upgrades ---
-	Profile.money = 10000
-	_check(Profile.buy(&"armor") and Profile.upgrade_level(&"armor") == 1, "workshop upgrade can be bought")
+	# --- Relics ---
+	Profile.artifacts = 0
+	_check(not Profile.buy(&"relic_plating"), "relics can't be bought without artifacts")
+	Profile.artifacts = 1
+	_check(Profile.buy(&"relic_plating") and Profile.artifacts == 0, "relics are paid with artifacts")
 	var fresh := StatBlock.new({&"max_hull": 100.0})
 	Profile.apply_upgrades(fresh)
-	_check(is_equal_approx(fresh.get_value(&"max_hull"), 110.0), "workshop upgrade applies to machine stats")
+	_check(is_equal_approx(fresh.get_value(&"max_hull"), 115.0), "relic upgrade applies to machine stats")
+	_check(Profile.UPGRADES.size() == 5 and Profile.upgrade_cost(&"relic_plating") == 2, "5 relics, cost rises per level")
 
 	print("SMOKE TEST %s" % ("PASSED" if _failures == 0 else "FAILED (%d)" % _failures))
 	get_tree().paused = false

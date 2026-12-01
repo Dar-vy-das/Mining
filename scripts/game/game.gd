@@ -71,6 +71,10 @@ func _on_block_dug(payload: Dictionary) -> void:
 		Fx.burst(self, at, 50.0, Color(1, 0.75, 0.2))
 	elif data.has("ore"):
 		Fx.burst(self, at, 30.0, data.ore)
+	if data.has("artifact"):
+		Run.add_artifact()
+		Fx.burst(self, at, 60.0, Color(1, 0.8, 0.3), 0.5)
+		Fx.float_text(self, at, "+1 Artifact", Color(1, 0.8, 0.3), 34)
 	if data.has("item"):
 		var value := Items.value_of(data.item, stats)
 		Run.add_money(value)
@@ -86,9 +90,8 @@ func _on_leveled_up(_level: int) -> void:
 func _on_run_ended(reason: String) -> void:
 	_level_up.close()
 	get_tree().paused = true
-	var banked := Run.money
-	Profile.bank_run(banked, Run.max_depth)
-	_game_over.show_result(reason, _skills.owned_skills().size(), banked)
+	Profile.bank_run(Run.artifacts, Run.max_depth)
+	_game_over.show_result(reason, _skills.owned_skills().size())
 
 
 func _restart() -> void:
