@@ -39,7 +39,7 @@ func _ready() -> void:
 	var machines := MachineData.load_all()
 	_check(not machines.is_empty() and machines[0].id == &"basic", "machines loaded, Basic first (%d)" % machines.size())
 	_check(player.machine != null and player.machine.id == &"basic" and skills.machine_id == &"basic", "run uses the selected machine (Basic)")
-	_check(player.uses_fuel and is_equal_approx(player.max_fuel(), 100.0) and player.fuel > 95.0, "Basic runs on fuel with a 100 tank")
+	_check(player.uses_fuel and is_equal_approx(player.max_fuel(), 250.0) and player.fuel > 240.0, "Basic runs on fuel with a 250 tank")
 	_check(is_equal_approx(player.stats.get_value(&"value_gold"), 2.0) and is_equal_approx(player.stats.get_value(&"value_iron"), 1.0), "Basic: gold x2, other items x1")
 
 	# --- Movement & digging ---
@@ -132,6 +132,44 @@ func _ready() -> void:
 	_check(ores_found == Items.ORES.size(), "all %d ore types generate (%d found)" % [Items.ORES.size(), ores_found])
 	print("      resources in 720 m: ", found, "  artifacts: ", trail.size())
 	_check(trail_starts_below_spawn, "artifact trail starts below the spawn")
+
+	# Fuel guarantee: down every fuel column, each cache pays for digging to the next.
+	var spawn_x := terrain.cell_at(terrain.spawn_position()).x
+	_check(terrain.is_fuel_column(spawn_x), "the spawn column is a fuel column")
+	var columns := 0
+	var stray_fuel := 0
+	var worst := ""
+	var tightest := 1.0e9
+	for x in terrain.width:
+		if not terrain.is_fuel_column(x):
+			for y in range(1, 720):
+				if terrain.get_block(Vector2i(x, y)) == Terrain.Block.FUEL:
+					stray_fuel += 1
+			continue
+		columns += 1
+		# Start with a full tank from the surface; refuel at each cache.
+		var tank := player.max_fuel()
+		for y in range(1, 720):
+			var cell := Vector2i(x, y)
+			var block := terrain.get_block(cell)
+			if block == -1:
+				if y > 10:  # the test's own shaft is near the top
+					worst = "x%d y%d is a cave" % [x, y]
+					break
+				continue
+			if not terrain.is_diggable(cell):
+				worst = "x%d y%d blocked (%d)" % [x, y, block]
+				break
+			tank -= terrain.health(cell)
+			if tank < 0.0:
+				worst = "x%d ran dry at y%d" % [x, y]
+				break
+			if block == Terrain.Block.FUEL:
+				tightest = minf(tightest, tank)
+				tank = minf(tank + terrain.fuel_amount(y), player.max_fuel())
+	_check(columns >= 5 and worst == "", "digging down any fuel column never runs dry (%d columns, lowest %.0f fuel) %s" % [columns, tightest, worst])
+	_check(stray_fuel == 0, "fuel only appears in fuel columns")
+	_check(terrain.fuel_amount(10) < terrain.fuel_amount(400) and terrain.fuel_amount(400) <= player.max_fuel(), "caches refill more deeper, never more than the tank (%d / %d)" % [terrain.fuel_amount(10), terrain.fuel_amount(400)])
 	var trail_ok := true
 	var diagonal_steps := 0
 	for i in range(1, trail.size()):

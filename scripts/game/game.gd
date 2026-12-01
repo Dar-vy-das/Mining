@@ -59,11 +59,14 @@ func _on_block_dug(payload: Dictionary) -> void:
 	var data: Dictionary = Terrain.BLOCK_DATA[payload.block]
 	var stats := _player.stats
 	var at := _terrain.cell_center(payload.cell)
-	var fuel: float = data.get("fuel", 0.0) + stats.get_value(StringName("fuel_per_" + data.material))
+	var fuel: float = stats.get_value(StringName("fuel_per_" + data.material))
+	if payload.block == Terrain.Block.FUEL:
+		fuel += _terrain.fuel_amount(payload.cell.y)
 	if fuel > 0.0:
 		_player.add_fuel(fuel)
 	if payload.block == Terrain.Block.FUEL and _player.uses_fuel:
 		Fx.burst(self, at, 50.0, Color(1, 0.75, 0.2))
+		Fx.float_text(self, at, "+%d fuel" % int(fuel), Color(1, 0.75, 0.2))
 	elif data.has("ore"):
 		Fx.burst(self, at, 30.0, data.ore)
 	if data.has("artifact"):

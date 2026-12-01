@@ -22,6 +22,16 @@ const BIOME_DIR := "res://data/biomes/"
 const ARTIFACT_FIRST_ROW := 4
 const ARTIFACT_GAP_MIN := 8
 const ARTIFACT_GAP_MAX := 12
+## Fuel columns guarantee you can never run dry: every FUEL_COLUMN_SPACING
+## columns (one is the spawn column) there is a column with no caves or
+## bedrock and a fuel cache every FUEL_ROW_SPACING rows. Each cache refills
+## enough to dig through the hardest rock down to the next one (+25%).
+const FUEL_COLUMN_SPACING := 8
+const FUEL_ROW_SPACING := 8
+const FUEL_FIRST_ROW := 6
+const FUEL_MARGIN := 1.25
+## Most a trip between caches can be: an artifact can push a cache one row up.
+const FUEL_MAX_GAP := FUEL_ROW_SPACING + 1
 
 ## Per-block data, keyed by Block.
 ##   health: drill hits (of 1 damage) to break it; each hit costs fuel. <= 0: unbreakable.  material: soil / rock / crystal / ore (per-material stats).
@@ -33,7 +43,7 @@ const BLOCK_DATA := {
 	Block.STONE: {"color": Color(0.45, 0.45, 0.48), "health": 9, "material": &"rock"},
 	Block.GRANITE: {"color": Color(0.5, 0.33, 0.38), "health": 16, "material": &"rock"},
 	Block.BEDROCK: {"color": Color(0.17, 0.16, 0.2), "health": 0, "material": &"rock"},
-	Block.FUEL: {"color": Color(0.55, 0.36, 0.2), "health": 2, "material": &"soil", "fuel": 30.0},
+	Block.FUEL: {"color": Color(0.55, 0.36, 0.2), "health": 2, "material": &"soil"},  # refuel: fuel_amount()
 	Block.QUARTZ: {"color": Color(0.55, 0.36, 0.2), "health": 4, "material": &"crystal",
 			"item": &"quartz", "gem": Color(0.95, 0.9, 1.0)},
 	Block.AMETHYST: {"color": Color(0.55, 0.36, 0.2), "health": 5, "material": &"crystal",
@@ -258,21 +268,63 @@ func _generate_row(y: int) -> void:
 	var weights := biome.block_weights.values()
 	for x in width:
 		var block := -1
+		var fuel_column := is_fuel_column(x)
 		if x == 0 or x == width - 1:
 			block = Block.BEDROCK
 		elif y == 0:
 			block = Block.GRASS
+		elif y > 0 and fuel_column and is_fuel_cache(Vector2i(x, y)):
+			block = Block.FUEL
 		elif y > 0:
-			var is_cave := y > 4 and _noise.get_noise_2d(x, y) > biome.cave_threshold
+			var is_cave := y > 4 and not fuel_column and _noise.get_noise_2d(x, y) > biome.cave_threshold
 			if not is_cave:
 				var i := WeightedRandom.pick_index(weights, _rng)
 				block = int(keys[i]) if i != -1 else Block.DIRT
 				block = _enforce_min_depth(block, y)
+				if fuel_column and block == Block.BEDROCK:
+					block = Block.STONE
 		if block != -1:
 			set_cell(Vector2i(x, y), 0, Vector2i(block, 0))
 	if y == _next_artifact.y:
 		set_cell(_next_artifact, 0, Vector2i(Block.ARTIFACT, 0))
+		if is_fuel_cache(_next_artifact):
+			set_cell(_next_artifact + Vector2i.UP, 0, Vector2i(Block.FUEL, 0))
 		_next_artifact = _next_trail_cell(_next_artifact)
+
+
+## Columns that guarantee fuel (see FUEL_COLUMN_SPACING). The spawn column is one.
+func is_fuel_column(x: int) -> bool:
+	return x > 0 and x < width - 1 and posmod(x - int(width / 2.0), FUEL_COLUMN_SPACING) == 0
+
+
+## Whether a fuel column has its cache at this cell. Each column is offset
+## so caches don't line up into rows.
+func is_fuel_cache(cell: Vector2i) -> bool:
+	if cell.y < FUEL_FIRST_ROW or not is_fuel_column(cell.x):
+		return false
+	var phase := posmod(floori(cell.x / float(FUEL_COLUMN_SPACING)) * 3, FUEL_ROW_SPACING)
+	return posmod(cell.y - FUEL_FIRST_ROW - phase, FUEL_ROW_SPACING) == 0
+
+
+## Fuel given by the cache at `row`: enough to dig FUEL_MAX_GAP blocks of the
+## hardest rock that can appear before the next cache, plus FUEL_MARGIN.
+func fuel_amount(row: int) -> float:
+	var hardest := _hardest_block(row, row + FUEL_MAX_GAP)
+	return maxf(30.0, ceilf(FUEL_MAX_GAP * hardest * FUEL_MARGIN / 5.0) * 5.0)
+
+
+## Highest health of any diggable block that can generate between two rows.
+func _hardest_block(from_row: int, to_row: int) -> int:
+	var hardest: int = BLOCK_DATA[Block.ARTIFACT].health
+	for i in biomes.size():
+		var top := biomes[i].start_depth
+		var bottom := biomes[i + 1].start_depth if i + 1 < biomes.size() else 1 << 30
+		if bottom <= from_row or top > to_row:
+			continue
+		for block: int in biomes[i].block_weights:
+			if biomes[i].block_weights[block] > 0.0:
+				hardest = maxi(hardest, BLOCK_DATA[block].health)
+	return hardest
 
 
 ## Next artifact on the trail: 8-12 rows lower, either straight down or

@@ -10,5 +10,7 @@ description = "A dependable fuel-powered digger with an eye for gold."
 order = 0
 color = Color(0.96, 0.72, 0.15, 1)
 uses_fuel = true
-stats = {}
+stats = {
+&"max_fuel": 250.0
+}
 item_value = {&"gold": 2.0}
