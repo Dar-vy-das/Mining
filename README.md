@@ -6,10 +6,10 @@ A 2D mobile mining game made with Godot 4.7, targeting iOS and Android (other pl
 
 Core loop: **dig down → earn money from ores and crystals → follow the trail of artifacts, each one grants a skill → die → dive again from scratch.** There is no XP, no levelling and no permanent progression.
 
-- **Lose conditions:** hull reaches 0 (fall damage), fuel runs out, or the **Collapse** catches you. The Collapse follows close behind (never more than 7 m, visible at the top of the screen) but starts very slow and speeds up over the run.
+- **Lose conditions:** hull reaches 0 (fall damage), fuel runs out, or the **Collapse** catches you. The Collapse follows close behind (never more than 7 m, visible at the top of the screen) but starts very slow (0.12 blocks/s after an 8 s grace period) and speeds up by 0.003 blocks/s every second, up to 2 blocks/s.
 - **Fuel:** drains over time while idle/driving; **drilling costs fuel per hit** instead: the drill hits every 0.1 s, each hit costs 1 fuel (`fuel_per_hit`), so a 5-health block at 1 damage per hit = 5 fuel. Refill from red fuel caches in the ground.
 - **Money:** mining an ore or crystal pays its value immediately (dirt, clay, stone and granite pay nothing). Money only lasts for the run; it is not kept afterwards.
-- **Artifacts:** golden relic blocks forming a trail: the first is 4 m below the spawn, each next one 4–7 rows lower, straight down or on a 45° diagonal (`Terrain.ARTIFACT_*`) — roughly one every 5–6 m. Digging one opens the skill pick (3 cards, game paused); several at once queue up.
+- **Artifacts:** golden relic blocks forming a trail: the first is 4 m below the spawn, each next one 8–12 rows lower, straight down or on a 45° diagonal (`Terrain.ARTIFACT_*`) — roughly one every 10 m. Digging one opens the skill pick (3 cards, game paused); several at once queue up.
 - **Skills only change prices** and have no level limit:
   - one per ore/crystal: **+50% of its base price per level** (coal 10 → 15 → 20 → 25…), offered once the run has reached that item's depth (`min_depth`);
   - Ore Appraiser **+20%** all ores, Gem Appraiser **+20%** all crystals, Haggler **+10%** everything (per level, additive).

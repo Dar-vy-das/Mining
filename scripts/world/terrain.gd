@@ -18,10 +18,10 @@ enum Block {
 const BLOCK_SIZE := 80
 const BIOME_DIR := "res://data/biomes/"
 ## Artifacts form a trail: the first one is this many rows below the spawn,
-## each next one 4-7 rows lower, straight down or on a 45° diagonal.
+## each next one 8-12 rows lower, straight down or on a 45° diagonal.
 const ARTIFACT_FIRST_ROW := 4
-const ARTIFACT_GAP_MIN := 4
-const ARTIFACT_GAP_MAX := 7
+const ARTIFACT_GAP_MIN := 8
+const ARTIFACT_GAP_MAX := 12
 
 ## Per-block data, keyed by Block.
 ##   health: drill hits (of 1 damage) to break it; each hit costs fuel. <= 0: unbreakable.  material: soil / rock / crystal / ore (per-material stats).
@@ -275,7 +275,7 @@ func _generate_row(y: int) -> void:
 		_next_artifact = _next_trail_cell(_next_artifact)
 
 
-## Next artifact on the trail: 4-7 rows lower, either straight down or
+## Next artifact on the trail: 8-12 rows lower, either straight down or
 ## diagonally (as many columns sideways as rows down), staying inside the walls.
 func _next_trail_cell(from: Vector2i) -> Vector2i:
 	var gap := _rng.randi_range(ARTIFACT_GAP_MIN, ARTIFACT_GAP_MAX)

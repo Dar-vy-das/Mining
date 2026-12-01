@@ -129,8 +129,8 @@ func _ready() -> void:
 				and (step.x == 0 or absi(step.x) == step.y) and trail[i].x > 0 and trail[i].x < terrain.width - 1
 		if step.x != 0:
 			diagonal_steps += 1
-	_check(trail_ok, "artifacts form a vertical/diagonal trail, 4-7 rows apart")
-	_check(trail.size() >= 100 and diagonal_steps > 10 and diagonal_steps < trail.size() - 10, "artifacts are frequent (%d in 720 m, %d diagonal steps)" % [trail.size(), diagonal_steps])
+	_check(trail_ok, "artifacts form a vertical/diagonal trail, %d-%d rows apart" % [Terrain.ARTIFACT_GAP_MIN, Terrain.ARTIFACT_GAP_MAX])
+	_check(trail.size() >= 50 and trail.size() <= 90 and diagonal_steps > 5 and diagonal_steps < trail.size() - 5, "artifacts about every 10 m (%d in 720 m, %d diagonal steps)" % [trail.size(), diagonal_steps])
 	var ore_total := 0
 	var crystal_total := 0
 	for id: StringName in found:
