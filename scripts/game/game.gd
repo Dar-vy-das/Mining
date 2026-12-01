@@ -22,8 +22,8 @@ const MENU_SCENE := "res://scenes/menu/start_screen.tscn"
 func _ready() -> void:
 	get_tree().paused = false
 	Run.reset(run_seed)
-	_player.hull = _player.max_hull()
-	_player.fuel = _player.max_fuel()
+	_player.apply_machine(Profile.selected_machine())
+	_skills.machine_id = _player.machine.id
 	_terrain.setup(Run.seed)
 
 	_player.terrain = _terrain
@@ -62,7 +62,7 @@ func _on_block_dug(payload: Dictionary) -> void:
 	var fuel: float = data.get("fuel", 0.0) + stats.get_value(StringName("fuel_per_" + data.material))
 	if fuel > 0.0:
 		_player.add_fuel(fuel)
-	if payload.block == Terrain.Block.FUEL:
+	if payload.block == Terrain.Block.FUEL and _player.uses_fuel:
 		Fx.burst(self, at, 50.0, Color(1, 0.75, 0.2))
 	elif data.has("ore"):
 		Fx.burst(self, at, 30.0, data.ore)

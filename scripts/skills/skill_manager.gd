@@ -7,7 +7,7 @@ signal skill_acquired(data: SkillData, level: int)
 const SKILL_DIR := "res://data/skills/"
 
 var pool: Array[SkillData] = []
-var machine_id: StringName = &"driller"
+var machine_id: StringName = &"basic"
 
 var _owned: Dictionary = {}  # StringName -> Skill
 var _rng := RandomNumberGenerator.new()

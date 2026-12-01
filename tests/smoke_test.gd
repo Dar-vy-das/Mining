@@ -13,6 +13,7 @@ func _ready() -> void:
 	Profile.persist = false
 	Profile.runs = 0
 	Profile.best_depth = 0
+	Profile.machine = &"basic"
 	var game := GAME.instantiate()
 	add_child(game)
 	var player: Player = game.get_node("Player")
@@ -30,6 +31,16 @@ func _ready() -> void:
 	_check(player.is_on_floor(), "player lands on the surface")
 	_check(skills.pool.size() >= 10, "skill pool loaded (%d skills)" % skills.pool.size())
 	_check(terrain.biomes.size() >= 3, "biomes loaded (%d)" % terrain.biomes.size())
+
+	# --- Machines ---
+	var menu: Node = load("res://scenes/menu/start_screen.tscn").instantiate()
+	_check(menu.has_method(&"_machine_card"), "start screen script loads")
+	menu.free()
+	var machines := MachineData.load_all()
+	_check(not machines.is_empty() and machines[0].id == &"basic", "machines loaded, Basic first (%d)" % machines.size())
+	_check(player.machine != null and player.machine.id == &"basic" and skills.machine_id == &"basic", "run uses the selected machine (Basic)")
+	_check(player.uses_fuel and is_equal_approx(player.max_fuel(), 100.0) and player.fuel > 95.0, "Basic runs on fuel with a 100 tank")
+	_check(is_equal_approx(player.stats.get_value(&"value_gold"), 2.0) and is_equal_approx(player.stats.get_value(&"value_iron"), 1.0), "Basic: gold x2, other items x1")
 
 	# --- Movement & digging ---
 	var x0 := player.global_position.x
@@ -215,7 +226,13 @@ func _ready() -> void:
 	money_before = Run.money
 	terrain.set_block(probe, Terrain.Block.GOLD)
 	terrain.remove_block(probe, &"skill")
-	_check(Run.money > money_before, "mining gold pays money")
+	var gold_lv := skills.level_of(&"goldsmith")
+	var gold_expected := roundi((50 + 25 * gold_lv) * 2.0 * ore_mult * all_mult)
+	_check(Run.money - money_before == gold_expected, "Basic: gold (incl. Goldsmith) pays double = $%d (got $%d)" % [gold_expected, Run.money - money_before])
+	_check(skills.pool.all(func(d: SkillData) -> bool: return d.machines == PackedStringArray(["basic"])), "every skill is for the Basic machine")
+	skills.machine_id = &"other"
+	_check(skills.offer(3).is_empty(), "other machines are offered no Basic skills")
+	skills.machine_id = &"basic"
 	money_before = Run.money
 	for b in [Terrain.Block.DIRT, Terrain.Block.STONE, Terrain.Block.GRANITE, Terrain.Block.CLAY]:
 		terrain.set_block(probe, b)
@@ -232,6 +249,18 @@ func _ready() -> void:
 	terrain.set_block(probe, -1)
 
 	_check(not ClassDB.class_exists(&"GameEvent") and not ResourceLoader.exists("res://scripts/events/game_event.gd"), "no event system")
+
+	# --- Machine without fuel ---
+	var electric := MachineData.new()
+	electric.id = &"test_electric"
+	electric.uses_fuel = false
+	player.apply_machine(electric)
+	var fuel_fixed := player.fuel
+	await _hold(&"move_right", 0.3)
+	player.add_fuel(30.0)
+	_check(not player.uses_fuel and is_equal_approx(player.fuel, fuel_fixed) and not player.is_dead, "a machine without fuel never drains or refuels")
+	player.apply_machine(MachineData.find(&"basic"))
+	_check(player.uses_fuel, "switching back to Basic uses fuel again")
 
 	# --- Damage ---
 	var hull_before := player.hull

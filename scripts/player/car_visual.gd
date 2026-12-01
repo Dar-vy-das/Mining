@@ -3,7 +3,6 @@ extends Node2D
 ## Placeholder drawing of the mining car (replace with sprites later).
 ## Fits the 64x56 collision box; the drill pokes out on the facing side.
 
-const BODY_COLOR := Color(0.96, 0.72, 0.15)
 const CABIN_COLOR := Color(0.85, 0.55, 0.1)
 const GLASS_COLOR := Color(0.6, 0.85, 1.0)
 const WHEEL_COLOR := Color(0.13, 0.13, 0.14)
@@ -21,6 +20,11 @@ var drill_down := false:
 			drill_down = value
 			queue_redraw()
 var drilling := false
+## Body colour (set from the machine).
+var body_color := Color(0.96, 0.72, 0.15):
+	set(value):
+		body_color = value
+		queue_redraw()
 
 var _spin := 0.0
 
@@ -41,7 +45,7 @@ func _draw() -> void:
 	var cabin_x := -26.0 if facing == 1 else 2.0
 	draw_rect(Rect2(cabin_x, -28, 24, 16), CABIN_COLOR)
 	draw_rect(Rect2(cabin_x + 4, -25, 16, 9), GLASS_COLOR)
-	draw_rect(Rect2(-30, -14, 60, 26), BODY_COLOR)
+	draw_rect(Rect2(-30, -14, 60, 26), body_color)
 	for wx in [-18.0, 18.0]:
 		draw_circle(Vector2(wx, 16), 11, WHEEL_COLOR)
 		draw_circle(Vector2(wx, 16), 4, HUB_COLOR)

@@ -43,7 +43,12 @@ var stats := StatBlock.new({
 	&"value_crystal": 1.0, # per-item bonuses use income_<item>, e.g. income_gold
 	&"value_all": 1.0,
 	&"machine_value": 1.0, # set by the machine type
+	# value_<item> (per-item price multiplier, e.g. value_gold) is added in _init.
 })
+## The machine being driven (set with apply_machine before the run).
+var machine: MachineData
+## False for machines that don't run on fuel: no drain, no refuelling.
+var uses_fuel := true
 var hull := 0.0
 var fuel := 0.0
 var terrain: Terrain
@@ -59,10 +64,30 @@ var _fall_start_y := 0.0
 @onready var _half_size: Vector2 = ($CollisionShape2D.shape as RectangleShape2D).size / 2.0
 
 
+func _init() -> void:
+	for item: StringName in Items.DATA:
+		stats.set_base(StringName("value_" + item), 1.0)
+
+
 func _ready() -> void:
 	hull = max_hull()
 	fuel = max_fuel()
 	stats.changed.connect(_on_stat_changed)
+
+
+## Sets up the car as a machine: its stat overrides, item prices and fuel use.
+func apply_machine(data: MachineData) -> void:
+	machine = data
+	uses_fuel = data.uses_fuel
+	for stat: StringName in data.stats:
+		stats.set_base(stat, float(data.stats[stat]))
+	for item: StringName in data.item_value:
+		stats.set_base(StringName("value_" + item), float(data.item_value[item]))
+	_visual.body_color = data.color
+	hull = max_hull()
+	fuel = max_fuel()
+	hull_changed.emit(hull, max_hull())
+	fuel_changed.emit(fuel, max_fuel())
 
 
 func max_hull() -> float:
@@ -102,7 +127,7 @@ func heal(amount: float) -> void:
 
 
 func add_fuel(amount: float) -> void:
-	if is_dead:
+	if is_dead or not uses_fuel:
 		return
 	fuel = minf(fuel + amount, max_fuel())
 	fuel_changed.emit(fuel, max_fuel())
@@ -189,7 +214,7 @@ func _use_fuel(delta: float, dir: int) -> void:
 
 
 func _spend_fuel(amount: float) -> void:
-	if is_dead or amount <= 0.0:
+	if is_dead or not uses_fuel or amount <= 0.0:
 		return
 	fuel -= amount
 	fuel_changed.emit(maxf(fuel, 0.0), max_fuel())

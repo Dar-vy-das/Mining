@@ -4,8 +4,10 @@ A 2D mobile mining game made with Godot 4.7, targeting iOS and Android (other pl
 
 ## Run loop
 
-Core loop: **dig down → earn money from ores and crystals → follow the trail of artifacts, each one grants a skill → die → dive again from scratch.** There is no XP, no levelling and no permanent progression.
+Core loop: **pick a machine → dig down → earn money from ores and crystals → follow the trail of artifacts, each one grants a skill → die → dive again from scratch.** There is no XP, no levelling and no permanent progression.
 
+- **Machines** (`data/machines/`, `MachineData`): picked on the start screen (remembered in the profile). Each has its own stats, fuel use and item prices; skills can be limited to machines (`SkillData.machines`). Machines that don't use fuel never drain, have no fuel bar and get nothing from fuel caches.
+  - **Basic:** 100 fuel tank, runs on fuel, refuels from fuel caches, **gold pays ×2** (including Goldsmith bonuses). All current skills are Basic-only.
 - **Lose conditions:** hull reaches 0 (fall damage), fuel runs out, or the **Collapse** catches you. The Collapse follows close behind (never more than 7 m, visible at the top of the screen) but starts very slow (0.12 blocks/s after an 8 s grace period) and speeds up by 0.003 blocks/s every second, up to 2 blocks/s.
 - **Fuel:** drains over time while idle/driving; **drilling costs fuel per hit** instead: the drill hits every 0.1 s, each hit costs 1 fuel (`fuel_per_hit`), so a 5-health block at 1 damage per hit = 5 fuel. Refill from red fuel caches in the ground.
 - **Money:** mining an ore or crystal pays its value immediately (dirt, clay, stone and granite pay nothing). Money only lasts for the run; it is not kept afterwards.
@@ -13,9 +15,9 @@ Core loop: **dig down → earn money from ores and crystals → follow the trail
 - **Skills only change prices** and have no level limit:
   - one per ore/crystal: **+50% of its base price per level** (coal 10 → 15 → 20 → 25…), offered once the run has reached that item's depth (`min_depth`);
   - Ore Appraiser **+20%** all ores, Gem Appraiser **+20%** all crystals, Haggler **+10%** everything (per level, additive).
-- **Payout** = (base + per-item bonuses) × ore/crystal % × everything % × machine multiplier (`machine_value`, for future machines).
+- **Payout** = (base + per-item bonuses) × machine item multiplier (`value_<item>`, e.g. Basic gold ×2) × ore/crystal % × everything % × `machine_value`.
 - **Blocks keep their damage:** drilling part-way and turning away leaves the cracks; coming back continues from there.
-- **Start screen:** best depth and runs played (`user://profile.json`). Nothing else carries over between runs.
+- **Start screen:** machine choice, best depth and runs played (`user://profile.json`). Nothing else carries over between runs.
 - **Block health** (`Terrain.BLOCK_DATA`): dirt 3, clay 5, stone 9, granite 16, ores/crystals 4–16. **Drill power** starts at 10; damage per hit = (drill power + material bonus) / 10, so more power means fewer hits — faster digging *and* less fuel.
 - **Depth layers** (`data/biomes/`): Topsoil → Caverns (60 m) → Deep Rock (150 m) → Magma Belt (300 m) → Crystal Depths (450 m) → Abyss (600 m). Deeper = harder blocks, fewer fuel caches, more caves, better ores and crystals.
 - **Ores** (min depth → money), priced 10 × tier: coal 0 m $10, copper 10 m $20, iron 30 m $30, silver 80 m $40, gold 150 m $50, platinum 250 m $60.
@@ -25,6 +27,7 @@ Core loop: **dig down → earn money from ores and crystals → follow the trail
 
 ## Adding content
 
+- **Machine:** add a `MachineData` `.tres` to `data/machines/` (`id`, name, description, `order`, `color`, `uses_fuel`, `stats` overrides like `{&"max_fuel": 150.0}`, `item_value` like `{&"gold": 2.0}`). To give it skills, add its id to those skills' `machines`.
 - **Skill:** add `data/skills/<id>.tres` with `effect = stat_bonus.gd`, `max_level = 0` (no limit), an optional `min_depth`, and `stat_modifiers`: flat `income_<item>` (e.g. `{"stat": &"income_gold", "add": 25.0, "mult": 0.0}`) or a percentage on `value_ore` / `value_crystal` / `value_all` (e.g. `"add": 0.0, "mult": 0.2`).
 - **Ore/crystal:** add an entry to `Items.DATA` (`scripts/items/items.gd`, with value and `min_depth`) and a block in `Terrain.BLOCK_DATA` with `"item"`.
 - **Biome:** add a `BiomeData` `.tres` to `data/biomes/` with a `start_depth`, block weights and cave threshold.
@@ -66,13 +69,13 @@ Open `project.godot` in Godot 4.7+.
 | Path | Contents |
 |---|---|
 | `addons/framework/` | Shared framework ([Dar-vy-das/Framework](https://github.com/Dar-vy-das/Framework)), git submodule |
-| `scenes/menu/start_screen.tscn` | Start screen: records + start dive |
+| `scenes/menu/start_screen.tscn` | Start screen: machine pick, records, start dive |
 | `scenes/game/game.tscn` | Gameplay scene (terrain, collapse, player, skills, HUD) |
 | `scenes/player/player.tscn` | Mining car |
 | `scenes/ui/hud.tscn` | HUD: depth, money, artifacts, hull, fuel, collapse distance |
 | `data/` | Biomes and skills (`.tres`), loaded automatically |
 | `scripts/` | Game-specific GDScript (`world/terrain.gd`, `player/player.gd`, …) |
-| `tests/` | Smoke test (movement, digging, fuel, ore/crystal generation, money from mining, artifact trail and skill picks, block damage, collapse, records): `godot --headless res://tests/smoke_test.tscn` |
+| `tests/` | Smoke test (movement, digging, fuel, ore/crystal generation, money from mining, machines, artifact trail and skill picks, block damage, collapse, records): `godot --headless res://tests/smoke_test.tscn` |
 | `assets/` | Sprites, audio, fonts |
 
 ## Working on the framework

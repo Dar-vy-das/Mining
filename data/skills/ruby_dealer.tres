@@ -14,3 +14,4 @@ min_depth = 130
 pool = 0
 stat_modifiers = Array[Dictionary]([{"stat": &"income_ruby", "add": 50.0, "mult": 0.0}])
 effect = ExtResource("2_effect")
+machines = PackedStringArray("basic")

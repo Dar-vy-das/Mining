@@ -25,6 +25,7 @@ func bind(player: Player, collapse: Collapse) -> void:
 	_on_artifacts_changed(Run.artifacts)
 	_on_hull_changed(player.hull, player.max_hull())
 	_on_fuel_changed(player.fuel, player.max_fuel())
+	_fuel_bar.visible = player.uses_fuel
 
 
 func _process(_delta: float) -> void:
