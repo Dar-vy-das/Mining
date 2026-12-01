@@ -11,20 +11,20 @@ var _failures := 0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	Profile.persist = false
-	Profile.artifacts = 0
 	Profile.runs = 0
 	Profile.best_depth = 0
-	Profile.upgrades.clear()
 	var game := GAME.instantiate()
 	add_child(game)
 	var player: Player = game.get_node("Player")
 	var terrain: Terrain = game.get_node("Terrain")
 	var collapse: Collapse = game.get_node("Collapse")
 	var skills: SkillManager = game.get_node("SkillManager")
-	var level_up: LevelUpScreen = game.get_node("LevelUpScreen")
+	var skill_pick: SkillPickScreen = game.get_node("SkillPickScreen")
 	var game_over: GameOverScreen = game.get_node("GameOverScreen")
-	# No natural level-ups while testing movement.
-	player.stats.set_base(&"xp_gain", 0.0)
+	# The first artifact sits under the spawn; keep it out of the movement tests.
+	var first_artifact := Vector2i(int(terrain.width / 2.0), Terrain.ARTIFACT_FIRST_ROW)
+	var trail_starts_below_spawn := terrain.get_block(first_artifact) == Terrain.Block.ARTIFACT
+	terrain.set_block(first_artifact, Terrain.Block.DIRT)
 
 	await _frames(30)
 	_check(player.is_on_floor(), "player lands on the surface")
@@ -75,20 +75,39 @@ func _ready() -> void:
 	var used := fuel_start - player.fuel
 	_check(not terrain.has_block(clay_cell) and absf(used - 5.0) < 0.05, "drilling a 5-health block uses 5 fuel (used %.2f)" % used)
 	await _frames(30)
+	# Damage stays on a block when the drill turns away.
+	var dented := terrain.cell_at(player.global_position) + Vector2i.DOWN
+	terrain.set_block(dented, Terrain.Block.GRANITE)
+	await _frames(5)
+	player.add_fuel(1000.0)
+	Input.action_press(&"dig_down")
+	while terrain.damage_at(dented) < 5.0:
+		await get_tree().physics_frame
+	Input.action_release(&"dig_down")
+	var kept := terrain.damage_at(dented)
+	await _hold(&"move_left", 0.3)
+	await _frames(10)
+	_check(terrain.has_block(dented) and is_equal_approx(terrain.damage_at(dented), kept), "damage stays on a block after turning away (%.1f / 16)" % kept)
+	fuel_start = player.fuel
+	Input.action_press(&"dig_down")
+	while terrain.has_block(dented):
+		await get_tree().physics_frame
+	Input.action_release(&"dig_down")
+	var resume_hits := roundi(fuel_start - player.fuel)
+	_check(resume_hits == 16 - roundi(kept), "coming back finishes the block from where it was (%d more hits)" % resume_hits)
+	await _frames(30)
 
 	# --- Terrain streaming & crystal depths ---
 	terrain.ensure_generated(720)
 	_check(terrain.biome_at(350).display_name != terrain.biome_at(10).display_name, "deeper rows use deeper biomes")
 	var found := {}
 	var too_shallow := []
-	var artifacts_found := 0
-	var artifact_too_shallow := false
+	var trail: Array[Vector2i] = [first_artifact]
 	for y in range(terrain.pruned_to(), 720):
 		for x in terrain.width:
 			var block := terrain.get_block(Vector2i(x, y))
 			if block == Terrain.Block.ARTIFACT:
-				artifacts_found += 1
-				artifact_too_shallow = artifact_too_shallow or y < Terrain.ARTIFACT_MIN_DEPTH
+				trail.append(Vector2i(x, y))
 			if block == -1 or not Terrain.BLOCK_DATA[block].has("item"):
 				continue
 			var item: StringName = Terrain.BLOCK_DATA[block].item
@@ -100,9 +119,18 @@ func _ready() -> void:
 	var ores_found := Items.ORES.filter(func(id: StringName) -> bool: return found.has(id)).size()
 	_check(Items.CRYSTALS.size() == 8 and crystals_found == 8, "all 8 crystal types generate (%d found)" % crystals_found)
 	_check(ores_found == Items.ORES.size(), "all %d ore types generate (%d found)" % [Items.ORES.size(), ores_found])
-	print("      resources in 720 m: ", found, "  artifacts: ", artifacts_found)
-	_check(artifacts_found >= 20 and artifacts_found <= 120 and not artifact_too_shallow, "artifacts are rare and generate below %d m (%d found)" % [Terrain.ARTIFACT_MIN_DEPTH, artifacts_found])
-	_check(Terrain.artifact_chance(400) > Terrain.artifact_chance(20), "artifacts are more common deeper")
+	print("      resources in 720 m: ", found, "  artifacts: ", trail.size())
+	_check(trail_starts_below_spawn, "artifact trail starts below the spawn")
+	var trail_ok := true
+	var diagonal_steps := 0
+	for i in range(1, trail.size()):
+		var step := trail[i] - trail[i - 1]
+		trail_ok = trail_ok and step.y >= Terrain.ARTIFACT_GAP_MIN and step.y <= Terrain.ARTIFACT_GAP_MAX \
+				and (step.x == 0 or absi(step.x) == step.y) and trail[i].x > 0 and trail[i].x < terrain.width - 1
+		if step.x != 0:
+			diagonal_steps += 1
+	_check(trail_ok, "artifacts form a vertical/diagonal trail, 4-7 rows apart")
+	_check(trail.size() >= 100 and diagonal_steps > 10 and diagonal_steps < trail.size() - 10, "artifacts are frequent (%d in 720 m, %d diagonal steps)" % [trail.size(), diagonal_steps])
 	var ore_total := 0
 	var crystal_total := 0
 	for id: StringName in found:
@@ -113,37 +141,53 @@ func _ready() -> void:
 	var ratio := crystal_total / float(ore_total)
 	_check(ratio > 0.35 and ratio < 0.65, "crystals ~half as common as ores (%d vs %d, %.2f)" % [crystal_total, ore_total, ratio])
 
-	# --- Level up & skills ---
-	_check(Run.xp_needed(1) >= 30.0 and Run.xp_needed(5) > 150.0, "levelling curve is steep (L1 %d, L5 %d)" % [Run.xp_needed(1), Run.xp_needed(5)])
-	player.stats.set_base(&"xp_gain", 1.0)
-	var level_before := Run.level
-	Run.add_xp(Run.xp_needed())
+	# --- Artifacts & skills ---
+	_check(not "level" in Run and not "xp" in Run, "no XP or levels in a run")
+	var probe := terrain.cell_at(player.global_position) + Vector2i(0, 6)
+	var money_before := Run.money
+	terrain.set_block(probe, Terrain.Block.ARTIFACT)
+	terrain.remove_block(probe, &"skill")
 	await _frames(2)
-	_check(Run.level == level_before + 1, "XP triggers level up")
-	_check(level_up.is_open() and get_tree().paused, "level-up screen pauses the game")
+	_check(Run.artifacts == 1 and Run.money == money_before, "digging an artifact collects it (and pays no money)")
+	_check(skill_pick.is_open() and get_tree().paused, "an artifact opens the skill pick and pauses the game")
 	var basic_only := true
 	for i in 30:
 		for data in skills.offer(3):
-			basic_only = basic_only and data.pool == SkillData.Pool.LEVEL_UP
-	_check(basic_only, "level-up offers only economic skills")
+			basic_only = basic_only and data.pool == SkillData.Pool.ARTIFACT
+	_check(basic_only, "artifacts offer only economic skills")
 	var econ_only := true
 	for data in skills.pool:
-		if data.pool == SkillData.Pool.LEVEL_UP:
-			for mod: Dictionary in data.stat_modifiers:
-				econ_only = econ_only and (String(mod.stat).begins_with("income_") or String(mod.stat).begins_with("value_"))
-	_check(econ_only, "level-up skills only change prices")
+		for mod: Dictionary in data.stat_modifiers:
+			econ_only = econ_only and (String(mod.stat).begins_with("income_") or String(mod.stat).begins_with("value_"))
+	_check(econ_only, "skills only change prices")
 	var unlimited := skills.pool.all(func(d: SkillData) -> bool: return d.max_level == 0)
-	_check(unlimited, "level-up skills have no level limit")
+	_check(unlimited, "skills have no level limit")
 	var locked_ok := true
 	for i in 30:
 		for data in skills.offer(5):
-			locked_ok = locked_ok and data.min_level <= Run.level
+			locked_ok = locked_ok and data.min_depth <= Run.max_depth
 	var diamond: SkillData = skills.pool.filter(func(d: SkillData) -> bool: return d.id == &"diamond_cutter")[0]
-	_check(locked_ok and diamond.min_level > Run.level, "item skills locked until their level (diamond: Lv %d)" % diamond.min_level)
-	await get_tree().create_timer(LevelUpScreen.INPUT_DELAY + 0.1, true).timeout
-	level_up.pick(0)
+	_check(locked_ok and diamond.min_depth > Run.max_depth, "item skills locked until their depth (diamond: %d m)" % diamond.min_depth)
+	_check(skills.offer(3).size() == 3, "three skills offered at the surface")
+	await get_tree().create_timer(SkillPickScreen.INPUT_DELAY + 0.1, true).timeout
+	skill_pick.pick(0)
 	await _frames(2)
 	_check(not get_tree().paused and skills.owned_skills().size() == 1, "picking a card grants a skill and resumes")
+	# Two artifacts at once give two picks in a row.
+	for i in 2:
+		terrain.set_block(probe, Terrain.Block.ARTIFACT)
+		terrain.remove_block(probe, &"skill")
+	await get_tree().create_timer(SkillPickScreen.INPUT_DELAY + 0.1, true).timeout
+	skill_pick.pick(0)
+	await get_tree().create_timer(SkillPickScreen.INPUT_DELAY + 0.1, true).timeout
+	var second_open := skill_pick.is_open()
+	skill_pick.pick(0)
+	await _frames(2)
+	_check(Run.artifacts == 3 and second_open and not skill_pick.is_open() and not get_tree().paused, "two artifacts give two skill picks")
+	var picked := 0
+	for skill: Skill in skills.owned_skills():
+		picked += skill.level
+	_check(picked == 3, "one skill level per artifact (%d)" % picked)
 
 	# Every skill can be acquired and levelled without errors.
 	for data in skills.pool:
@@ -161,13 +205,13 @@ func _ready() -> void:
 	await _frames(10)
 
 	# --- Money from mining ---
-	var probe := terrain.cell_at(player.global_position) + Vector2i(0, 6)
 	terrain.set_block(probe, Terrain.Block.RUBY)
-	var money_before := Run.money
+	money_before = Run.money
 	terrain.remove_block(probe, &"skill")
 	var ruby_pay := Run.money - money_before
-	var ruby_expected := roundi((100 + 50 * ruby_lv) * ore_mult * all_mult)
-	_check(ruby_pay == ruby_expected, "ruby pays (100 + %dx50) x %.1f x %.1f = $%d (got $%d)" % [ruby_lv, ore_mult, all_mult, ruby_expected, ruby_pay])
+	var gem_mult := 1.0 + 0.2 * skills.level_of(&"gem_appraiser")
+	var ruby_expected := roundi((100 + 50 * ruby_lv) * gem_mult * all_mult)
+	_check(ruby_pay == ruby_expected, "ruby pays (100 + %dx50) x %.1f x %.1f = $%d (got $%d)" % [ruby_lv, gem_mult, all_mult, ruby_expected, ruby_pay])
 	money_before = Run.money
 	terrain.set_block(probe, Terrain.Block.GOLD)
 	terrain.remove_block(probe, &"skill")
@@ -185,10 +229,6 @@ func _ready() -> void:
 	var soil_speed := player.drill_damage(probe)
 	player.stats.remove_source(&"test")
 	_check(rock_after > rock_before and is_equal_approx(player.drill_damage(probe), soil_speed), "drill damage bonus applies per material")
-	money_before = Run.money
-	terrain.set_block(probe, Terrain.Block.ARTIFACT)
-	terrain.remove_block(probe, &"skill")
-	_check(Run.artifacts == 1 and Run.money == money_before, "digging an artifact collects it (and pays no money)")
 	terrain.set_block(probe, -1)
 
 	_check(not ClassDB.class_exists(&"GameEvent") and not ResourceLoader.exists("res://scripts/events/game_event.gd"), "no event system")
@@ -205,18 +245,8 @@ func _ready() -> void:
 	_check(Run.end_reason.contains("collapse"), "end reason mentions the collapse")
 	await _frames(2)
 	_check(game_over.visible and get_tree().paused, "game over screen shown and game paused")
-	_check(Profile.artifacts == 1 and Profile.runs == 1, "artifacts banked at the end of the run")
-	_check(not "money" in Profile, "money is not kept between runs")
-
-	# --- Relics ---
-	Profile.artifacts = 0
-	_check(not Profile.buy(&"relic_plating"), "relics can't be bought without artifacts")
-	Profile.artifacts = 1
-	_check(Profile.buy(&"relic_plating") and Profile.artifacts == 0, "relics are paid with artifacts")
-	var fresh := StatBlock.new({&"max_hull": 100.0})
-	Profile.apply_upgrades(fresh)
-	_check(is_equal_approx(fresh.get_value(&"max_hull"), 115.0), "relic upgrade applies to machine stats")
-	_check(Profile.UPGRADES.size() == 5 and Profile.upgrade_cost(&"relic_plating") == 2, "5 relics, cost rises per level")
+	_check(Profile.runs == 1 and Profile.best_depth == Run.max_depth, "run recorded (best depth %d m)" % Profile.best_depth)
+	_check(not "money" in Profile and not "artifacts" in Profile and not "upgrades" in Profile, "nothing carries over between runs")
 
 	print("SMOKE TEST %s" % ("PASSED" if _failures == 0 else "FAILED (%d)" % _failures))
 	get_tree().paused = false

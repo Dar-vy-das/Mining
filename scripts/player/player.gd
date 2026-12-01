@@ -35,11 +35,6 @@ var stats := StatBlock.new({
 	&"dig_ore": 0.0,
 	&"fuel_saving": 0.0,   # fuel per second saved on idle/drive/dig use
 	&"fall_damage": 1.0,   # fall damage multiplier
-	&"xp_gain": 1.0,       # all XP
-	&"xp_soil": 1.0,       # XP multiplier per material
-	&"xp_rock": 1.0,
-	&"xp_crystal": 1.0,
-	&"xp_ore": 1.0,
 	&"fuel_per_soil": 0.0, # fuel gained per block of a material
 	&"fuel_per_rock": 0.0,
 	&"fuel_per_crystal": 0.0,
@@ -57,7 +52,6 @@ var is_dead := false
 
 var _is_digging := false
 var _dig_cell := NO_TARGET
-var _dig_damage := 0.0  # damage dealt to _dig_cell so far
 var _drill_timer := 0.0
 var _fall_start_y := 0.0
 
@@ -233,7 +227,6 @@ func _dig(cell: Vector2i, delta: float) -> void:
 	if not _is_digging or cell != _dig_cell:
 		_is_digging = true
 		_dig_cell = cell
-		_dig_damage = 0.0
 		_drill_timer = 0.0
 	_drill_timer += delta
 	while _drill_timer >= DRILL_TICK and _dig_cell == cell and not is_dead:
@@ -241,19 +234,17 @@ func _dig(cell: Vector2i, delta: float) -> void:
 		_hit(cell)
 
 
-## One drill hit: costs fuel and deals drill_damage() to the block.
+## One drill hit: costs fuel and deals drill_damage() to the block. Damage
+## stays on the block (Terrain.damage_at) if the drill moves away.
 func _hit(cell: Vector2i) -> void:
 	_spend_fuel(stats.get_value(&"fuel_per_hit"))
 	if is_dead:
 		return
-	_dig_damage += drill_damage(cell)
-	var health := terrain.health(cell)
-	terrain.set_dig_progress(cell, _dig_damage / health)
-	if _dig_damage >= health - 0.001:
-		var direction := cell - _current_cell()
+	var direction := cell - _current_cell()
+	if terrain.health(cell) - terrain.damage_at(cell) <= drill_damage(cell) + 0.001:
 		_is_digging = false
 		_dig_cell = NO_TARGET
-		terrain.remove_block(cell, &"drill", direction)
+	terrain.damage_block(cell, drill_damage(cell), &"drill", direction)
 
 
 ## Damage per drill hit on the block at cell: (drill power + material bonus) / 10.
@@ -266,8 +257,6 @@ func drill_damage(cell: Vector2i) -> float:
 
 
 func _stop_digging() -> void:
-	if _is_digging and terrain:
-		terrain.clear_dig_progress()
 	_is_digging = false
 	_dig_cell = NO_TARGET
 

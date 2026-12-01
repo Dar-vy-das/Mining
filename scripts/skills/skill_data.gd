@@ -5,8 +5,8 @@ extends Resource
 ## (basic skills use stat_bonus.gd with `stat_modifiers`).
 
 enum Rarity { COMMON, RARE, EPIC }
-## LEVEL_UP: economic (income) skills offered on level-up. More pools can be added later.
-enum Pool { LEVEL_UP }
+## ARTIFACT: economic (income) skills offered when an artifact is dug up. More pools can be added later.
+enum Pool { ARTIFACT }
 
 const RARITY_WEIGHT := {Rarity.COMMON: 10.0, Rarity.RARE: 5.0, Rarity.EPIC: 2.0}
 const RARITY_NAME := {Rarity.COMMON: "Common", Rarity.RARE: "Rare", Rarity.EPIC: "Epic"}
@@ -22,9 +22,9 @@ const RARITY_COLOR := {
 @export var rarity := Rarity.COMMON
 ## 0 = no limit.
 @export var max_level := 1
-## Not offered before the player reaches this level.
-@export var min_level := 1
-@export var pool := Pool.LEVEL_UP
+## Not offered before the run has reached this depth (metres).
+@export var min_depth := 0
+@export var pool := Pool.ARTIFACT
 ## For stat_bonus.gd: applied once per level. Each: {"stat": StringName, "add": float, "mult": float}.
 @export var stat_modifiers: Array[Dictionary] = []
 ## Script extending Skill that implements the effect.

@@ -17,49 +17,52 @@ enum Block {
 
 const BLOCK_SIZE := 80
 const BIOME_DIR := "res://data/biomes/"
-## Artifacts (rare finds spent on relics, the permanent Workshop upgrades) never appear above this row.
-const ARTIFACT_MIN_DEPTH := 8
+## Artifacts form a trail: the first one is this many rows below the spawn,
+## each next one 4-7 rows lower, straight down or on a 45° diagonal.
+const ARTIFACT_FIRST_ROW := 4
+const ARTIFACT_GAP_MIN := 4
+const ARTIFACT_GAP_MAX := 7
 
 ## Per-block data, keyed by Block.
 ##   health: drill hits (of 1 damage) to break it; each hit costs fuel. <= 0: unbreakable.  material: soil / rock / crystal / ore (per-material stats).
 ##   item: valuable resource paid out when mined (see Items).  gem / ore: placeholder art colour.
 const BLOCK_DATA := {
-	Block.GRASS: {"color": Color(0.36, 0.62, 0.23), "health": 3, "xp": 1, "material": &"soil"},
-	Block.DIRT: {"color": Color(0.55, 0.36, 0.2), "health": 3, "xp": 1, "material": &"soil"},
-	Block.CLAY: {"color": Color(0.66, 0.42, 0.3), "health": 5, "xp": 2, "material": &"soil"},
-	Block.STONE: {"color": Color(0.45, 0.45, 0.48), "health": 9, "xp": 3, "material": &"rock"},
-	Block.GRANITE: {"color": Color(0.5, 0.33, 0.38), "health": 16, "xp": 5, "material": &"rock"},
-	Block.BEDROCK: {"color": Color(0.17, 0.16, 0.2), "health": 0, "xp": 0, "material": &"rock"},
-	Block.FUEL: {"color": Color(0.55, 0.36, 0.2), "health": 2, "xp": 0, "material": &"soil", "fuel": 30.0},
-	Block.QUARTZ: {"color": Color(0.55, 0.36, 0.2), "health": 4, "xp": 2, "material": &"crystal",
+	Block.GRASS: {"color": Color(0.36, 0.62, 0.23), "health": 3, "material": &"soil"},
+	Block.DIRT: {"color": Color(0.55, 0.36, 0.2), "health": 3, "material": &"soil"},
+	Block.CLAY: {"color": Color(0.66, 0.42, 0.3), "health": 5, "material": &"soil"},
+	Block.STONE: {"color": Color(0.45, 0.45, 0.48), "health": 9, "material": &"rock"},
+	Block.GRANITE: {"color": Color(0.5, 0.33, 0.38), "health": 16, "material": &"rock"},
+	Block.BEDROCK: {"color": Color(0.17, 0.16, 0.2), "health": 0, "material": &"rock"},
+	Block.FUEL: {"color": Color(0.55, 0.36, 0.2), "health": 2, "material": &"soil", "fuel": 30.0},
+	Block.QUARTZ: {"color": Color(0.55, 0.36, 0.2), "health": 4, "material": &"crystal",
 			"item": &"quartz", "gem": Color(0.95, 0.9, 1.0)},
-	Block.AMETHYST: {"color": Color(0.55, 0.36, 0.2), "health": 5, "xp": 4, "material": &"crystal",
+	Block.AMETHYST: {"color": Color(0.55, 0.36, 0.2), "health": 5, "material": &"crystal",
 			"item": &"amethyst", "gem": Color(0.7, 0.4, 0.95)},
-	Block.RUBY: {"color": Color(0.45, 0.45, 0.48), "health": 8, "xp": 7, "material": &"crystal",
+	Block.RUBY: {"color": Color(0.45, 0.45, 0.48), "health": 8, "material": &"crystal",
 			"item": &"ruby", "gem": Color(0.95, 0.15, 0.3)},
-	Block.DIAMOND: {"color": Color(0.45, 0.45, 0.48), "health": 12, "xp": 12, "material": &"crystal",
+	Block.DIAMOND: {"color": Color(0.45, 0.45, 0.48), "health": 12, "material": &"crystal",
 			"item": &"diamond", "gem": Color(0.55, 0.95, 1.0)},
-	Block.TOPAZ: {"color": Color(0.55, 0.36, 0.2), "health": 4, "xp": 3, "material": &"crystal",
+	Block.TOPAZ: {"color": Color(0.55, 0.36, 0.2), "health": 4, "material": &"crystal",
 			"item": &"topaz", "gem": Color(1.0, 0.75, 0.2)},
-	Block.EMERALD: {"color": Color(0.45, 0.45, 0.48), "health": 7, "xp": 6, "material": &"crystal",
+	Block.EMERALD: {"color": Color(0.45, 0.45, 0.48), "health": 7, "material": &"crystal",
 			"item": &"emerald", "gem": Color(0.2, 0.85, 0.4)},
-	Block.SAPPHIRE: {"color": Color(0.45, 0.45, 0.48), "health": 10, "xp": 9, "material": &"crystal",
+	Block.SAPPHIRE: {"color": Color(0.45, 0.45, 0.48), "health": 10, "material": &"crystal",
 			"item": &"sapphire", "gem": Color(0.2, 0.4, 1.0)},
-	Block.BLACK_OPAL: {"color": Color(0.5, 0.33, 0.38), "health": 13, "xp": 15, "material": &"crystal",
+	Block.BLACK_OPAL: {"color": Color(0.5, 0.33, 0.38), "health": 13, "material": &"crystal",
 			"item": &"black_opal", "gem": Color(0.45, 0.25, 0.7)},
-	Block.COAL: {"color": Color(0.45, 0.45, 0.48), "health": 6, "xp": 2, "material": &"ore",
+	Block.COAL: {"color": Color(0.45, 0.45, 0.48), "health": 6, "material": &"ore",
 			"item": &"coal", "ore": Color(0.12, 0.12, 0.14)},
-	Block.COPPER: {"color": Color(0.45, 0.45, 0.48), "health": 7, "xp": 3, "material": &"ore",
+	Block.COPPER: {"color": Color(0.45, 0.45, 0.48), "health": 7, "material": &"ore",
 			"item": &"copper", "ore": Color(0.85, 0.48, 0.25)},
-	Block.IRON: {"color": Color(0.45, 0.45, 0.48), "health": 9, "xp": 4, "material": &"ore",
+	Block.IRON: {"color": Color(0.45, 0.45, 0.48), "health": 9, "material": &"ore",
 			"item": &"iron", "ore": Color(0.52, 0.26, 0.2)},
-	Block.SILVER: {"color": Color(0.45, 0.45, 0.48), "health": 11, "xp": 7, "material": &"ore",
+	Block.SILVER: {"color": Color(0.45, 0.45, 0.48), "health": 11, "material": &"ore",
 			"item": &"silver", "ore": Color(0.88, 0.9, 0.93)},
-	Block.GOLD: {"color": Color(0.5, 0.33, 0.38), "health": 12, "xp": 10, "material": &"ore",
+	Block.GOLD: {"color": Color(0.5, 0.33, 0.38), "health": 12, "material": &"ore",
 			"item": &"gold", "ore": Color(1.0, 0.82, 0.2)},
-	Block.PLATINUM: {"color": Color(0.5, 0.33, 0.38), "health": 16, "xp": 15, "material": &"ore",
+	Block.PLATINUM: {"color": Color(0.5, 0.33, 0.38), "health": 16, "material": &"ore",
 			"item": &"platinum", "ore": Color(0.78, 0.92, 0.97)},
-	Block.ARTIFACT: {"color": Color(0.36, 0.33, 0.3), "health": 8, "xp": 10, "material": &"rock",
+	Block.ARTIFACT: {"color": Color(0.36, 0.33, 0.3), "health": 8, "material": &"rock",
 			"artifact": true},
 }
 
@@ -74,8 +77,8 @@ var _rng := RandomNumberGenerator.new()
 var _noise := FastNoiseLite.new()
 var _generated_to := 0  # first row not generated yet
 var _pruned_to := 0     # first row not pruned yet
-var _dig_cell := Vector2i.ZERO
-var _dig_progress := 0.0
+var _next_artifact := Vector2i.ZERO  # cell of the next artifact on the trail
+var _damage: Dictionary = {}  # Vector2i -> damage dealt so far (kept until the block breaks)
 var _background := Node2D.new()
 var _overlay := Node2D.new()
 
@@ -100,6 +103,8 @@ func setup(world_seed: int) -> void:
 	_noise.frequency = 0.07
 	_generated_to = -wall_height
 	_pruned_to = -wall_height
+	_damage.clear()
+	_next_artifact = Vector2i(int(width / 2.0), ARTIFACT_FIRST_ROW)
 	ensure_generated(40)
 
 
@@ -123,6 +128,7 @@ func pruned_to() -> int:
 
 
 func set_block(cell: Vector2i, block: int) -> void:
+	_clear_damage(cell)
 	if block == -1:
 		erase_cell(cell)
 	else:
@@ -140,6 +146,7 @@ func prune_above(row: int) -> void:
 	while _pruned_to < mini(row, _generated_to):
 		for x in width:
 			erase_cell(Vector2i(x, _pruned_to))
+			_damage.erase(Vector2i(x, _pruned_to))
 		_pruned_to += 1
 
 
@@ -197,15 +204,29 @@ func world_width() -> float:
 
 # --- Digging -----------------------------------------------------------------
 
-func set_dig_progress(cell: Vector2i, ratio: float) -> void:
-	_dig_cell = cell
-	_dig_progress = clampf(ratio, 0.0, 1.0)
-	_overlay.queue_redraw()
+## Damage dealt to the block at cell so far. It stays when the drill moves
+## away, so coming back continues where it left off.
+func damage_at(cell: Vector2i) -> float:
+	return _damage.get(cell, 0.0)
 
 
-func clear_dig_progress() -> void:
-	_dig_progress = 0.0
+## Adds damage to a block; breaks it (remove_block) once damage reaches its health.
+## Returns true if the block broke.
+func damage_block(cell: Vector2i, amount: float, source: StringName = &"drill", direction := Vector2i.ZERO) -> bool:
+	var block_health := health(cell)
+	if block_health <= 0:
+		return false
+	var total := damage_at(cell) + amount
+	if total >= block_health - 0.001:
+		return remove_block(cell, source, direction)
+	_damage[cell] = total
 	_overlay.queue_redraw()
+	return false
+
+
+func _clear_damage(cell: Vector2i) -> void:
+	if _damage.erase(cell):
+		_overlay.queue_redraw()
 
 
 ## Removes a block and publishes "block_dug".
@@ -215,8 +236,7 @@ func remove_block(cell: Vector2i, source: StringName = &"drill", direction := Ve
 	if block == -1:
 		return false
 	erase_cell(cell)
-	if cell == _dig_cell:
-		clear_dig_progress()
+	_clear_damage(cell)
 	Events.publish(&"block_dug", {"cell": cell, "block": block, "source": source, "direction": direction})
 	return true
 
@@ -250,13 +270,22 @@ func _generate_row(y: int) -> void:
 				block = _enforce_min_depth(block, y)
 		if block != -1:
 			set_cell(Vector2i(x, y), 0, Vector2i(block, 0))
-	if y >= ARTIFACT_MIN_DEPTH and _rng.randf() < artifact_chance(y):
-		set_cell(Vector2i(_rng.randi_range(1, width - 2), y), 0, Vector2i(Block.ARTIFACT, 0))
+	if y == _next_artifact.y:
+		set_cell(_next_artifact, 0, Vector2i(Block.ARTIFACT, 0))
+		_next_artifact = _next_trail_cell(_next_artifact)
 
 
-## Chance that a row holds an artifact: rare near the top, more common deeper.
-static func artifact_chance(row: int) -> float:
-	return minf(0.05 + row * 0.00015, 0.12)
+## Next artifact on the trail: 4-7 rows lower, either straight down or
+## diagonally (as many columns sideways as rows down), staying inside the walls.
+func _next_trail_cell(from: Vector2i) -> Vector2i:
+	var gap := _rng.randi_range(ARTIFACT_GAP_MIN, ARTIFACT_GAP_MAX)
+	var dx := 0
+	if _rng.randf() < 0.5:
+		var side := -1 if _rng.randf() < 0.5 else 1
+		if from.x + side * gap < 1 or from.x + side * gap > width - 2:
+			side = -side
+		dx = side * gap
+	return Vector2i(from.x + dx, from.y + gap)
 
 
 ## Valuable crystals and ores only exist deep down: anything picked above
@@ -278,16 +307,20 @@ func _draw_background() -> void:
 					biomes[i].background_color)
 
 
+## Cracks on every damaged block, growing with damage / health.
 func _draw_overlay() -> void:
-	if _dig_progress <= 0.0:
-		return
-	var center := map_to_local(_dig_cell)
 	var half := BLOCK_SIZE / 2.0
-	_overlay.draw_rect(Rect2(center - Vector2(half, half), Vector2.ONE * BLOCK_SIZE),
-			Color(0, 0, 0, 0.5 * _dig_progress))
 	var crack := Color(0, 0, 0, 0.8)
-	for dir: Vector2 in [Vector2(1, -0.6), Vector2(-0.8, -0.9), Vector2(-1, 0.5), Vector2(0.4, 1)]:
-		_overlay.draw_line(center, center + dir * half * _dig_progress, crack, 3.0)
+	for cell: Vector2i in _damage:
+		var block_health := health(cell)
+		if block_health <= 0:
+			continue
+		var ratio := clampf(_damage[cell] / block_health, 0.0, 1.0)
+		var center := map_to_local(cell)
+		_overlay.draw_rect(Rect2(center - Vector2(half, half), Vector2.ONE * BLOCK_SIZE),
+				Color(0, 0, 0, 0.5 * ratio))
+		for dir: Vector2 in [Vector2(1, -0.6), Vector2(-0.8, -0.9), Vector2(-1, 0.5), Vector2(0.4, 1)]:
+			_overlay.draw_line(center, center + dir * half * ratio, crack, 3.0)
 
 
 func _build_placeholder_tileset() -> TileSet:

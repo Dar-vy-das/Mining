@@ -1,14 +1,14 @@
-class_name LevelUpScreen
+class_name SkillPickScreen
 extends CanvasLayer
-## Pauses the game and offers skills to choose from. Used for level-ups
-## (queued, one screen per level) and for special offers from events.
+## Pauses the game and offers skills to choose from: one pick per artifact
+## dug up (queued if several arrive at once).
 
 ## Ignore taps for this long after opening, so held controls don't pick by accident.
 const INPUT_DELAY := 0.4
 
 var skills: SkillManager
 
-var _queue: Array = []  # Array of {"title": String, "subtitle": String, "choices": Array or null}
+var _pending := 0  # picks waiting to be shown
 var _choices: Array = []
 var _cards: VBoxContainer
 var _title: Label
@@ -22,18 +22,9 @@ func _ready() -> void:
 	_build()
 
 
-## Queues a level-up offer (choices are rolled when it is shown).
+## Queues a skill pick (choices are rolled when it is shown).
 func enqueue() -> void:
-	_queue.append({"title": "", "subtitle": "Choose a skill", "choices": null})
-	if not visible:
-		_show_next()
-
-
-## Queues a specific offer, e.g. from an event.
-func open_offer(title: String, subtitle: String, choices: Array) -> void:
-	if choices.is_empty():
-		return
-	_queue.append({"title": title, "subtitle": subtitle, "choices": choices})
+	_pending += 1
 	if not visible:
 		_show_next()
 
@@ -49,22 +40,21 @@ func pick(index: int) -> void:
 
 
 func close() -> void:
-	_queue.clear()
+	_pending = 0
 	visible = false
 
 
 func _show_next() -> void:
 	if Run.is_over:
-		_queue.clear()
+		_pending = 0
 		return
-	while not _queue.is_empty():
-		var entry: Dictionary = _queue.pop_front()
-		_choices = entry.choices if entry.choices != null else skills.offer(3)
+	while _pending > 0:
+		_pending -= 1
+		_choices = skills.offer(3)
 		if _choices.is_empty():
 			continue
-		var pending_levels := _queue.filter(func(e: Dictionary) -> bool: return e.choices == null).size()
-		_title.text = entry.title if entry.title else "LEVEL %d" % (Run.level - pending_levels)
-		_subtitle.text = entry.subtitle
+		_title.text = "ARTIFACT!"
+		_subtitle.text = "Choose a skill" + (" (%d more)" % _pending if _pending > 0 else "")
 		for child in _cards.get_children():
 			child.queue_free()
 		for data: SkillData in _choices:
@@ -81,7 +71,7 @@ func _choose(data: SkillData) -> void:
 	skills.acquire(data)
 	visible = false
 	get_tree().paused = false
-	if not _queue.is_empty():
+	if _pending > 0:
 		_show_next.call_deferred()
 
 
