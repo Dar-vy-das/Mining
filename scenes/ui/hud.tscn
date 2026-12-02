@@ -69,7 +69,7 @@ script = ExtResource("3_bar")
 label = "FUEL"
 fill_color = Color(0.95, 0.65, 0.1, 1)
 
-[node name="CollapseAnchor" type="Control" parent="."]
+[node name="WormAnchor" type="Control" parent="."]
 offset_right = 220.0
 offset_bottom = 100.0
 mouse_filter = 2
@@ -77,7 +77,7 @@ script = ExtResource("2_anchor")
 corner = 2
 margin = Vector2(0.04, 0.04)
 
-[node name="CollapseLabel" type="Label" parent="CollapseAnchor"]
+[node name="WormLabel" type="Label" parent="WormAnchor"]
 unique_name_in_owner = true
 anchors_preset = 15
 anchor_right = 1.0
@@ -85,6 +85,6 @@ anchor_bottom = 1.0
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 10
 theme_override_font_sizes/font_size = 32
-text = "COLLAPSE
+text = "WORM
 0 m"
 horizontal_alignment = 2

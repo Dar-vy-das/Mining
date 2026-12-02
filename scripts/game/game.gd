@@ -1,22 +1,31 @@
 extends Node2D
-## Gameplay scene: runs one dive. Wires terrain, collapse, player, skills and
-## UI, awards money, offers a skill for every artifact and ends the run on death.
+## Gameplay scene: runs one dive. Wires terrain, worm, player, skills and UI,
+## awards money, offers a skill for every artifact and ends the run on death.
+## The worm takes one step toward the player for every cell the player moves.
 
 ## Rows generated ahead of the player.
 const GENERATE_AHEAD := 40
+## The player counts as having entered a new column only once the car's centre
+## is this close (fraction of a block) to that column's centre, so wobbling on
+## a cell edge doesn't feed the worm extra steps.
+const COLUMN_SNAP := 0.3
+## Rows kept above the player (and the worm) before terrain is pruned.
+const KEEP_BEHIND := 24
 const MENU_SCENE := "res://scenes/menu/start_screen.tscn"
 
 ## 0 = random seed each run.
 @export var run_seed := 0
 
 @onready var _terrain: Terrain = $Terrain
-@onready var _collapse: Collapse = $Collapse
+@onready var _worm: Worm = $Worm
 @onready var _player: Player = $Player
 @onready var _camera: Camera2D = $Player/Camera2D
 @onready var _skills: SkillManager = $SkillManager
 @onready var _hud = $HUD
 @onready var _skill_pick: SkillPickScreen = $SkillPickScreen
 @onready var _game_over: GameOverScreen = $GameOverScreen
+
+var _player_cell := Vector2i.ZERO
 
 
 func _ready() -> void:
@@ -28,14 +37,15 @@ func _ready() -> void:
 
 	_player.terrain = _terrain
 	_player.global_position = _terrain.spawn_position()
-	_collapse.start(_terrain, _player)
-	_skills.setup(_player, _terrain, _collapse, Run.seed)
+	_player_cell = _terrain.cell_at(_player.global_position)
+	_worm.start(_terrain, _player_cell)
+	_skills.setup(_player, _terrain, Run.seed)
 	_skill_pick.skills = _skills
-	_hud.bind(_player, _collapse)
+	_hud.bind(_player, _worm)
 
 	_camera.limit_left = int(_terrain.global_position.x)
 	_camera.limit_right = int(_terrain.global_position.x + _terrain.world_width())
-	_camera.limit_top = int(_terrain.cell_center(Vector2i(0, -_terrain.wall_height)).y)
+	_camera.limit_top = int(_terrain.top_y())
 	_camera.reset_smoothing()
 
 	Events.subscribe(&"block_dug", _on_block_dug)
@@ -48,11 +58,20 @@ func _ready() -> void:
 func _physics_process(_delta: float) -> void:
 	if Run.is_over:
 		return
-	var row := _terrain.cell_at(_player.global_position).y
-	_terrain.ensure_generated(row + GENERATE_AHEAD)
+	var cell := _terrain.cell_at(_player.global_position)
+	_terrain.ensure_generated(cell.y + GENERATE_AHEAD)
 	Run.update_depth(_terrain.depth_at(_player.global_position))
-	if _player.top_y() < _collapse.front_y:
-		_player.die("Crushed by the collapse")
+	if cell.x != _player_cell.x:
+		var off_center := absf(_player.global_position.x - _terrain.cell_center(cell).x)
+		if off_center > COLUMN_SNAP * Terrain.BLOCK_SIZE:
+			cell.x = _player_cell.x
+	if cell != _player_cell:
+		if _worm.active:
+			_worm.on_player_moved(_player_cell, cell)
+		_player_cell = cell
+	_terrain.prune_above(mini(cell.y, _worm.head.y) - KEEP_BEHIND)
+	if _worm.has_caught(cell):
+		_player.die("Eaten by the worm")
 
 
 func _on_block_dug(payload: Dictionary) -> void:

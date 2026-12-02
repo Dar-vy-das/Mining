@@ -13,13 +13,11 @@ var _owned: Dictionary = {}  # StringName -> Skill
 var _rng := RandomNumberGenerator.new()
 var _player: Player
 var _terrain: Terrain
-var _collapse: Collapse
 
 
-func setup(player: Player, terrain: Terrain, collapse: Collapse, run_seed: int) -> void:
+func setup(player: Player, terrain: Terrain, run_seed: int) -> void:
 	_player = player
 	_terrain = terrain
-	_collapse = collapse
 	_rng.seed = run_seed
 	_load_pool()
 
@@ -56,7 +54,6 @@ func acquire(data: SkillData) -> void:
 		skill.data = data
 		skill.player = _player
 		skill.terrain = _terrain
-		skill.collapse = _collapse
 		add_child(skill)
 		_owned[data.id] = skill
 	skill.apply_level(skill.level + 1)

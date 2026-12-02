@@ -8,7 +8,8 @@ Core loop: **pick a machine → dig down → earn money from ores and crystals �
 
 - **Machines** (`data/machines/`, `MachineData`): picked on the start screen (remembered in the profile). Each has its own stats, fuel use and item prices; skills can be limited to machines (`SkillData.machines`). Machines that don't use fuel never drain, have no fuel bar and get nothing from fuel caches.
   - **Basic:** 250 fuel tank, runs on fuel, refuels from fuel caches, **gold pays ×2** (including Goldsmith bonuses). All current skills are Basic-only.
-- **Lose conditions:** hull reaches 0 (fall damage), fuel runs out, or the **Collapse** catches you. The Collapse follows close behind (never more than 7 m, visible at the top of the screen) but starts very slow (0.12 blocks/s after an 8 s grace period) and speeds up by 0.003 blocks/s every second, up to 2 blocks/s.
+- **Start:** the car spawns in a small cave underground (no surface; 16 rows of rock above row 0).
+- **Lose conditions:** hull reaches 0 (fall damage), fuel runs out, or the **Worm** eats you. The worm (`scripts/world/worm.gd`, head 5 blocks wide) starts 18 columns to the left of the spawn, off-screen — drive left to see it. It is turn-based: for every cell the car moves (left, right or down; a fall counts each row) it moves one cell closer, along whichever axis it is further away on, eating every block in its path (no payout). Moving away keeps the distance, moving back toward it closes it twice as fast. It catches you when your cell is inside its 5×5 head. Column changes count only once the car is near the new column's centre, so wobbling on a cell edge doesn't feed it.
 - **Fuel:** drains over time while idle/driving; **drilling costs fuel per hit** instead: the drill hits every 0.1 s, each hit costs 1 fuel (`fuel_per_hit`), so a 5-health block at 1 damage per hit = 5 fuel. Refill from red fuel caches in the ground.
 - **Fuel guarantee:** fuel only appears in **fuel columns** — every 8th column, starting with the spawn column (`Terrain.FUEL_*`). They have no caves or bedrock and a cache at least every 9 rows, and each cache refills enough to dig through the hardest rock of that depth to the next one, +25% (`Terrain.fuel_amount`: ~105 near the top, ~180 in granite layers). So it is always possible to survive on fuel by digging down a fuel column.
 - **Money:** mining an ore or crystal pays its value immediately (dirt, clay, stone and granite pay nothing). Money only lasts for the run; it is not kept afterwards.
@@ -24,7 +25,7 @@ Core loop: **pick a machine → dig down → earn money from ores and crystals �
 - **Ores** (min depth → money), priced 10 × tier: coal 0 m $10, copper 10 m $20, iron 30 m $30, silver 80 m $40, gold 150 m $50, platinum 250 m $60.
 - **Crystals** (min depth → money), about half as common as ores, priced 20 × tier: quartz 0 m $20, topaz 15 m $40, amethyst 40 m $60, emerald 80 m $80, ruby 130 m $100, sapphire 190 m $120, diamond 260 m $140, black opal 350 m $160.
 - Generation never places an ore or crystal above its min depth (`Items.DATA`).
-- Terrain is endless: rows are generated ahead of the player and pruned above the Collapse.
+- Terrain is endless and generated in **16×16 chunks** (`Terrain.CHUNK_SIZE`; the 48-wide world is 3 chunks across, the portrait view spans at most 2×3), a full band at a time ahead of the player, and pruned band by band far above the player and worm. Each chunk has its own seeded RNG; chunk types can hook into `Terrain._generate_chunk` later (none yet).
 
 ## Adding content
 
@@ -71,12 +72,12 @@ Open `project.godot` in Godot 4.7+.
 |---|---|
 | `addons/framework/` | Shared framework ([Dar-vy-das/Framework](https://github.com/Dar-vy-das/Framework)), git submodule |
 | `scenes/menu/start_screen.tscn` | Start screen: machine pick, records, start dive |
-| `scenes/game/game.tscn` | Gameplay scene (terrain, collapse, player, skills, HUD) |
+| `scenes/game/game.tscn` | Gameplay scene (terrain, worm, player, skills, HUD) |
 | `scenes/player/player.tscn` | Mining car |
-| `scenes/ui/hud.tscn` | HUD: depth, money, artifacts, hull, fuel, collapse distance |
+| `scenes/ui/hud.tscn` | HUD: depth, money, artifacts, hull, fuel, worm distance |
 | `data/` | Biomes and skills (`.tres`), loaded automatically |
 | `scripts/` | Game-specific GDScript (`world/terrain.gd`, `player/player.gd`, …) |
-| `tests/` | Smoke test (movement, digging, fuel, ore/crystal generation, money from mining, machines, artifact trail and skill picks, block damage, collapse, records): `godot --headless res://tests/smoke_test.tscn` |
+| `tests/` | Smoke test (movement, digging, fuel, ore/crystal generation, money from mining, machines, artifact trail and skill picks, block damage, spawn cave, chunks, worm, records): `godot --headless res://tests/smoke_test.tscn` |
 | `assets/` | Sprites, audio, fonts |
 
 ## Working on the framework

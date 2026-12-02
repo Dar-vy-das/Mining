@@ -1,22 +1,22 @@
 extends CanvasLayer
-## In-game HUD: depth, money, artifacts, hull, fuel and collapse distance.
+## In-game HUD: depth, money, artifacts, hull, fuel and distance to the worm.
 
-const COLLAPSE_WARNING_ROWS := 3.0
+const WORM_WARNING_CELLS := 4
 
 var _player: Player
-var _collapse: Collapse
+var _worm: Worm
 
 @onready var _depth_label: Label = %DepthLabel
 @onready var _hull_bar: StatBar = %HullBar
 @onready var _fuel_bar: StatBar = %FuelBar
-@onready var _collapse_label: Label = %CollapseLabel
+@onready var _worm_label: Label = %WormLabel
 @onready var _money_label: Label = %MoneyLabel
 @onready var _artifact_label: Label = %ArtifactLabel
 
 
-func bind(player: Player, collapse: Collapse) -> void:
+func bind(player: Player, worm: Worm) -> void:
 	_player = player
-	_collapse = collapse
+	_worm = worm
 	player.hull_changed.connect(_on_hull_changed)
 	player.fuel_changed.connect(_on_fuel_changed)
 	Run.money_changed.connect(_on_money_changed)
@@ -32,13 +32,17 @@ func _process(_delta: float) -> void:
 	if _player == null:
 		return
 	_depth_label.text = "%d m" % Run.depth
-	var rows := _collapse.rows_above(_player.top_y())
-	_collapse_label.text = "COLLAPSE\n%d m" % maxi(0, floori(rows))
-	if rows < COLLAPSE_WARNING_ROWS:
+	var gap := _worm.gap_to(_worm_target())
+	_worm_label.text = "WORM\n%d m" % gap
+	if gap < WORM_WARNING_CELLS:
 		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 90.0)
-		_collapse_label.modulate = Color(1, 0.25 + 0.3 * pulse, 0.2)
+		_worm_label.modulate = Color(1, 0.25 + 0.3 * pulse, 0.2)
 	else:
-		_collapse_label.modulate = Color(1, 0.85, 0.7)
+		_worm_label.modulate = Color(1, 0.85, 0.7)
+
+
+func _worm_target() -> Vector2i:
+	return _player.terrain.cell_at(_player.global_position)
 
 
 func _on_hull_changed(hull: float, max_hull: float) -> void:

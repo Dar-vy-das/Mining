@@ -18,7 +18,7 @@ func _ready() -> void:
 	add_child(game)
 	var player: Player = game.get_node("Player")
 	var terrain: Terrain = game.get_node("Terrain")
-	var collapse: Collapse = game.get_node("Collapse")
+	var worm: Worm = game.get_node("Worm")
 	var skills: SkillManager = game.get_node("SkillManager")
 	var skill_pick: SkillPickScreen = game.get_node("SkillPickScreen")
 	var game_over: GameOverScreen = game.get_node("GameOverScreen")
@@ -27,10 +27,22 @@ func _ready() -> void:
 	var trail_starts_below_spawn := terrain.get_block(first_artifact) == Terrain.Block.ARTIFACT
 	terrain.set_block(first_artifact, Terrain.Block.DIRT)
 
+	var spawn := terrain.spawn_cell()
+	_check(not terrain.has_block(spawn) and not terrain.has_block(spawn + Vector2i.UP) and terrain.is_diggable(spawn + Vector2i.DOWN), "player starts in a cave with a diggable floor")
+	_check(terrain.has_block(spawn + Vector2i(0, -3)) and terrain.top_y() < terrain.cell_center(spawn).y - 10 * Terrain.BLOCK_SIZE, "the cave is underground (rock above, no surface)")
+	_check(terrain.generated_to() % Terrain.CHUNK_SIZE == 0 and terrain.width % Terrain.CHUNK_SIZE == 0, "terrain is generated in %d x %d chunks" % [Terrain.CHUNK_SIZE, Terrain.CHUNK_SIZE])
+	_check(worm.head.y == spawn.y and worm.head.x + Worm.HEAD_RADIUS < spawn.x - 5, "worm waits off-screen to the left (head x %d, spawn x %d)" % [worm.head.x, spawn.x])
+	_check(not terrain.has_block(worm.head), "the worm sits in its own hole")
+	var worm_gap := worm.gap_to(spawn)
+
 	await _frames(30)
-	_check(player.is_on_floor(), "player lands on the surface")
+	_check(player.is_on_floor(), "player lands on the cave floor")
+	_check(worm.head == Vector2i(spawn.x - worm.start_gap, spawn.y) and worm.gap_to(spawn) == worm_gap, "the worm doesn't move while the player stays in place")
 	_check(skills.pool.size() >= 10, "skill pool loaded (%d skills)" % skills.pool.size())
 	_check(terrain.biomes.size() >= 3, "biomes loaded (%d)" % terrain.biomes.size())
+
+	# Keep the worm still while testing everything else (re-enabled at the end).
+	worm.active = false
 
 	# --- Machines ---
 	var menu: Node = load("res://scenes/menu/start_screen.tscn").instantiate()
@@ -250,7 +262,6 @@ func _ready() -> void:
 	var all_mult := 1.0 + 0.1 * skills.level_of(&"haggler")
 	_check(is_equal_approx(player.stats.get_value(&"income_coal"), 5.0 * coal_lv) and is_equal_approx(player.stats.get_value(&"income_ruby"), 50.0 * ruby_lv), "item skills add 50% of base per level")
 	_check(is_equal_approx(player.stats.get_value(&"value_ore"), ore_mult) and is_equal_approx(player.stats.get_value(&"value_all"), all_mult), "ore +20% and everything +10% per level")
-	_check(is_equal_approx(collapse.speed_multiplier, 1.0), "no skill changes the collapse")
 	await _frames(10)
 
 	# --- Money from mining ---
@@ -305,11 +316,23 @@ func _ready() -> void:
 	player.take_damage(10.0)
 	_check(is_equal_approx(player.hull, hull_before - 10.0) and not player.is_dead, "damage reduces hull")
 
-	# --- Collapse ---
-	collapse.front_y = player.top_y() + 1.0
+	# --- Worm ---
+	worm.active = true
+	var here := terrain.cell_at(player.global_position)
+	var before := worm.head
+	var dist_before := absi(here.x - before.x) + absi(here.y - before.y)
+	worm.on_player_moved(here + Vector2i.UP, here)
+	var moved := worm.head - before
+	_check(absi(moved.x) + absi(moved.y) == 1, "the worm moves 1 cell per cell the player moves")
+	_check(absi(here.x - worm.head.x) + absi(here.y - worm.head.y) == dist_before - 1, "...toward the player")
+	_check(not terrain.has_block(worm.head) and not terrain.has_block(worm.head + Vector2i(Worm.HEAD_RADIUS, 0)), "the worm eats a %d-wide hole" % Worm.HEAD_SIZE)
+	var steps := 0
+	while not worm.has_caught(here) and steps < 500:
+		worm.step_toward(here)
+		steps += 1
 	await _frames(3)
-	_check(player.is_dead and Run.is_over, "collapse crushes the player")
-	_check(Run.end_reason.contains("collapse"), "end reason mentions the collapse")
+	_check(player.is_dead and Run.is_over, "the worm eats the player")
+	_check(Run.end_reason.contains("worm"), "end reason mentions the worm")
 	await _frames(2)
 	_check(game_over.visible and get_tree().paused, "game over screen shown and game paused")
 	_check(Profile.runs == 1 and Profile.best_depth == Run.max_depth, "run recorded (best depth %d m)" % Profile.best_depth)

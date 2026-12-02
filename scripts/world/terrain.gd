@@ -1,11 +1,21 @@
 class_name Terrain
 extends TileMapLayer
-## Endless grid of diggable blocks, generated in rows as the player descends
-## and pruned above the Collapse. Row 0 is the surface; rows grow downward.
+## Endless grid of diggable blocks, generated in CHUNK_SIZE x CHUNK_SIZE chunks
+## (a full-width band of chunks at a time) as the player descends, and pruned
+## band by band far above the player. Each chunk has its own seeded RNG, so a
+## chunk's content doesn't depend on generation order; chunk types (special
+## rooms etc.) can later hook into _generate_chunk. Row 0 is depth 0 m; rows grow downward.
+## There is no surface: the world starts `ceiling_rows` of rock above row 0
+## and the player spawns in a small cave just above row 0.
 ## Depth layers come from BiomeData resources in res://data/biomes/.
 ## If no TileSet is assigned, a placeholder one is generated (atlas x = Block).
 
 signal rows_generated(up_to_row: int)
+
+## Chunk edge in blocks. 16 x 80 px = 1280 px: the 720 x 1558 portrait view
+## (9 x ~20 blocks) spans at most 2 x 3 chunks, the 48-wide world is 3 chunks
+## across, and a whole band (768 blocks) is cheap to generate in one frame.
+const CHUNK_SIZE := 16
 
 enum Block {
 	GRASS, DIRT, CLAY, STONE, GRANITE, BEDROCK, FUEL,
@@ -78,15 +88,18 @@ const BLOCK_DATA := {
 
 ## World width in blocks (including the two bedrock walls).
 @export var width := 48
-## Height of the side walls above the surface, in blocks.
-@export var wall_height := 12
+## Rows of solid rock above row 0 (the top of the world). Multiple of CHUNK_SIZE.
+@export var ceiling_rows := 16
+## Half-width of the spawn cave, in blocks.
+const SPAWN_CAVE_HALF_WIDTH := 4
 
 var biomes: Array[BiomeData] = []
 
 var _rng := RandomNumberGenerator.new()
 var _noise := FastNoiseLite.new()
-var _generated_to := 0  # first row not generated yet
-var _pruned_to := 0     # first row not pruned yet
+var _seed := 0
+var _generated_to := 0  # first row not generated yet (a chunk boundary)
+var _pruned_to := 0     # first row not pruned yet (a chunk boundary)
 var _next_artifact := Vector2i.ZERO  # cell of the next artifact on the trail
 var _damage: Dictionary = {}  # Vector2i -> damage dealt so far (kept until the block breaks)
 var _background := Node2D.new()
@@ -108,23 +121,29 @@ func _ready() -> void:
 ## Clears and starts a new world from a seed.
 func setup(world_seed: int) -> void:
 	clear()
+	assert(width % CHUNK_SIZE == 0 and ceiling_rows % CHUNK_SIZE == 0, "width and ceiling_rows must be multiples of CHUNK_SIZE")
+	_seed = world_seed
 	_rng.seed = world_seed
 	_noise.seed = world_seed
 	_noise.frequency = 0.07
-	_generated_to = -wall_height
-	_pruned_to = -wall_height
+	_generated_to = -ceiling_rows
+	_pruned_to = -ceiling_rows
 	_damage.clear()
 	_next_artifact = Vector2i(int(width / 2.0), ARTIFACT_FIRST_ROW)
 	ensure_generated(40)
+	_carve_spawn_cave()
 
 
-## Generates rows until `row` (exclusive) exists.
+## Generates bands of chunks until `row` (exclusive) exists.
 func ensure_generated(row: int) -> void:
 	if row <= _generated_to:
 		return
 	while _generated_to < row:
-		_generate_row(_generated_to)
-		_generated_to += 1
+		var chunk_y := floori(_generated_to / float(CHUNK_SIZE))
+		for chunk_x in width / CHUNK_SIZE:
+			_generate_chunk(Vector2i(chunk_x, chunk_y))
+		_generated_to += CHUNK_SIZE
+		_place_artifacts()
 	_background.queue_redraw()
 	rows_generated.emit(_generated_to)
 
@@ -151,13 +170,14 @@ func material_of(cell: Vector2i) -> StringName:
 	return &"" if block == -1 else BLOCK_DATA[block].material
 
 
-## Removes every row above `row` (buried by the Collapse).
+## Removes every band of chunks lying wholly above `row` (far behind the player).
 func prune_above(row: int) -> void:
-	while _pruned_to < mini(row, _generated_to):
-		for x in width:
-			erase_cell(Vector2i(x, _pruned_to))
-			_damage.erase(Vector2i(x, _pruned_to))
-		_pruned_to += 1
+	while _pruned_to + CHUNK_SIZE <= mini(row, _generated_to):
+		for y in range(_pruned_to, _pruned_to + CHUNK_SIZE):
+			for x in width:
+				erase_cell(Vector2i(x, y))
+				_damage.erase(Vector2i(x, y))
+		_pruned_to += CHUNK_SIZE
 
 
 func biome_at(row: int) -> BiomeData:
@@ -204,8 +224,17 @@ func depth_at(global_pos: Vector2) -> int:
 	return maxi(0, cell_at(global_pos).y + 1)
 
 
+func spawn_cell() -> Vector2i:
+	return Vector2i(int(width / 2.0), -1)
+
+
 func spawn_position() -> Vector2:
-	return cell_center(Vector2i(int(width / 2.0), -1))
+	return cell_center(spawn_cell())
+
+
+## Top of the world (the cave ceiling) in world y.
+func top_y() -> float:
+	return cell_center(Vector2i(0, -ceiling_rows)).y - BLOCK_SIZE / 2.0
 
 
 func world_width() -> float:
@@ -251,7 +280,32 @@ func remove_block(cell: Vector2i, source: StringName = &"drill", direction := Ve
 	return true
 
 
+## Silently removes every block within `radius` cells (round shape) of
+## `center`, except the side walls. Used by the Worm; pays nothing.
+func carve(center: Vector2i, radius: int) -> void:
+	ensure_generated(center.y + radius + 1)
+	var reach := (radius + 0.5) * (radius + 0.5)
+	for dy in range(-radius, radius + 1):
+		for dx in range(-radius, radius + 1):
+			var cell := center + Vector2i(dx, dy)
+			if dx * dx + dy * dy > reach or cell.x <= 0 or cell.x >= width - 1:
+				continue
+			if has_block(cell):
+				set_block(cell, -1)
+
+
 # --- Generation & drawing ----------------------------------------------------
+
+## The cave the player starts in: a rounded pocket above row 0, floor diggable.
+func _carve_spawn_cave() -> void:
+	var spawn := spawn_cell()
+	for dx in range(-SPAWN_CAVE_HALF_WIDTH, SPAWN_CAVE_HALF_WIDTH + 1):
+		var height := 3 if absi(dx) <= 2 else 2 if absi(dx) <= 3 else 1
+		for dy in height:
+			set_block(spawn + Vector2i(dx, -dy), -1)
+		var floor_cell := Vector2i(spawn.x + dx, 0)
+		if not is_diggable(floor_cell):
+			set_block(floor_cell, Block.DIRT)
 
 func _load_biomes() -> void:
 	biomes.clear()
@@ -262,30 +316,41 @@ func _load_biomes() -> void:
 	assert(not biomes.is_empty(), "No biomes found in " + BIOME_DIR)
 
 
-func _generate_row(y: int) -> void:
-	var biome := biome_at(y)
-	var keys := biome.block_weights.keys()
-	var weights := biome.block_weights.values()
-	for x in width:
-		var block := -1
-		var fuel_column := is_fuel_column(x)
-		if x == 0 or x == width - 1:
-			block = Block.BEDROCK
-		elif y == 0:
-			block = Block.GRASS
-		elif y > 0 and fuel_column and is_fuel_cache(Vector2i(x, y)):
-			block = Block.FUEL
-		elif y > 0:
-			var is_cave := y > 4 and not fuel_column and _noise.get_noise_2d(x, y) > biome.cave_threshold
-			if not is_cave:
-				var i := WeightedRandom.pick_index(weights, _rng)
-				block = int(keys[i]) if i != -1 else Block.DIRT
-				block = _enforce_min_depth(block, y)
-				if fuel_column and block == Block.BEDROCK:
-					block = Block.STONE
-		if block != -1:
-			set_cell(Vector2i(x, y), 0, Vector2i(block, 0))
-	if y == _next_artifact.y:
+## Fills one chunk. Its RNG is seeded from the world seed and chunk coords.
+func _generate_chunk(chunk: Vector2i) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([_seed, chunk.x, chunk.y])
+	var origin := chunk * CHUNK_SIZE
+	for y in range(origin.y, origin.y + CHUNK_SIZE):
+		for x in range(origin.x, origin.x + CHUNK_SIZE):
+			_generate_cell(Vector2i(x, y), rng)
+
+
+func _generate_cell(cell: Vector2i, rng: RandomNumberGenerator) -> void:
+	var x := cell.x
+	var y := cell.y
+	var block := -1
+	var fuel_column := is_fuel_column(x)
+	if x == 0 or x == width - 1:
+		block = Block.BEDROCK
+	elif y > 0 and fuel_column and is_fuel_cache(cell):
+		block = Block.FUEL
+	else:
+		var biome := biome_at(y)
+		var is_cave := y > 4 and not fuel_column and _noise.get_noise_2d(x, y) > biome.cave_threshold
+		if not is_cave:
+			var i := WeightedRandom.pick_index(biome.block_weights.values(), rng)
+			block = int(biome.block_weights.keys()[i]) if i != -1 else Block.DIRT
+			block = _enforce_min_depth(block, y)
+			if fuel_column and block == Block.BEDROCK:
+				block = Block.STONE
+	if block != -1:
+		set_cell(cell, 0, Vector2i(block, 0))
+
+
+## Places every artifact of the trail that falls in the generated rows.
+func _place_artifacts() -> void:
+	while _next_artifact.y < _generated_to:
 		set_cell(_next_artifact, 0, Vector2i(Block.ARTIFACT, 0))
 		if is_fuel_cache(_next_artifact):
 			set_cell(_next_artifact + Vector2i.UP, 0, Vector2i(Block.FUEL, 0))
@@ -351,7 +416,7 @@ func _enforce_min_depth(block: int, y: int) -> int:
 
 func _draw_background() -> void:
 	for i in biomes.size():
-		var top := maxi(biomes[i].start_depth, 0)
+		var top := biomes[i].start_depth if i > 0 else _pruned_to
 		var bottom := biomes[i + 1].start_depth if i + 1 < biomes.size() else _generated_to
 		bottom = mini(bottom, _generated_to)
 		if bottom > top:

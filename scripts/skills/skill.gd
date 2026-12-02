@@ -8,7 +8,6 @@ var data: SkillData
 var level := 0
 var player: Player
 var terrain: Terrain
-var collapse: Collapse
 
 
 func apply_level(new_level: int) -> void:
