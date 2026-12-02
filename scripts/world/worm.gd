@@ -2,17 +2,18 @@ class_name Worm
 extends Node2D
 ## A giant worm chasing the player through the rock. It is turn-based: for
 ## every cell the player moves (left, right or down) the worm moves toward the
-## player X_STEP cells along x (just 1 if the x gap is 1) and Y_STEP cells
-## along y (half cells add up). Its head is HEAD_SIZE cells wide
+## player X_STEP cells along x (just 1 if the x gap is 1) and, every
+## Y_EVERY turns, 1 cell along y. Its head is HEAD_SIZE cells wide
 ## and eats every block it passes through (except the side walls). It starts
 ## off-screen to the left of the spawn cave; driving left reveals it.
 ## Touching its head (player cell inside the head square) kills the player.
 
 const HEAD_SIZE := 5
 const HEAD_RADIUS := 2  # cells from the head's centre to its edge
-## Per player move: cells along x (capped by the x gap) and along y.
+## Per player move: cells along x (capped by the x gap). One row along y
+## every Y_EVERY moves.
 const X_STEP := 2
-const Y_STEP := 0.5
+const Y_EVERY := 2
 ## Body segments (past head cells) drawn behind the head.
 const BODY_LENGTH := 14
 ## How fast the drawn head glides to its logical cell, in cells per second.
@@ -27,10 +28,10 @@ var active := true
 ## Columns between the spawn column and the head's centre at the start.
 @export var start_gap := 18
 
-## Logical cell of the head's centre (its y is head_y rounded).
+## Logical cell of the head's centre.
 var head := Vector2i.ZERO
-## Exact head row; moves in Y_STEP increments.
-var head_y := 0.0
+## Turns taken; the worm moves along y on every Y_EVERY-th one.
+var turns := 0
 ## Past head cells, newest first (body segments).
 var body: Array[Vector2i] = []
 
@@ -56,7 +57,7 @@ func start(terrain: Terrain, target_cell: Vector2i) -> void:
 	# Head centre HEAD_RADIUS rows up: the tunnel's bottom row is the
 	# player's row, so the tunnel floor is the cave floor.
 	head = Vector2i(_clamp_x(target_cell.x - start_gap), target_cell.y - HEAD_RADIUS)
-	head_y = head.y
+	turns = 0
 	body.clear()
 	for i in BODY_LENGTH:
 		body.append(head + Vector2i(-(i + 1), 0))
@@ -79,18 +80,18 @@ func on_player_moved(from: Vector2i, to: Vector2i) -> void:
 		step_toward(to)
 
 
-## One step toward `cell`: up to X_STEP cells along x (never past the
-## player's column) and Y_STEP along y (never past the player's row).
+## One turn toward `cell`: up to X_STEP cells along x (never past the
+## player's column) and, every Y_EVERY turns, 1 row toward the player's row.
 func step_toward(cell: Vector2i) -> void:
+	turns += 1
 	var dx := cell.x - head.x
 	var dir := Vector2(signi(dx), 0)
 	for i in mini(absi(dx), X_STEP):
 		_move_to(Vector2i(_clamp_x(head.x + signi(dx)), head.y))
-	var dy := cell.y - head_y
-	if not is_zero_approx(dy):
-		head_y += signf(dy) * minf(absf(dy), Y_STEP)
-		_move_to(Vector2i(head.x, floori(head_y + 0.5)))
-		dir.y = signf(dy) * 0.5
+	var dy := cell.y - head.y
+	if dy != 0 and turns % Y_EVERY == 0:
+		_move_to(Vector2i(head.x, head.y + signi(dy)))
+		dir.y = signi(dy)
 	if dir != Vector2.ZERO:
 		_direction = dir.normalized()
 
@@ -120,9 +121,8 @@ func _clamp_x(x: int) -> int:
 	return clampi(x, 1 + HEAD_RADIUS, _terrain.width - 2 - HEAD_RADIUS)
 
 
-## Drawn head position, including the half-cell part of head_y.
 func _head_target() -> Vector2:
-	return _cell_pos(head) + Vector2(0, (head_y - head.y) * Terrain.BLOCK_SIZE)
+	return _cell_pos(head)
 
 
 func _cell_pos(cell: Vector2i) -> Vector2:

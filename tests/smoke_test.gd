@@ -327,14 +327,13 @@ func _ready() -> void:
 	var here := terrain.cell_at(player.global_position)
 	# Put the worm far up-left so the x and y rules are both visible.
 	worm.head = here + Vector2i(-10, -8)
-	worm.head_y = worm.head.y
+	worm.turns = 0
 	var before := worm.head
 	worm.on_player_moved(here + Vector2i.UP, here)
-	_check(worm.head.x == before.x + 2 and is_equal_approx(worm.head_y, before.y + 0.5), "per player move the worm goes 2 along x and 0.5 along y toward the player")
+	_check(worm.head == before + Vector2i(2, 0), "1st move: the worm goes 2 along x, not along y")
 	worm.on_player_moved(here + Vector2i.UP, here)
-	_check(worm.head.y == before.y + 1, "two half steps make one row (y %d -> %d)" % [before.y, worm.head.y])
+	_check(worm.head == before + Vector2i(4, 1), "2nd move: 2 along x and 1 row along y")
 	worm.head = here + Vector2i(-1, -6)
-	worm.head_y = worm.head.y
 	worm.step_toward(here)
 	_check(worm.head.x == here.x, "with an x gap of 1 it moves just 1 along x")
 	worm.step_toward(here)
