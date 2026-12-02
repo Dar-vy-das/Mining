@@ -325,12 +325,20 @@ func _ready() -> void:
 	# --- Worm ---
 	worm.active = true
 	var here := terrain.cell_at(player.global_position)
+	# Put the worm far up-left so the x and y rules are both visible.
+	worm.head = here + Vector2i(-10, -8)
+	worm.head_y = worm.head.y
 	var before := worm.head
-	var dist_before := absi(here.x - before.x) + absi(here.y - before.y)
 	worm.on_player_moved(here + Vector2i.UP, here)
-	var moved := worm.head - before
-	_check(absi(moved.x) + absi(moved.y) == 1, "the worm moves 1 cell per cell the player moves")
-	_check(absi(here.x - worm.head.x) + absi(here.y - worm.head.y) == dist_before - 1, "...toward the player")
+	_check(worm.head.x == before.x + 2 and is_equal_approx(worm.head_y, before.y + 0.5), "per player move the worm goes 2 along x and 0.5 along y toward the player")
+	worm.on_player_moved(here + Vector2i.UP, here)
+	_check(worm.head.y == before.y + 1, "two half steps make one row (y %d -> %d)" % [before.y, worm.head.y])
+	worm.head = here + Vector2i(-1, -6)
+	worm.head_y = worm.head.y
+	worm.step_toward(here)
+	_check(worm.head.x == here.x, "with an x gap of 1 it moves just 1 along x")
+	worm.step_toward(here)
+	_check(worm.head.x == here.x, "with no x gap it stays in the player's column")
 	_check(not terrain.has_block(worm.head) and not terrain.has_block(worm.head + Vector2i(Worm.HEAD_RADIUS, 0)), "the worm eats a %d-wide hole" % Worm.HEAD_SIZE)
 	var steps := 0
 	while not worm.has_caught(here) and steps < 500:

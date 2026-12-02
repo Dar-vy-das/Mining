@@ -1,14 +1,18 @@
 class_name Worm
 extends Node2D
-## A giant worm chasing the player through the rock. It is turn-based: every
-## cell the player moves (left, right or down) the worm moves one cell closer,
-## along whichever axis it is further away on. Its head is HEAD_SIZE cells wide
+## A giant worm chasing the player through the rock. It is turn-based: for
+## every cell the player moves (left, right or down) the worm moves toward the
+## player X_STEP cells along x (just 1 if the x gap is 1) and Y_STEP cells
+## along y (half cells add up). Its head is HEAD_SIZE cells wide
 ## and eats every block it passes through (except the side walls). It starts
 ## off-screen to the left of the spawn cave; driving left reveals it.
 ## Touching its head (player cell inside the head square) kills the player.
 
 const HEAD_SIZE := 5
 const HEAD_RADIUS := 2  # cells from the head's centre to its edge
+## Per player move: cells along x (capped by the x gap) and along y.
+const X_STEP := 2
+const Y_STEP := 0.5
 ## Body segments (past head cells) drawn behind the head.
 const BODY_LENGTH := 14
 ## How fast the drawn head glides to its logical cell, in cells per second.
@@ -23,8 +27,10 @@ var active := true
 ## Columns between the spawn column and the head's centre at the start.
 @export var start_gap := 18
 
-## Logical cell of the head's centre.
+## Logical cell of the head's centre (its y is head_y rounded).
 var head := Vector2i.ZERO
+## Exact head row; moves in Y_STEP increments.
+var head_y := 0.0
 ## Past head cells, newest first (body segments).
 var body: Array[Vector2i] = []
 
@@ -50,12 +56,13 @@ func start(terrain: Terrain, target_cell: Vector2i) -> void:
 	# Head centre HEAD_RADIUS rows up: the tunnel's bottom row is the
 	# player's row, so the tunnel floor is the cave floor.
 	head = Vector2i(_clamp_x(target_cell.x - start_gap), target_cell.y - HEAD_RADIUS)
+	head_y = head.y
 	body.clear()
 	for i in BODY_LENGTH:
 		body.append(head + Vector2i(-(i + 1), 0))
 	for x in range(head.x, target_cell.x - Terrain.SPAWN_CAVE_HALF_WIDTH + 1):
 		_terrain.carve(Vector2i(x, head.y), HEAD_RADIUS)
-	_head_pos = _cell_pos(head)
+	_head_pos = _head_target()
 	_body_pos.clear()
 	for cell in body:
 		_body_pos.append(_cell_pos(cell))
@@ -72,23 +79,29 @@ func on_player_moved(from: Vector2i, to: Vector2i) -> void:
 		step_toward(to)
 
 
-## One step toward `cell`, along the axis with the larger distance.
+## One step toward `cell`: up to X_STEP cells along x (never past the
+## player's column) and Y_STEP along y (never past the player's row).
 func step_toward(cell: Vector2i) -> void:
-	var d := cell - head
-	if d == Vector2i.ZERO:
-		return
-	var move := Vector2i(signi(d.x), 0) if absi(d.x) >= absi(d.y) else Vector2i(0, signi(d.y))
-	var next := Vector2i(_clamp_x(head.x + move.x), head.y + move.y)
+	var dx := cell.x - head.x
+	var dir := Vector2(signi(dx), 0)
+	for i in mini(absi(dx), X_STEP):
+		_move_to(Vector2i(_clamp_x(head.x + signi(dx)), head.y))
+	var dy := cell.y - head_y
+	if not is_zero_approx(dy):
+		head_y += signf(dy) * minf(absf(dy), Y_STEP)
+		_move_to(Vector2i(head.x, floori(head_y + 0.5)))
+		dir.y = signf(dy) * 0.5
+	if dir != Vector2.ZERO:
+		_direction = dir.normalized()
+
+
+func _move_to(next: Vector2i) -> void:
 	if next == head:
-		move = Vector2i(0, signi(d.y))
-		next = head + move
-		if move == Vector2i.ZERO:
-			return
+		return
 	body.push_front(head)
 	if body.size() > BODY_LENGTH:
 		body.pop_back()
 	head = next
-	_direction = Vector2(move)
 	_terrain.carve(head, HEAD_RADIUS)
 
 
@@ -107,6 +120,11 @@ func _clamp_x(x: int) -> int:
 	return clampi(x, 1 + HEAD_RADIUS, _terrain.width - 2 - HEAD_RADIUS)
 
 
+## Drawn head position, including the half-cell part of head_y.
+func _head_target() -> Vector2:
+	return _cell_pos(head) + Vector2(0, (head_y - head.y) * Terrain.BLOCK_SIZE)
+
+
 func _cell_pos(cell: Vector2i) -> Vector2:
 	return to_local(_terrain.cell_center(cell))
 
@@ -116,7 +134,7 @@ func _process(delta: float) -> void:
 		return
 	_time += delta
 	var glide := GLIDE_SPEED * Terrain.BLOCK_SIZE * delta
-	_head_pos = _head_pos.move_toward(_cell_pos(head), glide)
+	_head_pos = _head_pos.move_toward(_head_target(), glide)
 	while _body_pos.size() < body.size():
 		_body_pos.append(_body_pos.back() if _body_pos else _head_pos)
 	_body_pos.resize(body.size())
