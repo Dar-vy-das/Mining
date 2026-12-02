@@ -26,7 +26,7 @@ Core loop: **pick a machine → dig down → earn money from ores and crystals �
 - **Crystals** (min depth → money), about half as common as ores, priced 20 × tier: quartz 0 m $20, topaz 15 m $40, amethyst 40 m $60, emerald 80 m $80, ruby 130 m $100, sapphire 190 m $120, diamond 260 m $140, black opal 350 m $160.
 - Generation never places an ore or crystal above its min depth (`Items.DATA`).
 - Terrain is endless and generated in **16×16 chunks** (`Terrain.CHUNK_SIZE`; the 48-wide world is 3 chunks across, the portrait view spans at most 2×3), a full band at a time ahead of the player, and pruned band by band far above the player and worm. Each chunk has its own seeded RNG; chunk types can hook into `Terrain._generate_chunk` later (none yet).
-- **Dig edges** (`scripts/world/dig_edges.gd`): a separate layer between the terrain and the car draws chunky, stepped dirt lips with warm rim highlights along every exposed block face (tunnels, caves, the worm's tunnel). Terrain tiles are untouched. Shapes are hashed from world coordinates (seamless, non-repeating), one draw node per chunk, and a changed cell only redraws its own and neighbouring chunks (`Terrain.cell_changed`).
+- **Dig edges** (`scripts/world/dig_edges.gd`): a separate layer between the terrain and the car draws faint, mostly transparent stepped dirt lips along every exposed block face — just a hint of carved earth, never the focus (tunnels, caves, the worm's tunnel). Terrain tiles are untouched. Shapes are hashed from world coordinates (seamless, non-repeating), one draw node per chunk, and a changed cell only redraws its own and neighbouring chunks (`Terrain.cell_changed`).
 
 ## Adding content
 
