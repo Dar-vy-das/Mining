@@ -11,6 +11,10 @@ extends TileMapLayer
 ## If no TileSet is assigned, a placeholder one is generated (atlas x = Block).
 
 signal rows_generated(up_to_row: int)
+## A block was placed or removed after generation (digging, the worm, edits).
+signal cell_changed(cell: Vector2i)
+## Rows above `to_row` were removed.
+signal rows_pruned(to_row: int)
 
 ## Chunk edge in blocks. 16 x 80 px = 1280 px: the 720 x 1558 portrait view
 ## (9 x ~20 blocks) spans at most 2 x 3 chunks, the 48-wide world is 3 chunks
@@ -162,6 +166,7 @@ func set_block(cell: Vector2i, block: int) -> void:
 		erase_cell(cell)
 	else:
 		set_cell(cell, 0, Vector2i(block, 0))
+	cell_changed.emit(cell)
 
 
 ## Material of the block at cell (&"soil", &"rock", &"crystal"), or &"" if empty.
@@ -178,6 +183,7 @@ func prune_above(row: int) -> void:
 				erase_cell(Vector2i(x, y))
 				_damage.erase(Vector2i(x, y))
 		_pruned_to += CHUNK_SIZE
+		rows_pruned.emit(_pruned_to)
 
 
 func biome_at(row: int) -> BiomeData:
@@ -276,6 +282,7 @@ func remove_block(cell: Vector2i, source: StringName = &"drill", direction := Ve
 		return false
 	erase_cell(cell)
 	_clear_damage(cell)
+	cell_changed.emit(cell)
 	Events.publish(&"block_dug", {"cell": cell, "block": block, "source": source, "direction": direction})
 	return true
 

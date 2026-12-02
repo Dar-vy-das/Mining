@@ -17,6 +17,7 @@ const MENU_SCENE := "res://scenes/menu/start_screen.tscn"
 @export var run_seed := 0
 
 @onready var _terrain: Terrain = $Terrain
+@onready var _dig_edges: DigEdges = $DigEdges
 @onready var _worm: Worm = $Worm
 @onready var _player: Player = $Player
 @onready var _camera: Camera2D = $Player/Camera2D
@@ -34,6 +35,7 @@ func _ready() -> void:
 	_player.apply_machine(Profile.selected_machine())
 	_skills.machine_id = _player.machine.id
 	_terrain.setup(Run.seed)
+	_dig_edges.setup(_terrain)
 
 	_player.terrain = _terrain
 	_player.global_position = _terrain.spawn_position()

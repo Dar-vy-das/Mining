@@ -34,6 +34,9 @@ func _ready() -> void:
 	_check(worm.head.y == spawn.y and worm.head.x + Worm.HEAD_RADIUS < spawn.x - 5, "worm waits off-screen to the left (head x %d, spawn x %d)" % [worm.head.x, spawn.x])
 	_check(not terrain.has_block(worm.head), "the worm sits in its own hole")
 	var worm_gap := worm.gap_to(spawn)
+	var edges: DigEdges = game.get_node("DigEdges")
+	_check(edges.get_child_count() == (terrain.generated_to() - terrain.pruned_to()) / Terrain.CHUNK_SIZE * terrain.width / Terrain.CHUNK_SIZE, "dig edges: one draw node per terrain chunk (%d)" % edges.get_child_count())
+	_check(edges.get_index() > terrain.get_index() and edges.get_index() < player.get_index(), "dig edges sit between terrain and car")
 
 	await _frames(30)
 	_check(player.is_on_floor(), "player lands on the cave floor")
