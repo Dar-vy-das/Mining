@@ -11,18 +11,20 @@ extends Node2D
 ## Lip width along a face is sampled in steps of this many pixels (chunkiness).
 const STEP := 10.0
 ## Lip depth into the open cell (px): MIN_DEPTH + up to DEPTH_VARIATION.
-const MIN_DEPTH := 6.0
-const DEPTH_VARIATION := 10.0
+const MIN_DEPTH := 12.0
+const DEPTH_VARIATION := 18.0
 ## Depth is snapped to this many pixels for a pixel-art look.
 const SNAP := 4.0
 ## How far the lip reaches back over the solid block, hiding the grid line.
-const INSET := 3.0
+const INSET := 6.0
 
 ## Mostly transparent: the layer should only hint at carved earth.
-const SHADOW := Color(0.1, 0.05, 0.03, 0.3)
-const DIRT := Color(0.4, 0.23, 0.12, 0.35)
-const DIRT_LIGHT := Color(0.5, 0.3, 0.16, 0.25)
-const HIGHLIGHT := Color(0.85, 0.5, 0.22, 0.3)
+## Close to the tunnel background (biome background_color) and faint,
+## so the shape reads but the layer never draws attention.
+const SHADOW := Color(0.1, 0.05, 0.03, 0.18)
+const DIRT := Color(0.32, 0.19, 0.1, 0.22)
+const DIRT_LIGHT := Color(0.4, 0.24, 0.13, 0.15)
+const HIGHLIGHT := Color(0.7, 0.42, 0.2, 0.18)
 
 enum Face { FLOOR, CEILING, LEFT_WALL, RIGHT_WALL }
 
@@ -152,20 +154,20 @@ func _draw_lip(node: Node2D, cell: Vector2i, face: Face) -> void:
 		var a := origin + along * STEP * i - into * INSET
 		var b := origin + along * STEP * (i + 1)
 		node.draw_rect(_rect(a, b + into * depths[i]), SHADOW)
-		node.draw_rect(_rect(a, b + into * maxf(0.0, depths[i] - 3.0)), DIRT)
+		node.draw_rect(_rect(a, b + into * maxf(0.0, depths[i] - 5.0)), DIRT)
 
 	# Sparse lighter clods and, on floors and ceilings, a warm rim highlight.
 	for i in steps:
 		var n := _noise(face, line + 7919, start + i)
 		if n > 0.8:
-			var at := origin + along * (STEP * i + 2.0) + into * maxf(0.0, depths[i] - 8.0)
-			node.draw_rect(Rect2(at - Vector2.ONE * 2.0, Vector2.ONE * 4.0), DIRT_LIGHT)
+			var at := origin + along * (STEP * i + 2.0) + into * maxf(0.0, depths[i] - 12.0)
+			node.draw_rect(Rect2(at - Vector2.ONE * 2.0, Vector2.ONE * 6.0), DIRT_LIGHT)
 	if face == Face.FLOOR or face == Face.CEILING:
-		var glow := HIGHLIGHT if face == Face.FLOOR else Color(HIGHLIGHT, 0.12)
+		var glow := HIGHLIGHT if face == Face.FLOOR else Color(HIGHLIGHT, 0.08)
 		for i in steps:
 			if _noise(face, line + 104729, start + i) < 0.25:
 				continue  # broken highlight, not a ruler line
-			var d := depths[i] - 3.0
+			var d := depths[i] - 6.0
 			node.draw_line(origin + along * STEP * i + into * d, origin + along * STEP * (i + 1) + into * d, glow, 2.0)
 
 

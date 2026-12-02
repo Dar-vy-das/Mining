@@ -41,16 +41,20 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
 
-## Places the worm to the left of `target_cell`, with its body trailing off
-## further left, and carves its starting hole.
+## Places the worm to the left of `target_cell` (the spawn), with its body
+## trailing off further left, and carves the tunnel it came through: straight
+## from its head into the spawn cave, its floor level with the cave floor.
 func start(terrain: Terrain, target_cell: Vector2i) -> void:
 	_terrain = terrain
 	_target_cell = target_cell
-	head = Vector2i(_clamp_x(target_cell.x - start_gap), target_cell.y)
+	# Head centre HEAD_RADIUS rows up: the tunnel's bottom row is the
+	# player's row, so the tunnel floor is the cave floor.
+	head = Vector2i(_clamp_x(target_cell.x - start_gap), target_cell.y - HEAD_RADIUS)
 	body.clear()
 	for i in BODY_LENGTH:
 		body.append(head + Vector2i(-(i + 1), 0))
-	_terrain.carve(head, HEAD_RADIUS)
+	for x in range(head.x, target_cell.x - Terrain.SPAWN_CAVE_HALF_WIDTH + 1):
+		_terrain.carve(Vector2i(x, head.y), HEAD_RADIUS)
 	_head_pos = _cell_pos(head)
 	_body_pos.clear()
 	for cell in body:

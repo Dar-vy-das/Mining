@@ -31,8 +31,11 @@ func _ready() -> void:
 	_check(not terrain.has_block(spawn) and not terrain.has_block(spawn + Vector2i.UP) and terrain.is_diggable(spawn + Vector2i.DOWN), "player starts in a cave with a diggable floor")
 	_check(terrain.has_block(spawn + Vector2i(0, -3)) and terrain.top_y() < terrain.cell_center(spawn).y - 10 * Terrain.BLOCK_SIZE, "the cave is underground (rock above, no surface)")
 	_check(terrain.generated_to() % Terrain.CHUNK_SIZE == 0 and terrain.width % Terrain.CHUNK_SIZE == 0, "terrain is generated in %d x %d chunks" % [Terrain.CHUNK_SIZE, Terrain.CHUNK_SIZE])
-	_check(worm.head.y == spawn.y and worm.head.x + Worm.HEAD_RADIUS < spawn.x - 5, "worm waits off-screen to the left (head x %d, spawn x %d)" % [worm.head.x, spawn.x])
-	_check(not terrain.has_block(worm.head), "the worm sits in its own hole")
+	_check(worm.head.x + Worm.HEAD_RADIUS < spawn.x - 5, "worm waits off-screen to the left (head x %d, spawn x %d)" % [worm.head.x, spawn.x])
+	var tunnel_open := true
+	for x in range(worm.head.x, spawn.x + 1):
+		tunnel_open = tunnel_open and not terrain.has_block(Vector2i(x, spawn.y)) and terrain.has_block(Vector2i(x, spawn.y + 1))
+	_check(tunnel_open, "a flat tunnel joins the spawn cave to the worm")
 	var worm_gap := worm.gap_to(spawn)
 	var edges: DigEdges = game.get_node("DigEdges")
 	_check(edges.get_child_count() == (terrain.generated_to() - terrain.pruned_to()) / Terrain.CHUNK_SIZE * terrain.width / Terrain.CHUNK_SIZE, "dig edges: one draw node per terrain chunk (%d)" % edges.get_child_count())
@@ -40,7 +43,7 @@ func _ready() -> void:
 
 	await _frames(30)
 	_check(player.is_on_floor(), "player lands on the cave floor")
-	_check(worm.head == Vector2i(spawn.x - worm.start_gap, spawn.y) and worm.gap_to(spawn) == worm_gap, "the worm doesn't move while the player stays in place")
+	_check(worm.head.x == spawn.x - worm.start_gap and worm.gap_to(spawn) == worm_gap, "the worm doesn't move while the player stays in place")
 	_check(skills.pool.size() >= 10, "skill pool loaded (%d skills)" % skills.pool.size())
 	_check(terrain.biomes.size() >= 3, "biomes loaded (%d)" % terrain.biomes.size())
 
