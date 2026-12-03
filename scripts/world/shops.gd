@@ -67,7 +67,7 @@ func _draw_shop(rect: Rect2i) -> void:
 	for x: float in [wall.position.x - 4, wall.end.x - 6]:
 		draw_rect(Rect2(x, wall.position.y - 6, 10, wall.size.y + 6), WOOD_LIGHT.darkened(0.2))
 
-	# Shelf with the four parts: gear, drill bit, fuel can, armor plate.
+	# Shelf with the four parts: drill bit, armor plate, fuel can, fuel drop.
 	var shelf_y := wall.position.y + 44
 	draw_rect(Rect2(wall.position.x + 10, shelf_y, wall.size.x - 20, 5), WOOD_LIGHT)
 	var icons := 4
