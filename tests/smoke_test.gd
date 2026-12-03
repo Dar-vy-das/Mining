@@ -324,7 +324,7 @@ func _ready() -> void:
 		var rect := terrain.shops[i]
 		var cx := rect.position.x + Terrain.SHOP_HALF_WIDTH
 		shops_ok = shops_ok and terrain.is_fuel_column(cx) and (rect.position.y - Terrain.SHOP_FIRST_ROW) % Terrain.SHOP_SPACING == 0
-		for y in range(rect.position.y + 1, rect.end.y):
+		for y in range(rect.position.y, rect.end.y):
 			for x in range(rect.position.x, rect.end.x):
 				shops_ok = shops_ok and not terrain.has_block(Vector2i(x, y))
 		for x in range(rect.position.x, rect.end.x):

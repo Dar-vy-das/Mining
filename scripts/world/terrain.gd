@@ -48,13 +48,13 @@ const FUEL_FIRST_ROW := 6
 const FUEL_MARGIN := 1.25
 ## Most a trip between caches can be: an artifact can push a cache one row up.
 const FUEL_MAX_GAP := FUEL_ROW_SPACING + 1
-## Shop caves: a SHOP_WIDTH x SHOP_HEIGHT pocket centred on a fuel column
+## Shop caves: a small (SHOP_HALF_WIDTH * 2 + 1) x SHOP_HEIGHT pocket centred on a fuel column
 ## (so digging down a fuel column always passes through them), the first
 ## with its top at SHOP_FIRST_ROW, then one every SHOP_SPACING rows.
-const SHOP_FIRST_ROW := 24
-const SHOP_SPACING := 60
-const SHOP_HALF_WIDTH := 3
-const SHOP_HEIGHT := 4
+const SHOP_FIRST_ROW := 8
+const SHOP_SPACING := 30
+const SHOP_HALF_WIDTH := 1
+const SHOP_HEIGHT := 2
 
 ## Per-block data, keyed by Block.
 ##   health: drill hits (of 1 damage) to break it; each hit costs fuel. <= 0: unbreakable.  material: soil / rock / crystal / ore (per-material stats).
@@ -408,7 +408,7 @@ func _place_shops() -> void:
 		_carve_shop(Vector2i(columns[rng.randi_range(0, columns.size() - 1)], top))
 
 
-## A flat-floored room with rounded upper corners. A fuel cache that falls
+## A small flat-floored pocket. A fuel cache that falls
 ## inside it moves down into the floor, so the fuel column still never
 ## needs more digging between caches than before.
 func _carve_shop(top_center: Vector2i) -> void:
@@ -418,9 +418,6 @@ func _carve_shop(top_center: Vector2i) -> void:
 		for x in range(rect.position.x, rect.end.x):
 			var cell := Vector2i(x, y)
 			had_fuel = had_fuel or get_block(cell) == Block.FUEL
-			var corner := y == rect.position.y and absi(x - top_center.x) == SHOP_HALF_WIDTH
-			if corner:
-				continue
 			if has_block(cell):
 				set_block(cell, -1)
 	for x in range(rect.position.x, rect.end.x):

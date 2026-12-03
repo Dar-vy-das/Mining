@@ -44,93 +44,87 @@ func _draw() -> void:
 
 func _draw_shop(rect: Rect2i) -> void:
 	var b := float(Terrain.BLOCK_SIZE)
-	var top_left := to_local(_terrain.cell_center(rect.position)) - Vector2.ONE * b / 2.0
+	var tl := to_local(_terrain.cell_center(rect.position)) - Vector2.ONE * b / 2.0
 	var size := Vector2(rect.size) * b
-	var floor_y := top_left.y + size.y
-	var cx := top_left.x + size.x / 2.0
+	var floor_y := tl.y + size.y
+	var cx := tl.x + size.x / 2.0
+	var right_x := tl.x + size.x  # right edge
 
-	# Warm lantern light filling the cave.
+	# Warm lantern light filling the pocket.
 	var flicker := 0.85 + 0.1 * sin(_time * 9.0) + 0.05 * sin(_time * 23.0)
-	var lamp := Vector2(cx + b * 2.1, top_left.y + b * 1.1)
-	for i in 5:
-		draw_circle(lamp, b * (3.2 - i * 0.55) * flicker, Color(GLOW, 0.05 + i * 0.015))
+	var lamp := Vector2(tl.x + 26, tl.y + 70)
+	for i in 4:
+		draw_circle(lamp + Vector2(b * 0.8, 0), b * (1.6 - i * 0.3) * flicker, Color(GLOW, 0.05 + i * 0.015))
 
 	# Back wall of planks.
-	var wall := Rect2(cx - b * 2.2, top_left.y + b * 0.9, b * 4.4, floor_y - top_left.y - b * 0.9)
+	var wall := Rect2(tl.x + 6, tl.y + 40, size.x - 12, size.y - 40)
 	draw_rect(wall, WOOD_DARK)
-	var plank := wall.size.x / 6.0
-	for i in 6:
+	var planks := 5
+	var plank := wall.size.x / planks
+	for i in planks:
 		var r := Rect2(wall.position.x + i * plank + 2, wall.position.y, plank - 4, wall.size.y)
 		draw_rect(r, WOOD if i % 2 == 0 else WOOD.darkened(0.08))
-		draw_rect(Rect2(r.position.x + plank * 0.4, r.position.y + 14, 4, 4), WOOD_DARK)
-	# Posts.
-	for x: float in [wall.position.x - 8, wall.end.x - 8]:
-		draw_rect(Rect2(x, wall.position.y - 10, 16, wall.size.y + 10), WOOD_LIGHT.darkened(0.2))
+	for x: float in [wall.position.x - 4, wall.end.x - 6]:
+		draw_rect(Rect2(x, wall.position.y - 6, 10, wall.size.y + 6), WOOD_LIGHT.darkened(0.2))
 
-	# Shelf with parts on the wall: gear, drill bit, fuel can, armor plate.
-	var shelf_y := wall.position.y + b * 1.05
-	draw_rect(Rect2(wall.position.x + 16, shelf_y, wall.size.x - 32, 8), WOOD_LIGHT)
-	_draw_gear(Vector2(cx - b * 1.45, shelf_y - 20), 16, Color(0.35, 0.75, 1))
-	_draw_drill_bit(Vector2(cx - b * 0.5, shelf_y), Color(1, 0.55, 0.2))
-	_draw_can(Vector2(cx + b * 0.5, shelf_y), Color(0.95, 0.3, 0.25))
-	_draw_plate(Vector2(cx + b * 1.45, shelf_y), Color(0.45, 0.9, 0.45))
+	# Shelf with the four parts: gear, drill bit, fuel can, armor plate.
+	var shelf_y := wall.position.y + 44
+	draw_rect(Rect2(wall.position.x + 10, shelf_y, wall.size.x - 20, 5), WOOD_LIGHT)
+	var icons := 4
+	for k in icons:
+		var at := Vector2(wall.position.x + 10 + (wall.size.x - 20) * (k + 0.5) / icons, shelf_y)
+		draw_set_transform(at, 0.0, Vector2.ONE * 0.55)
+		match k:
+			0: _draw_gear(Vector2(0, -20), 16, Color(0.35, 0.75, 1))
+			1: _draw_drill_bit(Vector2.ZERO, Color(1, 0.55, 0.2))
+			2: _draw_can(Vector2.ZERO, Color(0.95, 0.3, 0.25))
+			3: _draw_plate(Vector2.ZERO, Color(0.45, 0.9, 0.45))
+	draw_set_transform(Vector2.ZERO)
 
-	# Shopkeeper: a mole in goggles behind the counter.
-	var counter_top := floor_y - b * 0.75
-	var mole := Vector2(cx, counter_top - b * 0.28 + sin(_time * 2.2) * 3.0)
-	draw_circle(mole + Vector2(0, b * 0.25), b * 0.42, MOLE.darkened(0.15))
-	draw_circle(mole, b * 0.32, MOLE)
-	draw_circle(mole + Vector2(-12, -6), 9, Color(0.2, 0.2, 0.22))
-	draw_circle(mole + Vector2(12, -6), 9, Color(0.2, 0.2, 0.22))
-	draw_circle(mole + Vector2(-12, -6), 6, Color(0.7, 0.9, 1.0))
-	draw_circle(mole + Vector2(12, -6), 6, Color(0.7, 0.9, 1.0))
-	draw_line(mole + Vector2(-26, -8), mole + Vector2(26, -8), Color(0.2, 0.2, 0.22), 3.0)
-	draw_circle(mole + Vector2(0, 8), 6, MOLE_NOSE)
-
-	# Counter.
-	var counter := Rect2(cx - b * 1.6, counter_top, b * 3.2, b * 0.75)
+	# Shopkeeper: a small mole in goggles behind the counter (right tile).
+	var counter := Rect2(right_x - b + 4, floor_y - 34, b - 12, 34)
+	var mole := Vector2(counter.get_center().x, counter.position.y - 12 + sin(_time * 2.2) * 2.0)
+	draw_circle(mole + Vector2(0, 14), 20, MOLE.darkened(0.15))
+	draw_circle(mole, 16, MOLE)
+	for side: float in [-6.0, 6.0]:
+		draw_circle(mole + Vector2(side, -4), 5, Color(0.2, 0.2, 0.22))
+		draw_circle(mole + Vector2(side, -4), 3, Color(0.7, 0.9, 1.0))
+	draw_line(mole + Vector2(-14, -5), mole + Vector2(14, -5), Color(0.2, 0.2, 0.22), 2.0)
+	draw_circle(mole + Vector2(0, 5), 3.5, MOLE_NOSE)
 	draw_rect(counter, WOOD)
-	draw_rect(Rect2(counter.position, Vector2(counter.size.x, 12)), WOOD_LIGHT)
-	for i in 3:
-		draw_rect(Rect2(counter.position.x + 10, counter.position.y + 22 + i * 14, counter.size.x - 20, 3), WOOD_DARK)
-	# Coins on the counter.
-	for k in 3:
-		draw_circle(Vector2(counter.position.x + 30 + k * 10, counter_top - 4 - k * 5), 8, Color(1, 0.82, 0.2))
-		draw_circle(Vector2(counter.position.x + 30 + k * 10, counter_top - 4 - k * 5), 5, Color(1, 0.92, 0.5))
+	draw_rect(Rect2(counter.position, Vector2(counter.size.x, 7)), WOOD_LIGHT)
+	draw_rect(Rect2(counter.position.x + 6, counter.position.y + 16, counter.size.x - 12, 3), WOOD_DARK)
+	for k in 2:
+		draw_circle(Vector2(counter.position.x + 12 + k * 7, counter.position.y - 3 - k * 4), 5, Color(1, 0.82, 0.2))
+
+	# Small crate (left tile).
+	var crate := Rect2(tl.x + 12, floor_y - 30, 34, 30)
+	draw_rect(crate, WOOD_DARK)
+	draw_rect(crate.grow(-3), WOOD)
+	draw_line(crate.position + Vector2(3, 3), crate.end - Vector2(3, 3), WOOD_DARK, 3.0)
 
 	# Striped awning with a scalloped edge.
-	var awning_y := wall.position.y - 6
-	var stripes := 8
-	var stripe := (wall.size.x + 40) / stripes
+	var awning_y := wall.position.y
+	var stripes := 6
+	var stripe := (size.x - 4) / stripes
 	for i in stripes:
-		var x := wall.position.x - 20 + i * stripe
+		var x := tl.x + 2 + i * stripe
 		var col := AWNING_A if i % 2 == 0 else AWNING_B
 		draw_colored_polygon(PackedVector2Array([
-			Vector2(x + 6, awning_y - 26), Vector2(x + stripe + 6, awning_y - 26),
-			Vector2(x + stripe, awning_y + 10), Vector2(x, awning_y + 10)]), col)
-		draw_circle(Vector2(x + stripe / 2.0, awning_y + 10), stripe / 2.0, col)
+			Vector2(x + 3, awning_y - 14), Vector2(x + stripe + 3, awning_y - 14),
+			Vector2(x + stripe, awning_y + 6), Vector2(x, awning_y + 6)]), col)
+		draw_circle(Vector2(x + stripe / 2.0, awning_y + 6), stripe / 2.0, col)
 
-	# Hanging sign.
-	var sign_rect := Rect2(cx - 78, top_left.y + 6, 156, 44)
-	draw_line(Vector2(sign_rect.position.x + 20, sign_rect.end.y), Vector2(sign_rect.position.x + 20, awning_y - 26), WOOD_DARK, 3.0)
-	draw_line(Vector2(sign_rect.end.x - 20, sign_rect.end.y), Vector2(sign_rect.end.x - 20, awning_y - 26), WOOD_DARK, 3.0)
-	draw_rect(sign_rect.grow(4), WOOD_DARK)
+	# Sign above the awning.
+	var sign_rect := Rect2(cx - 46, tl.y + 3, 92, 24)
+	draw_rect(sign_rect.grow(3), WOOD_DARK)
 	draw_rect(sign_rect, WOOD_LIGHT)
-	var font := ThemeDB.fallback_font
-	draw_string(font, Vector2(sign_rect.position.x, sign_rect.end.y - 9), "SHOP",
-			HORIZONTAL_ALIGNMENT_CENTER, sign_rect.size.x, 34, Color(0.25, 0.12, 0.04))
+	draw_string(ThemeDB.fallback_font, Vector2(sign_rect.position.x, sign_rect.end.y - 5), "SHOP",
+			HORIZONTAL_ALIGNMENT_CENTER, sign_rect.size.x, 20, Color(0.25, 0.12, 0.04))
 
-	# Lantern on a hook.
-	draw_line(lamp + Vector2(0, -30), lamp + Vector2(0, -14), Color(0.2, 0.2, 0.2), 3.0)
-	draw_rect(Rect2(lamp + Vector2(-12, -14), Vector2(24, 30)), Color(0.2, 0.2, 0.22))
-	draw_rect(Rect2(lamp + Vector2(-8, -10), Vector2(16, 22)), GLOW.lightened(0.3 * flicker))
-
-	# Crates beside the stall.
-	for c: Rect2 in [Rect2(top_left.x + 16, floor_y - 56, 56, 56), Rect2(top_left.x + 28, floor_y - 96, 40, 40),
-			Rect2(top_left.x + size.x - 76, floor_y - 52, 60, 52)]:
-		draw_rect(c, WOOD_DARK)
-		draw_rect(c.grow(-5), WOOD)
-		draw_line(c.position + Vector2(5, 5), c.end - Vector2(5, 5), WOOD_DARK, 4.0)
+	# Lantern on the left post.
+	draw_rect(Rect2(lamp + Vector2(-7, -9), Vector2(14, 18)), Color(0.2, 0.2, 0.22))
+	draw_rect(Rect2(lamp + Vector2(-4, -6), Vector2(8, 12)), GLOW.lightened(0.3 * flicker))
 
 
 func _draw_gear(at: Vector2, r: float, color: Color) -> void:
