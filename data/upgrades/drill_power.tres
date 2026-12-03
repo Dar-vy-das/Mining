@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"drill_power"
+display_name = "Drill Bit"
+description = "+3 drill power per level: fewer hits per block, less fuel."
+order = 1
+color = Color(1, 0.55, 0.2, 1)
+stat = &"drill_power"
+add = 3.0
+mult = 0.0
+costs = PackedInt32Array(150, 300, 550, 950, 1600)
+needs_fuel = false

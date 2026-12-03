@@ -1,5 +1,6 @@
 extends Node
-## Autoload "Run": state of the current run (depth, time, money, artifacts, outcome).
+## Autoload "Run": state of the current run (depth, time, money, artifacts,
+## shop upgrades, outcome).
 ## Reset at the start of every run by the game scene.
 
 signal ended(reason: String)
@@ -17,6 +18,8 @@ var money := 0
 var money_earned := 0
 ## Artifacts dug up this run; each one grants a skill pick.
 var artifacts := 0
+## Shop parts bought this run: UpgradeData.id -> level.
+var upgrades: Dictionary = {}
 var end_reason := ""
 
 
@@ -30,6 +33,7 @@ func reset(run_seed: int = 0) -> void:
 	money = 0
 	money_earned = 0
 	artifacts = 0
+	upgrades.clear()
 	money_changed.emit(money)
 	artifacts_changed.emit(artifacts)
 
@@ -58,6 +62,10 @@ func spend_money(amount: int) -> bool:
 	money -= amount
 	money_changed.emit(money)
 	return true
+
+
+func upgrade_level(id: StringName) -> int:
+	return upgrades.get(id, 0)
 
 
 func add_artifact(amount: int = 1) -> void:

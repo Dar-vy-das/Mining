@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://scripts/game/game.gd" id="1_game"]
 [ext_resource type="Script" path="res://scripts/world/terrain.gd" id="2_terrain"]
@@ -9,6 +9,8 @@
 [ext_resource type="Script" path="res://scripts/ui/skill_pick_screen.gd" id="7_skill_pick"]
 [ext_resource type="Script" path="res://scripts/ui/game_over_screen.gd" id="8_game_over"]
 [ext_resource type="Script" path="res://scripts/world/dig_edges.gd" id="9_dig_edges"]
+[ext_resource type="Script" path="res://scripts/world/shops.gd" id="10_shops"]
+[ext_resource type="Script" path="res://scripts/ui/shop_screen.gd" id="11_shop_screen"]
 
 [node name="Game" type="Node2D"]
 script = ExtResource("1_game")
@@ -18,6 +20,9 @@ script = ExtResource("2_terrain")
 
 [node name="DigEdges" type="Node2D" parent="."]
 script = ExtResource("9_dig_edges")
+
+[node name="Shops" type="Node2D" parent="."]
+script = ExtResource("10_shops")
 
 [node name="Player" parent="." instance=ExtResource("4_player")]
 
@@ -32,6 +37,9 @@ script = ExtResource("5_skills")
 
 [node name="SkillPickScreen" type="CanvasLayer" parent="."]
 script = ExtResource("7_skill_pick")
+
+[node name="ShopScreen" type="CanvasLayer" parent="."]
+script = ExtResource("11_shop_screen")
 
 [node name="GameOverScreen" type="CanvasLayer" parent="."]
 script = ExtResource("8_game_over")

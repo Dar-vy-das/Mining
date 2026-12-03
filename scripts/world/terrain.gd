@@ -15,6 +15,8 @@ signal rows_generated(up_to_row: int)
 signal cell_changed(cell: Vector2i)
 ## Rows above `to_row` were removed.
 signal rows_pruned(to_row: int)
+## A shop cave was carved; `rect` is its open interior in cells.
+signal shop_placed(rect: Rect2i)
 
 ## Chunk edge in blocks. 16 x 80 px = 1280 px: the 720 x 1558 portrait view
 ## (9 x ~20 blocks) spans at most 2 x 3 chunks, the 48-wide world is 3 chunks
@@ -46,6 +48,13 @@ const FUEL_FIRST_ROW := 6
 const FUEL_MARGIN := 1.25
 ## Most a trip between caches can be: an artifact can push a cache one row up.
 const FUEL_MAX_GAP := FUEL_ROW_SPACING + 1
+## Shop caves: a SHOP_WIDTH x SHOP_HEIGHT pocket centred on a fuel column
+## (so digging down a fuel column always passes through them), the first
+## with its top at SHOP_FIRST_ROW, then one every SHOP_SPACING rows.
+const SHOP_FIRST_ROW := 24
+const SHOP_SPACING := 60
+const SHOP_HALF_WIDTH := 3
+const SHOP_HEIGHT := 4
 
 ## Per-block data, keyed by Block.
 ##   health: drill hits (of 1 damage) to break it; each hit costs fuel. <= 0: unbreakable.  material: soil / rock / crystal / ore (per-material stats).
@@ -98,6 +107,8 @@ const BLOCK_DATA := {
 const SPAWN_CAVE_HALF_WIDTH := 4
 
 var biomes: Array[BiomeData] = []
+## Open interiors of the shop caves currently generated (not yet pruned).
+var shops: Array[Rect2i] = []
 
 var _rng := RandomNumberGenerator.new()
 var _noise := FastNoiseLite.new()
@@ -105,6 +116,7 @@ var _seed := 0
 var _generated_to := 0  # first row not generated yet (a chunk boundary)
 var _pruned_to := 0     # first row not pruned yet (a chunk boundary)
 var _next_artifact := Vector2i.ZERO  # cell of the next artifact on the trail
+var _next_shop := 0  # index of the next shop cave to carve
 var _damage: Dictionary = {}  # Vector2i -> damage dealt so far (kept until the block breaks)
 var _background := Node2D.new()
 var _overlay := Node2D.new()
@@ -133,6 +145,8 @@ func setup(world_seed: int) -> void:
 	_generated_to = -ceiling_rows
 	_pruned_to = -ceiling_rows
 	_damage.clear()
+	shops.clear()
+	_next_shop = 0
 	_next_artifact = Vector2i(int(width / 2.0), ARTIFACT_FIRST_ROW)
 	ensure_generated(40)
 	_carve_spawn_cave()
@@ -148,6 +162,7 @@ func ensure_generated(row: int) -> void:
 			_generate_chunk(Vector2i(chunk_x, chunk_y))
 		_generated_to += CHUNK_SIZE
 		_place_artifacts()
+		_place_shops()
 	_background.queue_redraw()
 	rows_generated.emit(_generated_to)
 
@@ -228,6 +243,18 @@ func health(cell: Vector2i) -> int:
 ## Depth in metres (blocks below the surface) at a world position.
 func depth_at(global_pos: Vector2) -> int:
 	return maxi(0, cell_at(global_pos).y + 1)
+
+
+## Index in `shops` of the shop cave containing cell, or -1.
+func shop_at(cell: Vector2i) -> int:
+	for i in shops.size():
+		if shops[i].has_point(cell):
+			return i
+	return -1
+
+
+func is_shop_cell(cell: Vector2i) -> bool:
+	return shop_at(cell) != -1
 
 
 func spawn_cell() -> Vector2i:
@@ -362,6 +389,56 @@ func _place_artifacts() -> void:
 		if is_fuel_cache(_next_artifact):
 			set_cell(_next_artifact + Vector2i.UP, 0, Vector2i(Block.FUEL, 0))
 		_next_artifact = _next_trail_cell(_next_artifact)
+
+
+## Carves every shop cave whose floor (and the row below) is generated.
+func _place_shops() -> void:
+	while SHOP_FIRST_ROW + _next_shop * SHOP_SPACING + SHOP_HEIGHT + 1 < _generated_to:
+		var top := SHOP_FIRST_ROW + _next_shop * SHOP_SPACING
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([_seed, &"shop", _next_shop])
+		_next_shop += 1
+		var columns: Array[int] = []
+		for x in range(1 + SHOP_HALF_WIDTH, width - 1 - SHOP_HALF_WIDTH):
+			if is_fuel_column(x) and not _has_artifact(Rect2i(x - SHOP_HALF_WIDTH, top - 1,
+					SHOP_HALF_WIDTH * 2 + 1, SHOP_HEIGHT + 3)):
+				columns.append(x)
+		if columns.is_empty():
+			continue
+		_carve_shop(Vector2i(columns[rng.randi_range(0, columns.size() - 1)], top))
+
+
+## A flat-floored room with rounded upper corners. A fuel cache that falls
+## inside it moves down into the floor, so the fuel column still never
+## needs more digging between caches than before.
+func _carve_shop(top_center: Vector2i) -> void:
+	var rect := Rect2i(top_center.x - SHOP_HALF_WIDTH, top_center.y, SHOP_HALF_WIDTH * 2 + 1, SHOP_HEIGHT)
+	var had_fuel := false
+	for y in range(rect.position.y, rect.end.y):
+		for x in range(rect.position.x, rect.end.x):
+			var cell := Vector2i(x, y)
+			had_fuel = had_fuel or get_block(cell) == Block.FUEL
+			var corner := y == rect.position.y and absi(x - top_center.x) == SHOP_HALF_WIDTH
+			if corner:
+				continue
+			if has_block(cell):
+				set_block(cell, -1)
+	for x in range(rect.position.x, rect.end.x):
+		var floor_cell := Vector2i(x, rect.end.y)
+		if not is_diggable(floor_cell):
+			set_block(floor_cell, Block.STONE)
+	if had_fuel:
+		set_block(Vector2i(top_center.x, rect.end.y), Block.FUEL)
+	shops.append(rect)
+	shop_placed.emit(rect)
+
+
+func _has_artifact(rect: Rect2i) -> bool:
+	for y in range(rect.position.y, rect.end.y):
+		for x in range(rect.position.x, rect.end.x):
+			if get_block(Vector2i(x, y)) == Block.ARTIFACT:
+				return true
+	return false
 
 
 ## Columns that guarantee fuel (see FUEL_COLUMN_SPACING). The spawn column is one.

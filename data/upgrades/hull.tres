@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"hull"
+display_name = "Armor Plating"
+description = "+40 max hull per level (repairs the added amount)."
+order = 2
+color = Color(0.45, 0.9, 0.45, 1)
+stat = &"max_hull"
+add = 40.0
+mult = 0.0
+costs = PackedInt32Array(100, 200, 380, 700, 1200)
+needs_fuel = false

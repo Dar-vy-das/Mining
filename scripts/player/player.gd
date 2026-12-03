@@ -13,7 +13,7 @@ const NO_TARGET := Vector2i(1 << 30, 1 << 30)
 ## Landing faster than this (units/s) damages the hull.
 const SAFE_LANDING_SPEED := 1000.0
 const FALL_DAMAGE_PER_SPEED := 0.06
-## Seconds between drill hits. Each hit deals drill_damage() and costs fuel_per_hit.
+## Seconds between drill hits at drill_speed 1. Each hit deals drill_damage() and costs fuel_per_hit.
 const DRILL_TICK := 0.1
 
 @export var acceleration := 2400.0
@@ -28,6 +28,7 @@ var stats := StatBlock.new({
 	&"max_fuel": 100.0,
 	&"move_speed": 360.0,
 	&"drill_power": 10.0,  # damage per drill hit = (drill_power + dig_<material>) / 10
+	&"drill_speed": 1.0,   # drill hits per DRILL_TICK (shop upgrade)
 	&"fuel_per_hit": 1.0,  # fuel used by each drill hit
 	&"dig_soil": 0.0,      # extra drill power per material
 	&"dig_rock": 0.0,
@@ -117,6 +118,16 @@ func take_damage(amount: float, cause := "Hull destroyed") -> void:
 	if hull <= 0.0:
 		hull = 0.0
 		die(cause)
+
+
+## Fits one level of a shop part: adds its stat modifier. A bigger hull or
+## tank comes repaired / filled by the amount it grew.
+func apply_upgrade(data: UpgradeData) -> void:
+	var hull_before := max_hull()
+	var fuel_before := max_fuel()
+	stats.add_modifier(data.stat, data.add, data.mult, StringName("upgrade_" + data.id))
+	heal(max_hull() - hull_before)
+	add_fuel(max_fuel() - fuel_before)
 
 
 func heal(amount: float) -> void:
@@ -254,9 +265,15 @@ func _dig(cell: Vector2i, delta: float) -> void:
 		_dig_cell = cell
 		_drill_timer = 0.0
 	_drill_timer += delta
-	while _drill_timer >= DRILL_TICK and _dig_cell == cell and not is_dead:
-		_drill_timer -= DRILL_TICK
+	var tick := drill_interval()
+	while _drill_timer >= tick and _dig_cell == cell and not is_dead:
+		_drill_timer -= tick
 		_hit(cell)
+
+
+## Seconds between drill hits.
+func drill_interval() -> float:
+	return DRILL_TICK / maxf(0.1, stats.get_value(&"drill_speed"))
 
 
 ## One drill hit: costs fuel and deals drill_damage() to the block. Damage

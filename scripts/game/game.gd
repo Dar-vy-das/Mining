@@ -1,6 +1,7 @@
 extends Node2D
-## Gameplay scene: runs one dive. Wires terrain, worm, player, skills and UI,
-## awards money, offers a skill for every artifact and ends the run on death.
+## Gameplay scene: runs one dive. Wires terrain, worm, player, skills, shops
+## and UI, awards money, offers a skill for every artifact, opens the shop in
+## shop caves and ends the run on death.
 ## The worm takes one step toward the player for every cell the player moves.
 
 ## Rows generated ahead of the player.
@@ -18,15 +19,20 @@ const MENU_SCENE := "res://scenes/menu/start_screen.tscn"
 
 @onready var _terrain: Terrain = $Terrain
 @onready var _dig_edges: DigEdges = $DigEdges
+@onready var _shops: Shops = $Shops
 @onready var _worm: Worm = $Worm
 @onready var _player: Player = $Player
 @onready var _camera: Camera2D = $Player/Camera2D
 @onready var _skills: SkillManager = $SkillManager
 @onready var _hud = $HUD
 @onready var _skill_pick: SkillPickScreen = $SkillPickScreen
+@onready var _shop: ShopScreen = $ShopScreen
 @onready var _game_over: GameOverScreen = $GameOverScreen
 
 var _player_cell := Vector2i.ZERO
+## Shop cave (Terrain.shops index) the car is in, -1 outside. The shop
+## opens on entering one; leave the cave to be able to reopen it.
+var _in_shop := -1
 
 
 func _ready() -> void:
@@ -36,6 +42,7 @@ func _ready() -> void:
 	_skills.machine_id = _player.machine.id
 	_terrain.setup(Run.seed)
 	_dig_edges.setup(_terrain)
+	_shops.setup(_terrain)
 
 	_player.terrain = _terrain
 	_player.global_position = _terrain.spawn_position()
@@ -43,6 +50,7 @@ func _ready() -> void:
 	_worm.start(_terrain, _player_cell)
 	_skills.setup(_player, _terrain, Run.seed)
 	_skill_pick.skills = _skills
+	_shop.player = _player
 	_hud.bind(_player, _worm)
 
 	_camera.limit_left = int(_terrain.global_position.x)
@@ -74,6 +82,18 @@ func _physics_process(_delta: float) -> void:
 	_terrain.prune_above(mini(cell.y, _worm.head.y) - KEEP_BEHIND)
 	if _worm.has_caught(cell):
 		_player.die("Eaten by the worm")
+		return
+	_check_shop(cell)
+
+
+## Opens the shop once the car has landed inside a shop cave.
+func _check_shop(cell: Vector2i) -> void:
+	var shop := _terrain.shop_at(cell)
+	if shop == -1:
+		_in_shop = -1
+	elif shop != _in_shop and _player.is_on_floor() and not get_tree().paused:
+		_in_shop = shop
+		_shop.open()
 
 
 func _on_block_dug(payload: Dictionary) -> void:
@@ -105,6 +125,7 @@ func _on_block_dug(payload: Dictionary) -> void:
 
 func _on_run_ended(reason: String) -> void:
 	_skill_pick.close()
+	_shop.close()
 	get_tree().paused = true
 	Profile.record_run(Run.max_depth)
 	_game_over.show_result(reason, _skills.owned_skills().size())

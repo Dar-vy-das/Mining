@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"drill_speed"
+display_name = "Drill Motor"
+description = "Drill hits 25% faster per level."
+order = 0
+color = Color(0.35, 0.75, 1, 1)
+stat = &"drill_speed"
+add = 0.0
+mult = 0.25
+costs = PackedInt32Array(120, 250, 450, 800, 1400)
+needs_fuel = false

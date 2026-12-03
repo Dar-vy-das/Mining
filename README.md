@@ -4,7 +4,7 @@ A 2D mobile mining game made with Godot 4.7, targeting iOS and Android (other pl
 
 ## Run loop
 
-Core loop: **pick a machine → dig down → earn money from ores and crystals → follow the trail of artifacts, each one grants a skill → die → dive again from scratch.** There is no XP, no levelling and no permanent progression.
+Core loop: **pick a machine → dig down → earn money from ores and crystals → spend it on machine parts in shop caves → follow the trail of artifacts, each one grants a skill → die → dive again from scratch.** There is no XP, no levelling and no permanent progression.
 
 - **Machines** (`data/machines/`, `MachineData`): picked on the start screen (remembered in the profile). Each has its own stats, fuel use and item prices; skills can be limited to machines (`SkillData.machines`). Machines that don't use fuel never drain, have no fuel bar and get nothing from fuel caches.
   - **Basic:** 250 fuel tank, runs on fuel, refuels from fuel caches, **gold pays ×2** (including Goldsmith bonuses). All current skills are Basic-only.
@@ -13,6 +13,11 @@ Core loop: **pick a machine → dig down → earn money from ores and crystals �
 - **Fuel:** drains over time while idle/driving; **drilling costs fuel per hit** instead: the drill hits every 0.1 s, each hit costs 1 fuel (`fuel_per_hit`), so a 5-health block at 1 damage per hit = 5 fuel. Refill from red fuel caches in the ground.
 - **Fuel guarantee:** fuel only appears in **fuel columns** — every 8th column, starting with the spawn column (`Terrain.FUEL_*`). They have no caves or bedrock and a cache at least every 9 rows, and each cache refills enough to dig through the hardest rock of that depth to the next one, +25% (`Terrain.fuel_amount`: ~105 near the top, ~180 in granite layers). So it is always possible to survive on fuel by digging down a fuel column.
 - **Money:** mining an ore or crystal pays its value immediately (dirt, clay, stone and granite pay nothing). Money only lasts for the run; it is not kept afterwards.
+- **Shop caves** (`Terrain.SHOP_*`, drawn by `scripts/world/shops.gd`): a 7×4 room with a mole trader's stall, the first at 24 m, then every 60 m, always centred on a fuel column (so digging down a fuel column passes through every one; a fuel cache that would fall inside moves into the floor). Landing inside opens the shop (`ShopScreen`, game paused); leave the cave to reopen it. Parts (`data/upgrades/`, `UpgradeData`) have 5 levels each, last for the run only (`Run.upgrades`):
+  - **Drill Motor:** drill hits 25% faster per level (`drill_speed`) — $120 / 250 / 450 / 800 / 1400;
+  - **Drill Bit:** +3 drill power per level (fewer hits, less fuel) — $150 / 300 / 550 / 950 / 1600;
+  - **Armor Plating:** +40 max hull per level, repaired by the amount added — $100 / 200 / 380 / 700 / 1200;
+  - **Fuel Tank:** +75 tank per level, filled by the amount added; fuel machines only — $100 / 200 / 380 / 700 / 1200.
 - **Artifacts:** golden relic blocks forming a trail: the first is 4 m below the spawn, each next one 8–12 rows lower, straight down or on a 45° diagonal (`Terrain.ARTIFACT_*`) — roughly one every 10 m. Digging one opens the skill pick (3 cards, game paused); several at once queue up.
 - **Skills only change prices** and have no level limit:
   - one per ore/crystal: **+50% of its base price per level** (coal 10 → 15 → 20 → 25…), offered once the run has reached that item's depth (`min_depth`);
@@ -31,6 +36,7 @@ Core loop: **pick a machine → dig down → earn money from ores and crystals �
 ## Adding content
 
 - **Machine:** add a `MachineData` `.tres` to `data/machines/` (`id`, name, description, `order`, `color`, `uses_fuel`, `stats` overrides like `{&"max_fuel": 150.0}`, `item_value` like `{&"gold": 2.0}`). To give it skills, add its id to those skills' `machines`.
+- **Shop part:** add an `UpgradeData` `.tres` to `data/upgrades/` (`id`, name, description, `order`, `color`, `stat`, per-level `add` / `mult`, `costs` — one price per level — and `needs_fuel`).
 - **Skill:** add `data/skills/<id>.tres` with `effect = stat_bonus.gd`, `max_level = 0` (no limit), an optional `min_depth`, and `stat_modifiers`: flat `income_<item>` (e.g. `{"stat": &"income_gold", "add": 25.0, "mult": 0.0}`) or a percentage on `value_ore` / `value_crystal` / `value_all` (e.g. `"add": 0.0, "mult": 0.2`).
 - **Ore/crystal:** add an entry to `Items.DATA` (`scripts/items/items.gd`, with value and `min_depth`) and a block in `Terrain.BLOCK_DATA` with `"item"`.
 - **Biome:** add a `BiomeData` `.tres` to `data/biomes/` with a `start_depth`, block weights and cave threshold.
@@ -73,12 +79,12 @@ Open `project.godot` in Godot 4.7+.
 |---|---|
 | `addons/framework/` | Shared framework ([Dar-vy-das/Framework](https://github.com/Dar-vy-das/Framework)), git submodule |
 | `scenes/menu/start_screen.tscn` | Start screen: machine pick, records, start dive |
-| `scenes/game/game.tscn` | Gameplay scene (terrain, worm, player, skills, HUD) |
+| `scenes/game/game.tscn` | Gameplay scene (terrain, shops, worm, player, skills, HUD, shop screen) |
 | `scenes/player/player.tscn` | Mining car |
 | `scenes/ui/hud.tscn` | HUD: depth, money, artifacts, hull, fuel, worm distance |
-| `data/` | Biomes and skills (`.tres`), loaded automatically |
+| `data/` | Biomes, machines, skills and shop parts (`.tres`), loaded automatically |
 | `scripts/` | Game-specific GDScript (`world/terrain.gd`, `player/player.gd`, …) |
-| `tests/` | Smoke test (movement, digging, fuel, ore/crystal generation, money from mining, machines, artifact trail and skill picks, block damage, spawn cave, chunks, dig edges, worm, records): `godot --headless res://tests/smoke_test.tscn` |
+| `tests/` | Smoke test (movement, digging, fuel, ore/crystal generation, money from mining, machines, artifact trail and skill picks, shop caves and upgrades, block damage, spawn cave, chunks, dig edges, worm, records): `godot --headless res://tests/smoke_test.tscn` |
 | `assets/` | Sprites, audio, fonts |
 
 ## Working on the framework

@@ -21,6 +21,7 @@ func _ready() -> void:
 	var worm: Worm = game.get_node("Worm")
 	var skills: SkillManager = game.get_node("SkillManager")
 	var skill_pick: SkillPickScreen = game.get_node("SkillPickScreen")
+	var shop: ShopScreen = game.get_node("ShopScreen")
 	var game_over: GameOverScreen = game.get_node("GameOverScreen")
 	# The first artifact sits under the spawn; keep it out of the movement tests.
 	var first_artifact := Vector2i(int(terrain.width / 2.0), Terrain.ARTIFACT_FIRST_ROW)
@@ -171,7 +172,7 @@ func _ready() -> void:
 			var cell := Vector2i(x, y)
 			var block := terrain.get_block(cell)
 			if block == -1:
-				if y > 10:  # the test's own shaft is near the top
+				if y > 10 and not terrain.is_shop_cell(cell):  # the test's own shaft is near the top
 					worst = "x%d y%d is a cave" % [x, y]
 					break
 				continue
@@ -317,6 +318,60 @@ func _ready() -> void:
 	player.apply_machine(MachineData.find(&"basic"))
 	_check(player.uses_fuel, "switching back to Basic uses fuel again")
 
+	# --- Shop caves ---
+	var shops_ok := terrain.shops.size() >= 10
+	for i in terrain.shops.size():
+		var rect := terrain.shops[i]
+		var cx := rect.position.x + Terrain.SHOP_HALF_WIDTH
+		shops_ok = shops_ok and terrain.is_fuel_column(cx) and (rect.position.y - Terrain.SHOP_FIRST_ROW) % Terrain.SHOP_SPACING == 0
+		for y in range(rect.position.y + 1, rect.end.y):
+			for x in range(rect.position.x, rect.end.x):
+				shops_ok = shops_ok and not terrain.has_block(Vector2i(x, y))
+		for x in range(rect.position.x, rect.end.x):
+			shops_ok = shops_ok and terrain.is_diggable(Vector2i(x, rect.end.y))
+	_check(shops_ok, "shop caves every %d m on fuel columns, open inside with a diggable floor (%d in 720 m)" % [Terrain.SHOP_SPACING, terrain.shops.size()])
+	var parts := UpgradeData.load_all().map(func(u: UpgradeData) -> StringName: return u.id)
+	_check(parts == [&"drill_speed", &"drill_power", &"hull", &"fuel_tank"], "shop sells drill speed, drill power, hull and fuel tank %s" % str(parts))
+	var first_shop := terrain.shops[0]
+	player.global_position = terrain.cell_center(Vector2i(first_shop.position.x + Terrain.SHOP_HALF_WIDTH, first_shop.end.y - 1))
+	player.velocity = Vector2.ZERO
+	await _frames(10)
+	_check(shop.is_open() and get_tree().paused, "landing in a shop cave opens the shop and pauses")
+	Run.spend_money(Run.money)
+	_check(not shop.buy(shop.find(&"drill_power")) and Run.upgrade_level(&"drill_power") == 0, "can't buy parts without money")
+	Run.add_money(5000)
+	var cash := Run.money
+	var power0 := player.stats.get_value(&"drill_power")
+	_check(shop.buy(shop.find(&"drill_power")) and is_equal_approx(player.stats.get_value(&"drill_power"), power0 + 3.0) and Run.money == cash - 150, "Drill Bit: +3 drill power for $150")
+	var tick0 := player.drill_interval()
+	shop.buy(shop.find(&"drill_speed"))
+	_check(is_equal_approx(player.drill_interval(), tick0 / 1.25), "Drill Motor: hits 25%% faster (%.3f s)" % player.drill_interval())
+	player.take_damage(30.0)
+	var hull0 := player.hull
+	shop.buy(shop.find(&"hull"))
+	_check(is_equal_approx(player.max_hull(), 140.0) and is_equal_approx(player.hull, hull0 + 40.0), "Armor Plating: +40 max hull, repaired by 40")
+	var fuel0 := player.fuel
+	shop.buy(shop.find(&"fuel_tank"))
+	_check(is_equal_approx(player.max_fuel(), 325.0) and player.fuel > fuel0 + 74.0, "Fuel Tank: +75 tank, filled by 75")
+	var tank := shop.find(&"fuel_tank")
+	Run.add_money(100000)
+	while shop.buy(tank):
+		pass
+	_check(Run.upgrade_level(&"fuel_tank") == tank.max_level() and tank.cost(Run.upgrade_level(&"fuel_tank")) == -1, "parts stop at max level (%d)" % tank.max_level())
+	shop.close()
+	await _frames(10)
+	_check(not shop.is_open() and not get_tree().paused, "leaving the shop resumes, staying in the cave doesn't reopen it")
+	game._check_shop(Vector2i(0, -1000))
+	await _frames(3)
+	_check(shop.is_open(), "coming back into the cave reopens the shop")
+	shop.close()
+	var electric_shop := MachineData.new()
+	electric_shop.uses_fuel = false
+	player.machine = electric_shop
+	_check(not shop.upgrades().any(func(u: UpgradeData) -> bool: return u.id == &"fuel_tank"), "no fuel tank for machines without fuel")
+	player.machine = MachineData.find(&"basic")
+	await _frames(10)
+
 	# --- Damage ---
 	var hull_before := player.hull
 	player.take_damage(10.0)
@@ -350,6 +405,8 @@ func _ready() -> void:
 	_check(game_over.visible and get_tree().paused, "game over screen shown and game paused")
 	_check(Profile.runs == 1 and Profile.best_depth == Run.max_depth, "run recorded (best depth %d m)" % Profile.best_depth)
 	_check(not "money" in Profile and not "artifacts" in Profile and not "upgrades" in Profile, "nothing carries over between runs")
+	Run.reset()
+	_check(Run.upgrades.is_empty(), "shop upgrades reset with the run")
 
 	print("SMOKE TEST %s" % ("PASSED" if _failures == 0 else "FAILED (%d)" % _failures))
 	get_tree().paused = false
