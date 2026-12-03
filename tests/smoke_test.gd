@@ -380,15 +380,23 @@ func _ready() -> void:
 	# --- Worm ---
 	worm.active = true
 	var here := terrain.cell_at(player.global_position)
-	# Put the worm far up-left so the x and y rules are both visible.
-	worm.head = here + Vector2i(-10, -8)
+	# Put the worm far up and to the roomier side so the x and y rules are both visible.
+	var side := 1 if here.x > terrain.width / 2 else -1  # +1: worm starts to the left
+	worm.head = here + Vector2i(-10 * side, -8)
 	worm.turns = 0
 	var before := worm.head
+	var path_from := worm.path.size()
 	worm.on_player_moved(here + Vector2i.UP, here)
-	_check(worm.head == before + Vector2i(2, 0), "1st move: the worm goes 2 along x, not along y")
+	_check(worm.head == before + Vector2i(2 * side, 0), "1st move: the worm goes 2 along x, not along y")
 	worm.on_player_moved(here + Vector2i.UP, here)
-	_check(worm.head == before + Vector2i(4, 1), "2nd move: 2 along x and 1 row along y")
-	worm.head = here + Vector2i(-1, -6)
+	_check(worm.head == before + Vector2i(4 * side, 1), "2nd move: 2 along x and 1 row along y")
+	_check(worm.path.slice(0, 3) == [before + Vector2i(4 * side, 1), before + Vector2i(4 * side, 0), before + Vector2i(3 * side, 0)], "a turn moves along x first, then along y")
+	var straight := true
+	for i in worm.path.size() - 1:
+		var hop := worm.path[i] - worm.path[i + 1]
+		straight = straight and absi(hop.x) + absi(hop.y) <= 1
+	_check(straight and path_from > 0, "the worm never moves diagonally (%d path cells)" % worm.path.size())
+	worm.head = here + Vector2i(-side, -6)
 	worm.step_toward(here)
 	_check(worm.head.x == here.x, "with an x gap of 1 it moves just 1 along x")
 	worm.step_toward(here)

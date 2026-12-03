@@ -7,6 +7,8 @@ extends Node2D
 ## and eats every block it passes through (except the side walls). It starts
 ## off-screen to the left of the spawn cave; driving left reveals it.
 ## Touching its head (player cell inside the head square) kills the player.
+## It never moves diagonally: a turn is its x steps first, then its y step,
+## one cell at a time, and the drawn worm slides along that same path.
 
 const HEAD_SIZE := 5
 const HEAD_RADIUS := 2  # cells from the head's centre to its edge
@@ -16,8 +18,10 @@ const X_STEP := 2
 const Y_EVERY := 2
 ## Body segments (past head cells) drawn behind the head.
 const BODY_LENGTH := 14
-## How fast the drawn head glides to its logical cell, in cells per second.
+## How fast the drawn worm slides along its path, in cells per second.
 const GLIDE_SPEED := 10.0
+## Drawn lag (cells) beyond which the animation catches up faster.
+const MAX_LAG := 6.0
 const SKIN := Color(0.62, 0.5, 0.36)
 const SKIN_DARK := Color(0.42, 0.32, 0.22)
 const MOUTH := Color(0.22, 0.05, 0.05)
@@ -34,11 +38,13 @@ var head := Vector2i.ZERO
 var turns := 0
 ## Past head cells, newest first (body segments).
 var body: Array[Vector2i] = []
+## Every cell the head has passed through, newest first, each next to the
+## one before (no diagonal hops). The drawn worm follows it.
+var path: Array[Vector2i] = []
 
 var _terrain: Terrain
 var _target_cell := Vector2i.ZERO
-var _head_pos := Vector2.ZERO  # drawn head position (glides toward head)
-var _body_pos: Array[Vector2] = []
+var _lag := 0.0  # cells the drawn head is behind `head`, along `path`
 var _direction := Vector2.RIGHT
 var _time := 0.0
 
@@ -63,10 +69,9 @@ func start(terrain: Terrain, target_cell: Vector2i) -> void:
 		body.append(head + Vector2i(-(i + 1), 0))
 	for x in range(head.x, target_cell.x - Terrain.SPAWN_CAVE_HALF_WIDTH + 1):
 		_terrain.carve(Vector2i(x, head.y), HEAD_RADIUS)
-	_head_pos = _head_target()
-	_body_pos.clear()
-	for cell in body:
-		_body_pos.append(_cell_pos(cell))
+	path = [head]
+	path.append_array(body)
+	_lag = 0.0
 	_direction = Vector2.RIGHT
 	queue_redraw()
 
@@ -104,6 +109,28 @@ func _move_to(next: Vector2i) -> void:
 		body.pop_back()
 	head = next
 	_terrain.carve(head, HEAD_RADIUS)
+	_record_path(next)
+
+
+## Adds the new head cell to `path`, filling any jump (e.g. the head set
+## directly) with straight x-then-y cells so the path never goes diagonal.
+func _record_path(cell: Vector2i) -> void:
+	var last := path[0] if path else cell
+	var steps: Array[Vector2i] = []
+	while last.x != cell.x:
+		last.x += signi(cell.x - last.x)
+		steps.append(last)
+	while last.y != cell.y:
+		last.y += signi(cell.y - last.y)
+		steps.append(last)
+	if steps.is_empty():
+		steps.append(cell)
+	for step in steps:
+		path.push_front(step)
+	_lag += steps.size()
+	var keep := BODY_LENGTH + 2 + ceili(_lag)
+	if path.size() > keep:
+		path.resize(keep)
 
 
 ## Cells of free space between the head's edge and `cell` (0 = touching).
@@ -121,8 +148,14 @@ func _clamp_x(x: int) -> int:
 	return clampi(x, 1 + HEAD_RADIUS, _terrain.width - 2 - HEAD_RADIUS)
 
 
-func _head_target() -> Vector2:
-	return _cell_pos(head)
+## Drawn position `at` cells back along the path (0 = head's cell),
+## interpolating between neighbouring path cells.
+func _path_pos(at: float) -> Vector2:
+	if path.is_empty():
+		return _cell_pos(head)
+	var i := clampi(floori(at), 0, path.size() - 1)
+	var j := mini(i + 1, path.size() - 1)
+	return _cell_pos(path[i]).lerp(_cell_pos(path[j]), clampf(at - i, 0.0, 1.0))
 
 
 func _cell_pos(cell: Vector2i) -> Vector2:
@@ -133,13 +166,14 @@ func _process(delta: float) -> void:
 	if _terrain == null:
 		return
 	_time += delta
-	var glide := GLIDE_SPEED * Terrain.BLOCK_SIZE * delta
-	_head_pos = _head_pos.move_toward(_head_target(), glide)
-	while _body_pos.size() < body.size():
-		_body_pos.append(_body_pos.back() if _body_pos else _head_pos)
-	_body_pos.resize(body.size())
-	for i in body.size():
-		_body_pos[i] = _body_pos[i].move_toward(_cell_pos(body[i]), glide)
+	if path.is_empty() or path[0] != head:
+		_record_path(head)
+	var speed := GLIDE_SPEED * maxf(1.0, _lag / MAX_LAG)
+	_lag = maxf(0.0, _lag - speed * delta)
+	# Mouth faces the way the drawn head is sliding along the path.
+	var i := clampi(floori(_lag), 0, path.size() - 2)
+	if path.size() > 1 and path[i] != path[i + 1]:
+		_direction = Vector2(path[i] - path[i + 1])
 	queue_redraw()
 
 
@@ -149,20 +183,21 @@ func _draw() -> void:
 	var block := float(Terrain.BLOCK_SIZE)
 	var radius := HEAD_SIZE * block / 2.0
 	# Body: tail first so nearer segments overlap it, tapering toward the tail.
-	for i in range(_body_pos.size() - 1, -1, -1):
+	for i in range(BODY_LENGTH - 1, -1, -1):
 		var t := float(i + 1) / (BODY_LENGTH + 1)
 		var r := radius * lerpf(0.95, 0.55, t)
-		var p := _body_pos[i]
+		var p := _path_pos(_lag + i + 1)
 		draw_circle(p, r, SKIN_DARK)
 		draw_circle(p, r * 0.88, SKIN.darkened(0.12 * t))
 		# Ring ridges.
 		draw_arc(p, r * 0.7, 0.0, TAU, 24, SKIN_DARK, 4.0)
 	# Head.
-	draw_circle(_head_pos, radius, SKIN_DARK)
-	draw_circle(_head_pos, radius * 0.92, SKIN)
+	var head_pos := _path_pos(_lag)
+	draw_circle(head_pos, radius, SKIN_DARK)
+	draw_circle(head_pos, radius * 0.92, SKIN)
 	# Open, pulsing mouth facing the direction of travel, ringed with teeth.
 	var chew := 0.5 + 0.5 * sin(_time * 7.0)
-	var mouth_center := _head_pos + _direction * radius * 0.25
+	var mouth_center := head_pos + _direction * radius * 0.25
 	var mouth_r := radius * lerpf(0.55, 0.68, chew)
 	draw_circle(mouth_center, mouth_r + 6.0, SKIN_DARK)
 	draw_circle(mouth_center, mouth_r, MOUTH)
