@@ -331,7 +331,7 @@ func _ready() -> void:
 			shops_ok = shops_ok and terrain.is_diggable(Vector2i(x, rect.end.y))
 	_check(shops_ok, "shop caves every %d m on fuel columns, open inside with a diggable floor (%d in 720 m)" % [Terrain.SHOP_SPACING, terrain.shops.size()])
 	var parts := UpgradeData.load_all().map(func(u: UpgradeData) -> StringName: return u.id)
-	_check(parts == [&"drill_speed", &"drill_power", &"hull", &"fuel_tank"], "shop sells drill speed, drill power, hull and fuel tank %s" % str(parts))
+	_check(parts == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup"], "shop sells drill power, hull, fuel tank and fuel pickup %s" % str(parts))
 	var first_shop := terrain.shops[0]
 	player.global_position = terrain.cell_center(Vector2i(first_shop.position.x + Terrain.SHOP_HALF_WIDTH, first_shop.end.y - 1))
 	player.velocity = Vector2.ZERO
@@ -343,9 +343,13 @@ func _ready() -> void:
 	var cash := Run.money
 	var power0 := player.stats.get_value(&"drill_power")
 	_check(shop.buy(shop.find(&"drill_power")) and is_equal_approx(player.stats.get_value(&"drill_power"), power0 + 3.0) and Run.money == cash - 150, "Drill Bit: +3 drill power for $150")
-	var tick0 := player.drill_interval()
-	shop.buy(shop.find(&"drill_speed"))
-	_check(is_equal_approx(player.drill_interval(), tick0 / 1.25), "Drill Motor: hits 25%% faster (%.3f s)" % player.drill_interval())
+	_check(not "drill_speed" in player.stats._base, "no drill speed stat (the game is turn-based)")
+	shop.buy(shop.find(&"fuel_pickup"))
+	player.fuel = 10.0
+	var can := terrain.cell_at(player.global_position) + Vector2i(0, 6)
+	terrain.set_block(can, Terrain.Block.FUEL)
+	terrain.remove_block(can, &"skill")
+	_check(is_equal_approx(player.fuel, 10.0 + terrain.fuel_amount(can.y) + 20.0), "Fuel Pump: fuel cans give a fixed +20 more (%.0f + 20)" % terrain.fuel_amount(can.y))
 	player.take_damage(30.0)
 	var hull0 := player.hull
 	shop.buy(shop.find(&"hull"))

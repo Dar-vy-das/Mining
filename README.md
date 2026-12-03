@@ -14,10 +14,10 @@ Core loop: **pick a machine → dig down → earn money from ores and crystals �
 - **Fuel guarantee:** fuel only appears in **fuel columns** — every 8th column, starting with the spawn column (`Terrain.FUEL_*`). They have no caves or bedrock and a cache at least every 9 rows, and each cache refills enough to dig through the hardest rock of that depth to the next one, +25% (`Terrain.fuel_amount`: ~105 near the top, ~180 in granite layers). So it is always possible to survive on fuel by digging down a fuel column.
 - **Money:** mining an ore or crystal pays its value immediately (dirt, clay, stone and granite pay nothing). Money only lasts for the run; it is not kept afterwards.
 - **Shop caves** (`Terrain.SHOP_*`, drawn by `scripts/world/shops.gd`): a small 3×2 pocket with a compact mole trader's stall, the first at 8 m, then every 30 m, always centred on a fuel column (so digging down a fuel column passes through every one; a fuel cache that would fall inside moves into the floor). Landing inside opens the shop (`ShopScreen`, game paused); leave the cave to reopen it. Parts (`data/upgrades/`, `UpgradeData`) have 5 levels each, last for the run only (`Run.upgrades`):
-  - **Drill Motor:** drill hits 25% faster per level (`drill_speed`) — $120 / 250 / 450 / 800 / 1400;
   - **Drill Bit:** +3 drill power per level (fewer hits, less fuel) — $150 / 300 / 550 / 950 / 1600;
   - **Armor Plating:** +40 max hull per level, repaired by the amount added — $100 / 200 / 380 / 700 / 1200;
-  - **Fuel Tank:** +75 tank per level, filled by the amount added; fuel machines only — $100 / 200 / 380 / 700 / 1200.
+  - **Fuel Tank:** +75 tank per level, filled by the amount added; fuel machines only — $100 / 200 / 380 / 700 / 1200;
+  - **Fuel Pump:** every fuel can gives a fixed +20 fuel per level on top of its depth-based amount (`fuel_pickup`); fuel machines only — $100 / 200 / 380 / 700 / 1200.
 - **Artifacts:** golden relic blocks forming a trail: the first is 4 m below the spawn, each next one 8–12 rows lower, straight down or on a 45° diagonal (`Terrain.ARTIFACT_*`) — roughly one every 10 m. Digging one opens the skill pick (3 cards, game paused); several at once queue up.
 - **Skills only change prices** and have no level limit:
   - one per ore/crystal: **+50% of its base price per level** (coal 10 → 15 → 20 → 25…), offered once the run has reached that item's depth (`min_depth`);

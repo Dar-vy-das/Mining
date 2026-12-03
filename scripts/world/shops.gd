@@ -75,10 +75,10 @@ func _draw_shop(rect: Rect2i) -> void:
 		var at := Vector2(wall.position.x + 10 + (wall.size.x - 20) * (k + 0.5) / icons, shelf_y)
 		draw_set_transform(at, 0.0, Vector2.ONE * 0.55)
 		match k:
-			0: _draw_gear(Vector2(0, -20), 16, Color(0.35, 0.75, 1))
-			1: _draw_drill_bit(Vector2.ZERO, Color(1, 0.55, 0.2))
+			0: _draw_drill_bit(Vector2.ZERO, Color(1, 0.55, 0.2))
+			1: _draw_plate(Vector2.ZERO, Color(0.45, 0.9, 0.45))
 			2: _draw_can(Vector2.ZERO, Color(0.95, 0.3, 0.25))
-			3: _draw_plate(Vector2.ZERO, Color(0.45, 0.9, 0.45))
+			3: _draw_drop(Vector2.ZERO, Color(1, 0.75, 0.2))
 	draw_set_transform(Vector2.ZERO)
 
 	# Shopkeeper: a small mole in goggles behind the counter (right tile).
@@ -127,12 +127,14 @@ func _draw_shop(rect: Rect2i) -> void:
 	draw_rect(Rect2(lamp + Vector2(-4, -6), Vector2(8, 12)), GLOW.lightened(0.3 * flicker))
 
 
-func _draw_gear(at: Vector2, r: float, color: Color) -> void:
-	for k in 8:
-		var dir := Vector2.from_angle(TAU * k / 8.0)
-		draw_line(at, at + dir * (r + 6), color.darkened(0.3), 8.0)
-	draw_circle(at, r, color)
-	draw_circle(at, r * 0.4, color.darkened(0.5))
+func _draw_drop(base: Vector2, color: Color) -> void:
+	draw_circle(base + Vector2(0, -14), 13, color.darkened(0.35))
+	draw_colored_polygon(PackedVector2Array([base + Vector2(-12, -18), base + Vector2(12, -18),
+			base + Vector2(0, -44)]), color.darkened(0.35))
+	draw_circle(base + Vector2(0, -14), 10, color)
+	draw_colored_polygon(PackedVector2Array([base + Vector2(-9, -18), base + Vector2(9, -18),
+			base + Vector2(0, -39)]), color)
+	draw_circle(base + Vector2(-4, -17), 3, Color(1, 1, 1, 0.8))
 
 
 func _draw_drill_bit(base: Vector2, color: Color) -> void:

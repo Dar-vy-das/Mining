@@ -13,7 +13,7 @@ const NO_TARGET := Vector2i(1 << 30, 1 << 30)
 ## Landing faster than this (units/s) damages the hull.
 const SAFE_LANDING_SPEED := 1000.0
 const FALL_DAMAGE_PER_SPEED := 0.06
-## Seconds between drill hits at drill_speed 1. Each hit deals drill_damage() and costs fuel_per_hit.
+## Seconds between drill hits. Each hit deals drill_damage() and costs fuel_per_hit.
 const DRILL_TICK := 0.1
 
 @export var acceleration := 2400.0
@@ -28,7 +28,6 @@ var stats := StatBlock.new({
 	&"max_fuel": 100.0,
 	&"move_speed": 360.0,
 	&"drill_power": 10.0,  # damage per drill hit = (drill_power + dig_<material>) / 10
-	&"drill_speed": 1.0,   # drill hits per DRILL_TICK (shop upgrade)
 	&"fuel_per_hit": 1.0,  # fuel used by each drill hit
 	&"dig_soil": 0.0,      # extra drill power per material
 	&"dig_rock": 0.0,
@@ -36,6 +35,7 @@ var stats := StatBlock.new({
 	&"dig_ore": 0.0,
 	&"fuel_saving": 0.0,   # fuel per second saved on idle/drive/dig use
 	&"fall_damage": 1.0,   # fall damage multiplier
+	&"fuel_pickup": 0.0,   # extra fuel from every fuel can (shop upgrade)
 	&"fuel_per_soil": 0.0, # fuel gained per block of a material
 	&"fuel_per_rock": 0.0,
 	&"fuel_per_crystal": 0.0,
@@ -265,15 +265,9 @@ func _dig(cell: Vector2i, delta: float) -> void:
 		_dig_cell = cell
 		_drill_timer = 0.0
 	_drill_timer += delta
-	var tick := drill_interval()
-	while _drill_timer >= tick and _dig_cell == cell and not is_dead:
-		_drill_timer -= tick
+	while _drill_timer >= DRILL_TICK and _dig_cell == cell and not is_dead:
+		_drill_timer -= DRILL_TICK
 		_hit(cell)
-
-
-## Seconds between drill hits.
-func drill_interval() -> float:
-	return DRILL_TICK / maxf(0.1, stats.get_value(&"drill_speed"))
 
 
 ## One drill hit: costs fuel and deals drill_damage() to the block. Damage
