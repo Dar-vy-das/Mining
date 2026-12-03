@@ -389,16 +389,19 @@ func _ready() -> void:
 	worm.on_player_moved(here + Vector2i.UP, here)
 	_check(worm.head == before + Vector2i(2 * side, 0), "1st move: the worm goes 2 along x, not along y")
 	worm.on_player_moved(here + Vector2i.UP, here)
-	_check(worm.head == before + Vector2i(4 * side, 1), "2nd move: 2 along x and 1 row along y")
-	_check(worm.path.slice(0, 3) == [before + Vector2i(4 * side, 1), before + Vector2i(4 * side, 0), before + Vector2i(3 * side, 0)], "a turn moves along x first, then along y")
+	_check(worm.head == before + Vector2i(2 * side, 1), "2nd move: only 1 row along y, not along x")
+	worm.on_player_moved(here + Vector2i.UP, here)
+	_check(worm.head == before + Vector2i(4 * side, 1), "3rd move: 2 along x again, not along y")
 	var straight := true
 	for i in worm.path.size() - 1:
 		var hop := worm.path[i] - worm.path[i + 1]
 		straight = straight and absi(hop.x) + absi(hop.y) <= 1
 	_check(straight and path_from > 0, "the worm never moves diagonally (%d path cells)" % worm.path.size())
 	worm.head = here + Vector2i(-side, -6)
+	worm.turns = 0
 	worm.step_toward(here)
 	_check(worm.head.x == here.x, "with an x gap of 1 it moves just 1 along x")
+	worm.step_toward(here)
 	worm.step_toward(here)
 	_check(worm.head.x == here.x, "with no x gap it stays in the player's column")
 	_check(not terrain.has_block(worm.head) and not terrain.has_block(worm.head + Vector2i(Worm.HEAD_RADIUS, 0)), "the worm eats a %d-wide hole" % Worm.HEAD_SIZE)

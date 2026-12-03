@@ -1,19 +1,19 @@
 class_name Worm
 extends Node2D
 ## A giant worm chasing the player through the rock. It is turn-based: for
-## every cell the player moves (left, right or down) the worm moves toward the
-## player X_STEP cells along x (just 1 if the x gap is 1) and, every
-## Y_EVERY turns, 1 cell along y. Its head is HEAD_SIZE cells wide
+## every cell the player moves (left, right or down) the worm takes one turn
+## toward the player, moving either horizontally or vertically, never both:
+## every Y_EVERY-th turn 1 row along y, every other turn X_STEP cells along x
+## (just 1 if the x gap is 1, none in the player's column). Its head is HEAD_SIZE cells wide
 ## and eats every block it passes through (except the side walls). It starts
 ## off-screen to the left of the spawn cave; driving left reveals it.
 ## Touching its head (player cell inside the head square) kills the player.
-## It never moves diagonally: a turn is its x steps first, then its y step,
-## one cell at a time, and the drawn worm slides along that same path.
+## The drawn worm slides along its path one cell at a time (never diagonally).
 
 const HEAD_SIZE := 5
 const HEAD_RADIUS := 2  # cells from the head's centre to its edge
-## Per player move: cells along x (capped by the x gap). One row along y
-## every Y_EVERY moves.
+## Cells along x on a horizontal turn (capped by the x gap). Every Y_EVERY-th
+## turn is a vertical one: 1 row along y and nothing along x.
 const X_STEP := 2
 const Y_EVERY := 2
 ## Body segments (past head cells) drawn behind the head.
@@ -85,20 +85,22 @@ func on_player_moved(from: Vector2i, to: Vector2i) -> void:
 		step_toward(to)
 
 
-## One turn toward `cell`: up to X_STEP cells along x (never past the
-## player's column) and, every Y_EVERY turns, 1 row toward the player's row.
+## One turn toward `cell`, either vertical or horizontal: every Y_EVERY-th
+## turn 1 row toward the player's row, otherwise up to X_STEP cells along x
+## (never past the player's column).
 func step_toward(cell: Vector2i) -> void:
 	turns += 1
+	if turns % Y_EVERY == 0:
+		var dy := cell.y - head.y
+		if dy != 0:
+			_move_to(Vector2i(head.x, head.y + signi(dy)))
+			_direction = Vector2(0, signi(dy))
+		return
 	var dx := cell.x - head.x
-	var dir := Vector2(signi(dx), 0)
 	for i in mini(absi(dx), X_STEP):
 		_move_to(Vector2i(_clamp_x(head.x + signi(dx)), head.y))
-	var dy := cell.y - head.y
-	if dy != 0 and turns % Y_EVERY == 0:
-		_move_to(Vector2i(head.x, head.y + signi(dy)))
-		dir.y = signi(dy)
-	if dir != Vector2.ZERO:
-		_direction = dir.normalized()
+	if dx != 0:
+		_direction = Vector2(signi(dx), 0)
 
 
 func _move_to(next: Vector2i) -> void:
