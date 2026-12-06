@@ -137,8 +137,14 @@ func _on_block_dug(payload: Dictionary) -> void:
 		var value := Items.value_of(data.item, stats)
 		Run.add_money(value)
 		Fx.float_text(self, at, "+$%d" % value, Color(0.5, 1, 0.55))
+		Fx.float_text(self, at + Vector2(0, -42), Items.display_name(data.item), _readable(Items.color(data.item)), 28)
 		if data.has("gem"):
 			Fx.burst(self, at, 40.0, data.gem)
+
+
+## Lightens dark item colours (coal) so their name reads on dark tunnels.
+func _readable(color: Color) -> Color:
+	return color.lightened(0.5) if color.get_luminance() < 0.35 else color
 
 
 func _on_run_ended(reason: String) -> void:
