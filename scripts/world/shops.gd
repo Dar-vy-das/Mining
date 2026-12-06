@@ -3,6 +3,7 @@ extends Node2D
 ## Draws a trader's stall in every shop cave (Terrain.shops): plank wall,
 ## striped awning, SHOP sign, counter with parts, a mole shopkeeper and a
 ## flickering lantern. Sits behind the car. Placeholder art drawn in code.
+## A shop the worm eats (Terrain.shop_destroyed) vanishes in a burst of debris.
 
 const WOOD := Color(0.45, 0.28, 0.14)
 const WOOD_DARK := Color(0.28, 0.17, 0.08)
@@ -22,10 +23,20 @@ func setup(terrain: Terrain) -> void:
 	if not terrain.shop_placed.is_connected(_on_shops_changed):
 		terrain.shop_placed.connect(_on_shops_changed)
 		terrain.rows_pruned.connect(_on_shops_changed)
+		terrain.shop_destroyed.connect(_on_shop_destroyed)
 	queue_redraw()
 
 
 func _on_shops_changed(_arg: Variant = null) -> void:
+	queue_redraw()
+
+
+func _on_shop_destroyed(rect: Rect2i) -> void:
+	var b := float(Terrain.BLOCK_SIZE)
+	var center := _terrain.cell_center(rect.position) + (Vector2(rect.size) - Vector2.ONE) * b / 2.0
+	Fx.burst(self, center, b * 1.6, WOOD_LIGHT, 0.5)
+	Fx.burst(self, center + Vector2(-b * 0.6, 10), b * 0.8, AWNING_A, 0.4)
+	Fx.burst(self, center + Vector2(b * 0.6, -10), b * 0.8, GLOW, 0.4)
 	queue_redraw()
 
 

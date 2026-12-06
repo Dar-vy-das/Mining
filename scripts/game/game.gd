@@ -36,9 +36,11 @@ const SPEEDS: Array[float] = [1.0, 2.0, 4.0, 0.25, 0.5]
 @onready var _game_over: GameOverScreen = $GameOverScreen
 
 var _player_cell := Vector2i.ZERO
-## Shop cave (Terrain.shops index) the car is in, -1 outside. The shop
-## opens on entering one; leave the cave to be able to reopen it.
-var _in_shop := -1
+## Shop cave (its Terrain.shops rect) the car is in, NO_SHOP outside. The
+## shop opens on entering one; leave the cave to be able to reopen it.
+## Stored as the rect, not the index: the worm can destroy shops.
+const NO_SHOP := Rect2i(0, 0, 0, 0)
+var _in_shop := NO_SHOP
 ## Cheat: huge drill power (Dev panel).
 var _super_drill := false
 
@@ -71,6 +73,8 @@ func _ready() -> void:
 	_player.died.connect(Run.end)
 	_game_over.restart_requested.connect(_restart)
 	_game_over.menu_requested.connect(_to_menu)
+	_terrain.shop_destroyed.connect(func(rect: Rect2i) -> void:
+		Dev.print_line("The worm destroyed the shop at %d m" % rect.position.y))
 	_add_cheats()
 	Dev.print_line("Run started: machine %s, seed %d" % [_player.machine.id, Run.seed])
 
@@ -102,9 +106,9 @@ func _physics_process(_delta: float) -> void:
 func _check_shop(cell: Vector2i) -> void:
 	var shop := _terrain.shop_at(cell)
 	if shop == -1:
-		_in_shop = -1
-	elif shop != _in_shop and _player.is_on_floor() and not get_tree().paused:
-		_in_shop = shop
+		_in_shop = NO_SHOP
+	elif _terrain.shops[shop] != _in_shop and _player.is_on_floor() and not get_tree().paused:
+		_in_shop = _terrain.shops[shop]
 		_shop.open()
 
 

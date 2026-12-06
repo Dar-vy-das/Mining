@@ -17,6 +17,8 @@ signal cell_changed(cell: Vector2i)
 signal rows_pruned(to_row: int)
 ## A shop cave was carved; `rect` is its open interior in cells.
 signal shop_placed(rect: Rect2i)
+## A shop cave was eaten by the worm and is gone (no stall, no shop).
+signal shop_destroyed(rect: Rect2i)
 
 ## Chunk edge in blocks. 16 x 80 px = 1280 px: the 720 x 1558 portrait view
 ## (9 x ~20 blocks) spans at most 2 x 3 chunks, the 48-wide world is 3 chunks
@@ -315,10 +317,12 @@ func remove_block(cell: Vector2i, source: StringName = &"drill", direction := Ve
 
 
 ## Silently removes every block within `radius` cells (round shape) of
-## `center`, except the side walls. Used by the Worm; pays nothing.
+## `center`, except the side walls, and destroys any shop cave it reaches.
+## Used by the Worm; pays nothing.
 func carve(center: Vector2i, radius: int) -> void:
 	ensure_generated(center.y + radius + 1)
 	var reach := (radius + 0.5) * (radius + 0.5)
+	var hit_shops: Array[Rect2i] = []
 	for dy in range(-radius, radius + 1):
 		for dx in range(-radius, radius + 1):
 			var cell := center + Vector2i(dx, dy)
@@ -326,6 +330,12 @@ func carve(center: Vector2i, radius: int) -> void:
 				continue
 			if has_block(cell):
 				set_block(cell, -1)
+			var shop := shop_at(cell)
+			if shop != -1 and not hit_shops.has(shops[shop]):
+				hit_shops.append(shops[shop])
+	for rect in hit_shops:
+		shops.erase(rect)
+		shop_destroyed.emit(rect)
 
 
 # --- Generation & drawing ----------------------------------------------------

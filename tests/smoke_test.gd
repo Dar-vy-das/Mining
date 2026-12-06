@@ -429,6 +429,13 @@ func _ready() -> void:
 	_check(is_equal_approx(player.hull, hull_before - 10.0) and not player.is_dead, "damage reduces hull")
 
 	# --- Worm ---
+	var eaten_shop: Rect2i = terrain.shops[-1]
+	var eaten_cell := eaten_shop.position + Vector2i(Terrain.SHOP_HALF_WIDTH, 0)
+	var shop_count := terrain.shops.size()
+	worm.head = eaten_cell + Vector2i(-4, 0)
+	worm.turns = 0
+	worm.step_toward(eaten_cell)
+	_check(terrain.shops.size() == shop_count - 1 and not terrain.shops.has(eaten_shop) and terrain.shop_at(eaten_cell) == -1, "the worm destroys a shop it bites into")
 	worm.active = true
 	var here := terrain.cell_at(player.global_position)
 	# Put the worm far up and to the roomier side so the x and y rules are both visible.
