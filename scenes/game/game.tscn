@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://scripts/game/game.gd" id="1_game"]
 [ext_resource type="Script" path="res://scripts/world/terrain.gd" id="2_terrain"]
@@ -12,7 +12,6 @@
 [ext_resource type="Script" path="res://scripts/world/shops.gd" id="10_shops"]
 [ext_resource type="Script" path="res://scripts/ui/shop_screen.gd" id="11_shop_screen"]
 [ext_resource type="Script" path="res://scripts/fx/break_fx.gd" id="12_break_fx"]
-[ext_resource type="Script" path="res://scripts/world/darkness.gd" id="13_darkness"]
 
 [node name="Game" type="Node2D"]
 script = ExtResource("1_game")
@@ -35,10 +34,6 @@ script = ExtResource("3_worm")
 [node name="BreakFx" type="Node2D" parent="."]
 z_index = 3
 script = ExtResource("12_break_fx")
-
-[node name="Darkness" type="Node2D" parent="."]
-z_index = 4
-script = ExtResource("13_darkness")
 
 [node name="SkillManager" type="Node" parent="."]
 script = ExtResource("5_skills")

@@ -351,7 +351,7 @@ func _ready() -> void:
 	_check(shallowest.position.y >= 30, "no shop before 30 m (first at %d m)" % shallowest.position.y)
 	_check(shops_ok, "a shop cave every %d m in every %d columns, on fuel columns, open inside with a diggable floor (%d in 48 x 720 m)" % [Terrain.SHOP_SPACING, Terrain.SHOP_SEGMENT, in_strip.size()])
 	var parts := UpgradeData.load_all().map(func(u: UpgradeData) -> StringName: return u.id)
-	_check(parts == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup", &"headlights"], "shop sells drill power, hull, fuel tank, fuel pickup and headlights %s" % str(parts))
+	_check(parts == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup"], "shop sells drill power, hull, fuel tank and fuel pickup %s" % str(parts))
 	var first_shop := shallowest
 	player.global_position = terrain.cell_center(Vector2i(first_shop.position.x + Terrain.SHOP_HALF_WIDTH, first_shop.end.y - 1))
 	player.velocity = Vector2.ZERO
@@ -453,27 +453,6 @@ func _ready() -> void:
 	var hull_before := player.hull
 	player.take_damage(10.0)
 	_check(is_equal_approx(player.hull, hull_before - 10.0) and not player.is_dead, "damage reduces hull")
-
-	# --- Visibility ---
-	var darkness: Darkness = game.get_node("Darkness")
-	var eye := player.global_position
-	var b := float(Terrain.BLOCK_SIZE)
-	_check(darkness.vision() == 5.0, "the car sees 5 blocks (%.0f)" % darkness.vision())
-	_check(darkness.enabled and darkness.darkness_at(eye) == 0.0 and darkness.darkness_at(eye + Vector2(0, 3 * b)) == 0.0, "around the car is clear")
-	_check(darkness.darkness_at(eye + Vector2(0, 7 * b)) > 0.9, "beyond vision is dark")
-	var left_behind := eye + Vector2(0, 2 * b)
-	player.global_position += Vector2(0, -8 * b)
-	_check(darkness.darkness_at(left_behind) > 0.9, "ground the car moved away from goes dark again (no memory)")
-	player.global_position -= Vector2(0, -8 * b)
-	var edge_at := eye + Vector2(0, 5 * b)
-	var edge_dark := darkness.darkness_at(edge_at)
-	Run.add_money(100)
-	shop.buy(shop.find(&"headlights"))
-	_check(darkness.vision() == 6.0 and darkness.darkness_at(edge_at) < edge_dark, "Headlights: +1 vision (6 blocks), less dark at the old edge")
-	_cheat("Darkness")
-	_check(not darkness.enabled and not darkness.visible, "darkness cheat lifts the darkness")
-	_cheat("Darkness")
-	_check(darkness.enabled and darkness.visible, "and back on")
 
 	# --- Break effect ---
 	var break_fx: BreakFx = game.get_node("BreakFx")

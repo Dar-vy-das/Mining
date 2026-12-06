@@ -33,7 +33,6 @@ const SPEEDS: Array[float] = [1.0, 2.0, 4.0, 0.25, 0.5]
 @onready var _worm: Worm = $Worm
 @onready var _player: Player = $Player
 @onready var _break_fx: BreakFx = $BreakFx
-@onready var _darkness: Darkness = $Darkness
 @onready var _camera: Camera2D = $Player/Camera2D
 @onready var _skills: SkillManager = $SkillManager
 @onready var _hud = $HUD
@@ -63,7 +62,6 @@ func _ready() -> void:
 	_player.terrain = _terrain
 	_player.global_position = _terrain.spawn_position()
 	_player_cell = _terrain.cell_at(_player.global_position)
-	_darkness.setup(_player)
 	_worm.start(_terrain, _player_cell)
 	# After the worm's starting tunnel, so carving it throws no debris.
 	_break_fx.setup(_terrain)
@@ -74,11 +72,9 @@ func _ready() -> void:
 
 	_camera.limit_top = int(_terrain.top_y())
 	# The scene is drawn once before any _process runs: put the camera on the
-	# car and darken the view now, or the first frame blinks (camera at the
-	# world origin, no darkness).
+	# car now, or the first frame blinks (camera at the world origin).
 	_camera.reset_smoothing()
 	_camera.force_update_scroll()
-	_darkness.refresh()
 
 	Events.subscribe(&"block_dug", _on_block_dug)
 	Run.ended.connect(_on_run_ended)
@@ -194,8 +190,6 @@ func _add_cheats() -> void:
 	Dev.add_cheat(self, "Zoom in", func() -> void: _step_zoom(1), _zoom_text)
 	Dev.add_cheat(self, "Zoom reset", func() -> void: _set_zoom(1.0), _zoom_text)
 	Dev.add_cheat(self, "Game speed", _cycle_speed, func() -> String: return "x%s" % Engine.time_scale)
-	Dev.add_cheat(self, "Darkness", func() -> void: _darkness.enabled = not _darkness.enabled,
-		func() -> bool: return _darkness.enabled)
 	Dev.add_cheat(self, "God mode", func() -> void: _player.god_mode = not _player.god_mode,
 		func() -> bool: return _player.god_mode)
 	Dev.add_cheat(self, "Infinite fuel", func() -> void: _player.infinite_fuel = not _player.infinite_fuel,
