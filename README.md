@@ -17,8 +17,8 @@ Core loop: **pick a machine → dig down → earn money from ores and crystals �
   - **Drill Bit:** +3 drill power per level (fewer hits, less fuel) — $150 / 300 / 550 / 950 / 1600;
   - **Armor Plating:** +40 max hull per level, repaired by the amount added — $100 / 200 / 380 / 700 / 1200;
   - **Fuel Tank:** +75 tank per level, filled by the amount added; fuel machines only — $100 / 200 / 380 / 700 / 1200;
-  - **Headlights:** +1 block of vision through the fog per level — $100 / 200 / 380 / 700 / 1200;
-  - **Fuel Pump:** every fuel can gives a fixed +20 fuel per level on top of its depth-based amount (`fuel_pickup`); fuel machines only — $100 / 200 / 380 / 700 / 1200.
+  - **Fuel Pump:** every fuel can gives a fixed +20 fuel per level on top of its depth-based amount (`fuel_pickup`); fuel machines only — $100 / 200 / 380 / 700 / 1200;
+  - **Headlights:** +1 block of vision through the fog per level — $100 / 200 / 380 / 700 / 1200.
 - **Artifacts:** golden relic blocks scattered through the ground: the first is 4 m below the spawn, each next one 8–12 rows lower in a random column anywhere across the world (`Terrain.ARTIFACT_*`) — roughly one every 10 m. Digging one opens the skill pick (3 cards, game paused); several at once queue up.
 - **Skills only change prices** and have no level limit:
   - one per ore/crystal: **+50% of its base price per level** (coal 10 → 15 → 20 → 25…), offered once the run has reached that item's depth (`min_depth`);
