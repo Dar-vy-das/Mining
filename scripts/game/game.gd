@@ -13,6 +13,10 @@ const COLUMN_SNAP := 0.3
 ## Rows kept above the player (and the worm) before terrain is pruned.
 const KEEP_BEHIND := 24
 const MENU_SCENE := "res://scenes/menu/start_screen.tscn"
+## Cheat zoom: camera zoom range and step per button press.
+const ZOOM_MIN := 0.25
+const ZOOM_MAX := 3.0
+const ZOOM_STEP := 1.25
 
 ## 0 = random seed each run.
 @export var run_seed := 0
@@ -33,6 +37,8 @@ var _player_cell := Vector2i.ZERO
 ## Shop cave (Terrain.shops index) the car is in, -1 outside. The shop
 ## opens on entering one; leave the cave to be able to reopen it.
 var _in_shop := -1
+## Cheat: huge drill power (Dev panel).
+var _super_drill := false
 
 
 func _ready() -> void:
@@ -63,13 +69,17 @@ func _ready() -> void:
 	_player.died.connect(Run.end)
 	_game_over.restart_requested.connect(_restart)
 	_game_over.menu_requested.connect(_to_menu)
+	_add_cheats()
+	Dev.print_line("Run started: machine %s, seed %d" % [_player.machine.id, Run.seed])
 
 
 func _physics_process(_delta: float) -> void:
 	if Run.is_over:
 		return
 	var cell := _terrain.cell_at(_player.global_position)
-	_terrain.ensure_generated(cell.y + GENERATE_AHEAD)
+	# Zoomed out (cheat) shows more rows: generate and keep that much more.
+	var view_scale := 1.0 / minf(1.0, _camera.zoom.y)
+	_terrain.ensure_generated(cell.y + ceili(GENERATE_AHEAD * view_scale))
 	Run.update_depth(_terrain.depth_at(_player.global_position))
 	if cell.x != _player_cell.x:
 		var off_center := absf(_player.global_position.x - _terrain.cell_center(cell).x)
@@ -79,8 +89,8 @@ func _physics_process(_delta: float) -> void:
 		if _worm.active:
 			_worm.on_player_moved(_player_cell, cell)
 		_player_cell = cell
-	_terrain.prune_above(mini(cell.y, _worm.head.y) - KEEP_BEHIND)
-	if _worm.has_caught(cell):
+	_terrain.prune_above(mini(cell.y, _worm.head.y) - ceili(KEEP_BEHIND * view_scale))
+	if _worm.has_caught(cell) and not _player.god_mode:
 		_player.die("Eaten by the worm")
 		return
 	_check_shop(cell)
@@ -124,6 +134,7 @@ func _on_block_dug(payload: Dictionary) -> void:
 
 
 func _on_run_ended(reason: String) -> void:
+	Dev.print_line("Run ended at %d m: %s" % [Run.max_depth, reason])
 	_skill_pick.close()
 	_shop.close()
 	get_tree().paused = true
@@ -139,3 +150,61 @@ func _restart() -> void:
 func _to_menu() -> void:
 	get_tree().paused = false
 	get_tree().change_scene_to_file(MENU_SCENE)
+
+
+# --- Cheats (Dev panel, cheat builds only) -----------------------------------
+
+func _add_cheats() -> void:
+	Dev.add_cheat(self, "Zoom out", func() -> void: _set_zoom(_camera.zoom.x / ZOOM_STEP), _zoom_text)
+	Dev.add_cheat(self, "Zoom in", func() -> void: _set_zoom(_camera.zoom.x * ZOOM_STEP), _zoom_text)
+	Dev.add_cheat(self, "Zoom reset", func() -> void: _set_zoom(1.0), _zoom_text)
+	Dev.add_cheat(self, "God mode", func() -> void: _player.god_mode = not _player.god_mode,
+		func() -> bool: return _player.god_mode)
+	Dev.add_cheat(self, "Infinite fuel", func() -> void: _player.infinite_fuel = not _player.infinite_fuel,
+		func() -> bool: return _player.infinite_fuel)
+	Dev.add_cheat(self, "Freeze worm", func() -> void: _worm.active = not _worm.active,
+		func() -> bool: return not _worm.active)
+	Dev.add_cheat(self, "Super drill", _toggle_super_drill,
+		func() -> bool: return _super_drill)
+	Dev.add_cheat(self, "Refill hull & fuel", func() -> void:
+		_player.heal(_player.max_hull())
+		_player.add_fuel(_player.max_fuel()))
+	Dev.add_cheat(self, "+$1000", func() -> void: Run.add_money(1000))
+	Dev.add_cheat(self, "+1 artifact (skill)", func() -> void:
+		Run.add_artifact()
+		_skill_pick.enqueue())
+	Dev.add_cheat(self, "Open shop", func() -> void: _shop.open())
+	Dev.add_cheat(self, "Teleport down 10 m", func() -> void: _teleport_down(10))
+	Dev.add_cheat(self, "Teleport down 50 m", func() -> void: _teleport_down(50))
+	Dev.add_cheat(self, "Die", func() -> void: _player.die("Self-destruct (cheat)"))
+
+
+func _set_zoom(zoom: float) -> void:
+	zoom = clampf(zoom, ZOOM_MIN, ZOOM_MAX)
+	_camera.zoom = Vector2(zoom, zoom)
+
+
+func _zoom_text() -> String:
+	return "x%s" % String.num(_camera.zoom.x, 2)
+
+
+func _toggle_super_drill() -> void:
+	_super_drill = not _super_drill
+	if _super_drill:
+		_player.stats.add_modifier(&"drill_power", 1000.0, 0.0, &"cheat_drill")
+	else:
+		_player.stats.remove_source(&"cheat_drill")
+
+
+## Moves the car straight down `rows` cells into a cleared cell. The worm
+## doesn't take turns for it.
+func _teleport_down(rows: int) -> void:
+	if Run.is_over:
+		return
+	var cell := _terrain.cell_at(_player.global_position) + Vector2i(0, rows)
+	_terrain.ensure_generated(cell.y + GENERATE_AHEAD)
+	_terrain.set_block(cell, -1)
+	_player.global_position = _terrain.cell_center(cell)
+	_player.velocity = Vector2.ZERO
+	_player_cell = cell
+	_camera.reset_smoothing()

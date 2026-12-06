@@ -55,6 +55,9 @@ var fuel := 0.0
 var terrain: Terrain
 var facing := 1
 var is_dead := false
+## Cheats (Dev panel, cheat builds only): no hull damage / no fuel use.
+var god_mode := false
+var infinite_fuel := false
 
 var _is_digging := false
 var _dig_cell := NO_TARGET
@@ -109,7 +112,7 @@ func top_y() -> float:
 
 
 func take_damage(amount: float, cause := "Hull destroyed") -> void:
-	if is_dead or amount <= 0.0:
+	if is_dead or god_mode or amount <= 0.0:
 		return
 	hull -= amount
 	hull_changed.emit(hull, max_hull())
@@ -225,7 +228,7 @@ func _use_fuel(delta: float, dir: int) -> void:
 
 
 func _spend_fuel(amount: float) -> void:
-	if is_dead or not uses_fuel or amount <= 0.0:
+	if is_dead or not uses_fuel or infinite_fuel or amount <= 0.0:
 		return
 	fuel -= amount
 	fuel_changed.emit(maxf(fuel, 0.0), max_fuel())

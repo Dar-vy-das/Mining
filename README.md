@@ -42,6 +42,14 @@ Core loop: **pick a machine → dig down → earn money from ores and crystals �
 - **Biome:** add a `BiomeData` `.tres` to `data/biomes/` with a `start_depth`, block weights and cave threshold.
 - Useful events on the `Events` bus: `block_dug {cell, block, source, direction}`, `player_landed {impact_speed, fall_blocks, cell}`, `player_damaged {amount, hull, max_hull}`, `skill_acquired`.
 
+## Dev console & cheats
+
+Cheat builds only: debug builds, or exports with the custom `cheats` feature tag (`Dev.enabled`). Release builds show nothing.
+
+- Two barely visible buttons in the **bottom-left corner**: `>_` opens the **console**, `CHT` the **cheats** panel (backtick also toggles the console on desktop).
+- Console: `Dev.print_line("text")` from anywhere (no-op in release builds). Currently logs the build, run start (machine, seed) and end, and every cheat used.
+- Cheats are registered by the scene that owns them and vanish with it: `Dev.add_cheat(self, "Label", action, state)` (`state` returning a bool shows ON/OFF, anything else as text). The game scene (`scripts/game/game.gd`) adds: zoom out / in / reset (camera ×0.25–×3; terrain generation and pruning widen when zoomed out), god mode (no damage, worm can't eat you), infinite fuel, freeze worm, super drill, refill hull & fuel, +$1000, +1 artifact (skill pick), open shop, teleport down 10 / 50 m (worm doesn't take turns), die.
+
 ## Screen & scaling
 
 - Base viewport **720×1558** (iPhone 12 portrait aspect) with `canvas_items` stretch + `expand` aspect:
@@ -84,7 +92,7 @@ Open `project.godot` in Godot 4.7+.
 | `scenes/ui/hud.tscn` | HUD: depth, money, artifacts, hull, fuel, worm distance |
 | `data/` | Biomes, machines, skills and shop parts (`.tres`), loaded automatically |
 | `scripts/` | Game-specific GDScript (`world/terrain.gd`, `player/player.gd`, …) |
-| `tests/` | Smoke test (movement, digging, fuel, ore/crystal generation, money from mining, machines, artifact trail and skill picks, shop caves and upgrades, block damage, spawn cave, chunks, dig edges, worm, records): `godot --headless res://tests/smoke_test.tscn` |
+| `tests/` | Smoke test (movement, digging, fuel, ore/crystal generation, money from mining, machines, artifact trail and skill picks, shop caves and upgrades, block damage, spawn cave, chunks, dig edges, worm, cheats, records): `godot --headless res://tests/smoke_test.tscn` |
 | `assets/` | Sprites, audio, fonts |
 
 ## Working on the framework

@@ -376,6 +376,47 @@ func _ready() -> void:
 	player.machine = MachineData.find(&"basic")
 	await _frames(10)
 
+	# --- Dev console & cheats (debug builds) ---
+	_check(Dev.enabled, "dev tools are on in debug builds")
+	Dev.print_line("smoke test line")
+	_check(Dev._lines[-1].ends_with("smoke test line"), "console keeps printed lines")
+	Dev.toggle_cheats()
+	_check(Dev.is_cheats_open() and not Dev.is_console_open() and Dev._cheat_grid.get_child_count() == Dev._cheats.size(), "cheats panel lists the game's cheats (%d)" % Dev._cheats.size())
+	Dev.toggle_console()
+	_check(Dev.is_console_open() and not Dev.is_cheats_open(), "console opens and closes the cheats panel")
+	Dev.toggle_console()
+	var camera: Camera2D = player.get_node("Camera2D")
+	_cheat("Zoom out")
+	_check(camera.zoom.x < 1.0, "zoom out cheat (x%.2f)" % camera.zoom.x)
+	_cheat("Zoom in")
+	_cheat("Zoom in")
+	_check(camera.zoom.x > 1.0, "zoom in cheat (x%.2f)" % camera.zoom.x)
+	_cheat("Zoom reset")
+	_check(is_equal_approx(camera.zoom.x, 1.0), "zoom reset cheat")
+	_cheat("God mode")
+	var god_hull := player.hull
+	player.take_damage(50.0)
+	_check(player.god_mode and player.hull == god_hull, "god mode: no hull damage")
+	_cheat("God mode")
+	_cheat("Infinite fuel")
+	var cheat_fuel := player.fuel
+	await _frames(10)
+	_check(player.fuel == cheat_fuel, "infinite fuel: no fuel use")
+	_cheat("Infinite fuel")
+	var cheat_money := Run.money
+	_cheat("+$1000")
+	_check(Run.money == cheat_money + 1000, "money cheat")
+	_cheat("Super drill")
+	_check(player.stats.get_value(&"drill_power") >= 1000.0, "super drill cheat")
+	_cheat("Super drill")
+	_check(player.stats.get_value(&"drill_power") < 1000.0, "super drill turns off")
+	var tp_from := terrain.cell_at(player.global_position)
+	var tp_worm := worm.head
+	_cheat("Teleport down 10 m")
+	_check(terrain.cell_at(player.global_position) == tp_from + Vector2i(0, 10) and worm.head == tp_worm, "teleport down 10 m (the worm doesn't move)")
+	await _frames(20)
+	_check(not player.is_dead, "the car survives the teleport")
+
 	# --- Damage ---
 	var hull_before := player.hull
 	player.take_damage(10.0)
@@ -426,6 +467,15 @@ func _ready() -> void:
 	print("SMOKE TEST %s" % ("PASSED" if _failures == 0 else "FAILED (%d)" % _failures))
 	get_tree().paused = false
 	get_tree().quit(1 if _failures else 0)
+
+
+## Presses the Dev panel cheat with this label.
+func _cheat(label: String) -> void:
+	for cheat in Dev._cheats:
+		if cheat.label == label:
+			Dev._run_cheat(cheat)
+			return
+	_check(false, "cheat '%s' exists" % label)
 
 
 func _check(ok: bool, what: String) -> void:

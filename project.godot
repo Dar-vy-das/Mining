@@ -19,6 +19,7 @@ config/features=PackedStringArray("4.7", "GL Compatibility")
 Events="*res://addons/framework/core/event_bus.gd"
 Run="*res://scripts/run/run_state.gd"
 Profile="*res://scripts/meta/profile.gd"
+Dev="*res://scripts/dev/dev_tools.gd"
 
 [display]
 
