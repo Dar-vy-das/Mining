@@ -92,6 +92,13 @@ func darkness_at(cell: Vector2i) -> float:
 
 
 func _process(_delta: float) -> void:
+	refresh()
+
+
+## Brings the fog up to date with the car and the camera now (called every
+## frame; the game also calls it once when the run starts, so the very first
+## frame is already fogged).
+func refresh() -> void:
 	if _player == null:
 		return
 	_reveal()

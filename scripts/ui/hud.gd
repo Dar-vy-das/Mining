@@ -26,6 +26,7 @@ func bind(player: Player, worm: Worm) -> void:
 	_on_hull_changed(player.hull, player.max_hull())
 	_on_fuel_changed(player.fuel, player.max_fuel())
 	_fuel_bar.visible = player.uses_fuel
+	_process(0.0)  # fill depth and worm distance before the first frame
 
 
 func _process(_delta: float) -> void:

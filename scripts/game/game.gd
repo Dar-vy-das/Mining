@@ -54,13 +54,14 @@ func _ready() -> void:
 	_terrain.setup(Run.seed)
 	_dig_edges.setup(_terrain)
 	_shops.setup(_terrain)
-	_break_fx.setup(_terrain)
 
 	_player.terrain = _terrain
 	_player.global_position = _terrain.spawn_position()
 	_player_cell = _terrain.cell_at(_player.global_position)
 	_fog.setup(_terrain, _player)
 	_worm.start(_terrain, _player_cell)
+	# After the worm's starting tunnel, so carving it throws no debris.
+	_break_fx.setup(_terrain)
 	_skills.setup(_player, _terrain, Run.seed)
 	_skill_pick.skills = _skills
 	_shop.player = _player
@@ -69,7 +70,12 @@ func _ready() -> void:
 	_camera.limit_left = int(_terrain.global_position.x)
 	_camera.limit_right = int(_terrain.global_position.x + _terrain.world_width())
 	_camera.limit_top = int(_terrain.top_y())
+	# The scene is drawn once before any _process runs: put the camera on the
+	# car and fog the view now, or the first frame blinks (camera at the
+	# world origin, no fog).
 	_camera.reset_smoothing()
+	_camera.force_update_scroll()
+	_fog.refresh()
 
 	Events.subscribe(&"block_dug", _on_block_dug)
 	Run.ended.connect(_on_run_ended)
