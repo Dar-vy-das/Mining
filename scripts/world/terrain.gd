@@ -56,8 +56,9 @@ const FUEL_MARGIN := 1.25
 const FUEL_MAX_GAP := FUEL_ROW_SPACING + 1
 ## Shop caves: a small (SHOP_HALF_WIDTH * 2 + 1) x SHOP_HEIGHT pocket centred on a fuel column
 ## (so digging down a fuel column always passes through them), the first
-## with its top at SHOP_FIRST_ROW, then one every SHOP_SPACING rows.
-const SHOP_FIRST_ROW := 8
+## with its top at SHOP_FIRST_ROW (minimum depth: no shop right at the start),
+## then one every SHOP_SPACING rows.
+const SHOP_FIRST_ROW := 30
 const SHOP_SPACING := 30
 const SHOP_HALF_WIDTH := 1
 const SHOP_HEIGHT := 2

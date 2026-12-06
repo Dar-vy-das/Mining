@@ -332,6 +332,7 @@ func _ready() -> void:
 				shops_ok = shops_ok and not terrain.has_block(Vector2i(x, y))
 		for x in range(rect.position.x, rect.end.x):
 			shops_ok = shops_ok and terrain.is_diggable(Vector2i(x, rect.end.y))
+	_check(terrain.shops[0].position.y >= 30, "no shop before 30 m (first at %d m)" % terrain.shops[0].position.y)
 	_check(shops_ok, "shop caves every %d m on fuel columns, open inside with a diggable floor (%d in 720 m)" % [Terrain.SHOP_SPACING, terrain.shops.size()])
 	var parts := UpgradeData.load_all().map(func(u: UpgradeData) -> StringName: return u.id)
 	_check(parts == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup"], "shop sells drill power, hull, fuel tank and fuel pickup %s" % str(parts))
