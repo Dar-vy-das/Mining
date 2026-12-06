@@ -49,8 +49,13 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if _terrain == null:
 		return
+	# Only shops on screen (the world is endless, so the list keeps growing).
+	var view := get_viewport().get_canvas_transform().affine_inverse() * get_viewport_rect()
+	var b := float(Terrain.BLOCK_SIZE)
 	for rect in _terrain.shops:
-		_draw_shop(rect)
+		var top_left := _terrain.cell_center(rect.position) - Vector2.ONE * b / 2.0
+		if view.grow(b * 2.0).intersects(Rect2(top_left, Vector2(rect.size) * b)):
+			_draw_shop(rect)
 
 
 func _draw_shop(rect: Rect2i) -> void:

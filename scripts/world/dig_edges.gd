@@ -39,22 +39,24 @@ func setup(terrain: Terrain) -> void:
 	_chunks.clear()
 	if not terrain.cell_changed.is_connected(_on_cell_changed):
 		terrain.cell_changed.connect(_on_cell_changed)
-		terrain.rows_generated.connect(_on_rows_generated)
+		terrain.chunk_generated.connect(_on_chunk_generated)
 		terrain.rows_pruned.connect(_on_rows_pruned)
-	_on_rows_generated(terrain.generated_to())
-
-
-func _on_rows_generated(_up_to_row: int) -> void:
-	var chunks_x := _terrain.width / Terrain.CHUNK_SIZE
-	var from := floori(_terrain.pruned_to() / float(Terrain.CHUNK_SIZE))
-	var to := floori(_terrain.generated_to() / float(Terrain.CHUNK_SIZE))
-	for cy in range(from, to):
-		for cx in chunks_x:
+	# Chunks generated before setup (the start area).
+	var from := Terrain.chunk_of(terrain.spawn_cell() - Vector2i(4, 4) * Terrain.CHUNK_SIZE)
+	for cy in range(from.y, from.y + 8):
+		for cx in range(from.x, from.x + 8):
 			var coord := Vector2i(cx, cy)
-			if not _chunks.has(coord):
-				_add_chunk(coord)
-				# The band above gains neighbours along its bottom edge.
-				_redraw(coord + Vector2i.UP)
+			if terrain.is_generated(coord * Terrain.CHUNK_SIZE):
+				_on_chunk_generated(coord)
+
+
+func _on_chunk_generated(coord: Vector2i) -> void:
+	if _chunks.has(coord):
+		return
+	_add_chunk(coord)
+	# Neighbours gain solid cells along the shared edge.
+	for side: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+		_redraw(coord + side)
 
 
 func _on_rows_pruned(to_row: int) -> void:
@@ -92,8 +94,7 @@ func _add_chunk(coord: Vector2i) -> void:
 func _draw_chunk(node: Node2D, coord: Vector2i) -> void:
 	var origin := coord * Terrain.CHUNK_SIZE
 	var top := maxi(origin.y, _terrain.pruned_to())
-	var bottom := mini(origin.y + Terrain.CHUNK_SIZE, _terrain.generated_to())
-	for y in range(top, bottom):
+	for y in range(top, origin.y + Terrain.CHUNK_SIZE):
 		for x in range(origin.x, origin.x + Terrain.CHUNK_SIZE):
 			var cell := Vector2i(x, y)
 			if _terrain.has_block(cell):
@@ -109,7 +110,7 @@ func _draw_chunk(node: Node2D, coord: Vector2i) -> void:
 
 
 func _solid(cell: Vector2i) -> bool:
-	return cell.y >= _terrain.pruned_to() and cell.y < _terrain.generated_to() and _terrain.has_block(cell)
+	return _terrain.is_generated(cell) and _terrain.has_block(cell)
 
 
 ## One stepped lip along the face of the open `cell` that touches a solid block.

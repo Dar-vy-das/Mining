@@ -24,14 +24,14 @@ func _ready() -> void:
 	var shop: ShopScreen = game.get_node("ShopScreen")
 	var game_over: GameOverScreen = game.get_node("GameOverScreen")
 	# The first artifact sits under the spawn; keep it out of the movement tests.
-	var first_artifact := Vector2i(int(terrain.width / 2.0), Terrain.ARTIFACT_FIRST_ROW)
+	var first_artifact := Vector2i(terrain.spawn_cell().x, Terrain.ARTIFACT_FIRST_ROW)
 	var trail_starts_below_spawn := terrain.get_block(first_artifact) == Terrain.Block.ARTIFACT
 	terrain.set_block(first_artifact, Terrain.Block.DIRT)
 
 	var spawn := terrain.spawn_cell()
 	_check(not terrain.has_block(spawn) and not terrain.has_block(spawn + Vector2i.UP) and terrain.is_diggable(spawn + Vector2i.DOWN), "player starts in a cave with a diggable floor")
 	_check(terrain.has_block(spawn + Vector2i(0, -3)) and terrain.top_y() < terrain.cell_center(spawn).y - 10 * Terrain.BLOCK_SIZE, "the cave is underground (rock above, no surface)")
-	_check(terrain.generated_to() % Terrain.CHUNK_SIZE == 0 and terrain.width % Terrain.CHUNK_SIZE == 0, "terrain is generated in %d x %d chunks" % [Terrain.CHUNK_SIZE, Terrain.CHUNK_SIZE])
+	_check(terrain.chunk_count() > 0 and terrain.is_generated(spawn) and not terrain.is_generated(Vector2i(2000, 50)), "terrain is generated on demand in %d x %d chunks (%d so far)" % [Terrain.CHUNK_SIZE, Terrain.CHUNK_SIZE, terrain.chunk_count()])
 	_check(worm.head.x + Worm.HEAD_RADIUS < spawn.x - 5, "worm waits off-screen to the left (head x %d, spawn x %d)" % [worm.head.x, spawn.x])
 	var tunnel_open := true
 	for x in range(worm.head.x, spawn.x + 1):
@@ -39,7 +39,7 @@ func _ready() -> void:
 	_check(tunnel_open, "a flat tunnel joins the spawn cave to the worm")
 	var worm_gap := worm.gap_to(spawn)
 	var edges: DigEdges = game.get_node("DigEdges")
-	_check(edges.get_child_count() == (terrain.generated_to() - terrain.pruned_to()) / Terrain.CHUNK_SIZE * terrain.width / Terrain.CHUNK_SIZE, "dig edges: one draw node per terrain chunk (%d)" % edges.get_child_count())
+	_check(edges.get_child_count() == terrain.chunk_count(), "dig edges: one draw node per terrain chunk (%d)" % edges.get_child_count())
 	_check(edges.get_index() > terrain.get_index() and edges.get_index() < player.get_index(), "dig edges sit between terrain and car")
 
 	await _frames(30)
@@ -127,14 +127,31 @@ func _ready() -> void:
 	_check(resume_hits == 16 - roundi(kept), "coming back finishes the block from where it was (%d more hits)" % resume_hits)
 	await _frames(30)
 
+	# --- Endless world ---
+	var far_ok := true
+	for far_x: int in [400, -400, 3000]:
+		var far := Vector2i(far_x, 3)
+		terrain.ensure_cell(far)
+		var solid := 0
+		for dx in 8:
+			if terrain.is_diggable(far + Vector2i(dx, 0)):
+				solid += 1
+		far_ok = far_ok and terrain.is_generated(far) and solid >= 6
+	_check(far_ok, "no side walls: diggable ground goes on far left and right (x ±400, 3000)")
+	var chunks_before := terrain.chunk_count()
+	terrain.ensure_area(Rect2i(5000, 0, 64, 16), 1)
+	_check(terrain.chunk_count() == chunks_before + 1, "chunk generation can be spread over frames (budget)")
+
 	# --- Terrain streaming & crystal depths ---
-	terrain.ensure_generated(720)
+	# A 48-column strip around the spawn, 720 rows deep.
+	var strip_x := terrain.spawn_cell().x - 24
+	terrain.ensure_area(Rect2i(strip_x, terrain.pruned_to(), 48, 720 - terrain.pruned_to()))
 	_check(terrain.biome_at(350).display_name != terrain.biome_at(10).display_name, "deeper rows use deeper biomes")
 	var found := {}
 	var too_shallow := []
 	var trail: Array[Vector2i] = [first_artifact]
 	for y in range(terrain.pruned_to(), 720):
-		for x in terrain.width:
+		for x in range(strip_x, strip_x + 48):
 			var block := terrain.get_block(Vector2i(x, y))
 			if block == Terrain.Block.ARTIFACT:
 				trail.append(Vector2i(x, y))
@@ -159,7 +176,7 @@ func _ready() -> void:
 	var stray_fuel := 0
 	var worst := ""
 	var tightest := 1.0e9
-	for x in terrain.width:
+	for x in range(strip_x, strip_x + 48):
 		if not terrain.is_fuel_column(x):
 			for y in range(1, 720):
 				if terrain.get_block(Vector2i(x, y)) == Terrain.Block.FUEL:
@@ -189,19 +206,14 @@ func _ready() -> void:
 	_check(columns >= 5 and worst == "", "digging down any fuel column never runs dry (%d columns, lowest %.0f fuel) %s" % [columns, tightest, worst])
 	_check(stray_fuel == 0, "fuel only appears in fuel columns")
 	_check(terrain.fuel_amount(10) < terrain.fuel_amount(400) and terrain.fuel_amount(400) <= player.max_fuel(), "caches refill more deeper, never more than the tank (%d / %d)" % [terrain.fuel_amount(10), terrain.fuel_amount(400)])
-	var trail_ok := true
-	var line_steps := 0  # straight down or on a 45° diagonal from the previous one
+	var artifacts_ok := true
 	var columns_used := {}
 	for i in range(1, trail.size()):
-		var step := trail[i] - trail[i - 1]
-		trail_ok = trail_ok and step.y >= Terrain.ARTIFACT_GAP_MIN and step.y <= Terrain.ARTIFACT_GAP_MAX \
-				and trail[i].x > 0 and trail[i].x < terrain.width - 1
-		if step.x == 0 or absi(step.x) == step.y:
-			line_steps += 1
+		artifacts_ok = artifacts_ok and not terrain.is_fuel_column(trail[i].x) and trail[i].y >= Terrain.ARTIFACT_MIN_ROW
 		columns_used[trail[i].x] = true
-	_check(trail_ok, "artifacts %d-%d rows apart, between the walls" % [Terrain.ARTIFACT_GAP_MIN, Terrain.ARTIFACT_GAP_MAX])
-	_check(trail.size() >= 50 and trail.size() <= 90, "artifacts about every 10 m (%d in 720 m)" % trail.size())
-	_check(columns_used.size() > trail.size() / 3 and line_steps < trail.size() / 4, "artifacts are scattered at random columns, not in a line (%d columns, %d in-line steps)" % [columns_used.size(), line_steps])
+	_check(artifacts_ok, "artifacts never sit in fuel columns or near the top")
+	_check(trail.size() >= 45 and trail.size() <= 100, "artifacts about every 10 m in 48 columns (%d in 720 m)" % trail.size())
+	_check(columns_used.size() > trail.size() / 3, "artifacts are scattered at random columns (%d columns)" % columns_used.size())
 	var ore_total := 0
 	var crystal_total := 0
 	for id: StringName in found:
@@ -322,9 +334,9 @@ func _ready() -> void:
 	_check(player.uses_fuel, "switching back to Basic uses fuel again")
 
 	# --- Shop caves ---
-	var shops_ok := terrain.shops.size() >= 10
-	for i in terrain.shops.size():
-		var rect := terrain.shops[i]
+	var in_strip := terrain.shops.filter(func(r: Rect2i) -> bool: return r.position.x >= strip_x and r.end.x <= strip_x + 48 and r.end.y < 720)
+	var shops_ok := in_strip.size() >= 50
+	for rect: Rect2i in in_strip:
 		var cx := rect.position.x + Terrain.SHOP_HALF_WIDTH
 		shops_ok = shops_ok and terrain.is_fuel_column(cx) and (rect.position.y - Terrain.SHOP_FIRST_ROW) % Terrain.SHOP_SPACING == 0
 		for y in range(rect.position.y, rect.end.y):
@@ -332,11 +344,15 @@ func _ready() -> void:
 				shops_ok = shops_ok and not terrain.has_block(Vector2i(x, y))
 		for x in range(rect.position.x, rect.end.x):
 			shops_ok = shops_ok and terrain.is_diggable(Vector2i(x, rect.end.y))
-	_check(terrain.shops[0].position.y >= 30, "no shop before 30 m (first at %d m)" % terrain.shops[0].position.y)
-	_check(shops_ok, "shop caves every %d m on fuel columns, open inside with a diggable floor (%d in 720 m)" % [Terrain.SHOP_SPACING, terrain.shops.size()])
+	var shallowest := terrain.shops[0]
+	for rect in terrain.shops:
+		if rect.position.y < shallowest.position.y:
+			shallowest = rect
+	_check(shallowest.position.y >= 30, "no shop before 30 m (first at %d m)" % shallowest.position.y)
+	_check(shops_ok, "a shop cave every %d m in every %d columns, on fuel columns, open inside with a diggable floor (%d in 48 x 720 m)" % [Terrain.SHOP_SPACING, Terrain.SHOP_SEGMENT, in_strip.size()])
 	var parts := UpgradeData.load_all().map(func(u: UpgradeData) -> StringName: return u.id)
 	_check(parts == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup", &"headlights"], "shop sells drill power, hull, fuel tank, fuel pickup and headlights %s" % str(parts))
-	var first_shop := terrain.shops[0]
+	var first_shop := shallowest
 	player.global_position = terrain.cell_center(Vector2i(first_shop.position.x + Terrain.SHOP_HALF_WIDTH, first_shop.end.y - 1))
 	player.velocity = Vector2.ZERO
 	await _frames(10)
@@ -473,16 +489,15 @@ func _ready() -> void:
 	# --- Worm ---
 	var eaten_shop: Rect2i = terrain.shops[-1]
 	var eaten_cell := eaten_shop.position + Vector2i(Terrain.SHOP_HALF_WIDTH, 0)
-	var shop_count := terrain.shops.size()
 	worm.head = eaten_cell + Vector2i(-4, 0)
 	worm.turns = 0
 	worm.step_toward(eaten_cell)
 	_check(break_fx.particle_count() > 0, "blocks the worm eats burst into debris too")
-	_check(terrain.shops.size() == shop_count - 1 and not terrain.shops.has(eaten_shop) and terrain.shop_at(eaten_cell) == -1, "the worm destroys a shop it bites into")
+	_check(not terrain.shops.has(eaten_shop) and terrain.shop_at(eaten_cell) == -1, "the worm destroys a shop it bites into")
 	worm.active = true
 	var here := terrain.cell_at(player.global_position)
 	# Put the worm far up and to the roomier side so the x and y rules are both visible.
-	var side := 1 if here.x > terrain.width / 2 else -1  # +1: worm starts to the left
+	var side := 1  # the worm starts to the left
 	worm.head = here + Vector2i(-10 * side, -8)
 	worm.turns = 0
 	var before := worm.head

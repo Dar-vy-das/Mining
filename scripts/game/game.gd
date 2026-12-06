@@ -4,8 +4,13 @@ extends Node2D
 ## shop caves and ends the run on death.
 ## The worm takes one step toward the player for every cell the player moves.
 
-## Rows generated ahead of the player.
+## Rows generated ahead of (below) the player.
 const GENERATE_AHEAD := 40
+## Columns generated beyond each side of the view.
+const GENERATE_SIDE := 16
+## Chunks generated per physics frame ahead of time (what's in view is
+## always generated at once).
+const GENERATE_BUDGET := 1
 ## The player counts as having entered a new column only once the car's centre
 ## is this close (fraction of a block) to that column's centre, so wobbling on
 ## a cell edge doesn't feed the worm extra steps.
@@ -67,8 +72,6 @@ func _ready() -> void:
 	_shop.player = _player
 	_hud.bind(_player, _worm)
 
-	_camera.limit_left = int(_terrain.global_position.x)
-	_camera.limit_right = int(_terrain.global_position.x + _terrain.world_width())
 	_camera.limit_top = int(_terrain.top_y())
 	# The scene is drawn once before any _process runs: put the camera on the
 	# car and darken the view now, or the first frame blinks (camera at the
@@ -94,7 +97,7 @@ func _physics_process(_delta: float) -> void:
 	var cell := _terrain.cell_at(_player.global_position)
 	# Zoomed out (cheat) shows more rows: generate and keep that much more.
 	var view_scale := 1.0 / minf(1.0, _camera.zoom.y)
-	_terrain.ensure_generated(cell.y + ceili(GENERATE_AHEAD * view_scale))
+	_generate_around(cell, view_scale)
 	Run.update_depth(_terrain.depth_at(_player.global_position))
 	if cell.x != _player_cell.x:
 		var off_center := absf(_player.global_position.x - _terrain.cell_center(cell).x)
@@ -109,6 +112,17 @@ func _physics_process(_delta: float) -> void:
 		_player.die("Eaten by the worm")
 		return
 	_check_shop(cell)
+
+
+## Generates the terrain the camera shows now, and a little more ahead (below
+## and to the sides) each frame, so nothing pops in at the screen edge.
+func _generate_around(cell: Vector2i, view_scale: float) -> void:
+	var view := get_viewport_rect().size / _camera.zoom / Terrain.BLOCK_SIZE
+	var half := Vector2i(ceili(view.x / 2.0) + 2, ceili(view.y / 2.0) + 4)
+	_terrain.ensure_area(Rect2i(cell - half, half * 2 + Vector2i.ONE))
+	var ahead := ceili(GENERATE_AHEAD * view_scale)
+	var side := half.x + GENERATE_SIDE
+	_terrain.ensure_area(Rect2i(cell.x - side, cell.y - half.y, side * 2 + 1, half.y + ahead), GENERATE_BUDGET)
 
 
 ## Opens the shop once the car has landed inside a shop cave.
@@ -242,7 +256,7 @@ func _teleport_down(rows: int) -> void:
 	if Run.is_over:
 		return
 	var cell := _terrain.cell_at(_player.global_position) + Vector2i(0, rows)
-	_terrain.ensure_generated(cell.y + GENERATE_AHEAD)
+	_terrain.ensure_area(Rect2i(cell.x - 8, cell.y - 12, 17, 12 + GENERATE_AHEAD))
 	_terrain.set_block(cell, -1)
 	_player.global_position = _terrain.cell_center(cell)
 	_player.velocity = Vector2.ZERO

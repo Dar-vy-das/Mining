@@ -1,16 +1,19 @@
 class_name Terrain
 extends TileMapLayer
-## Endless grid of diggable blocks, generated in CHUNK_SIZE x CHUNK_SIZE chunks
-## (a full-width band of chunks at a time) as the player descends, and pruned
-## band by band far above the player. Each chunk has its own seeded RNG, so a
-## chunk's content doesn't depend on generation order; chunk types (special
-## rooms etc.) can later hook into _generate_chunk. Row 0 is depth 0 m; rows grow downward.
+## Endless grid of diggable blocks, endless downward and sideways (no walls).
+## Generated in CHUNK_SIZE x CHUNK_SIZE chunks on demand around the player
+## (ensure_area), and pruned band by band far above the player. Everything in
+## a chunk - blocks, artifacts, shop caves - comes from the world seed and its
+## coordinates alone, so content doesn't depend on generation order and
+## features crossing chunk edges line up. Chunk types (special rooms etc.) can
+## later hook into _generate_chunk. Row 0 is depth 0 m; rows grow downward.
 ## There is no surface: the world starts `ceiling_rows` of rock above row 0
-## and the player spawns in a small cave just above row 0.
+## and the player spawns in a small cave just above row 0, at column 0.
 ## Depth layers come from BiomeData resources in res://data/biomes/.
 ## If no TileSet is assigned, a placeholder one is generated (atlas x = Block).
 
-signal rows_generated(up_to_row: int)
+## A chunk (CHUNK_SIZE x CHUNK_SIZE cells at chunk * CHUNK_SIZE) was generated.
+signal chunk_generated(chunk: Vector2i)
 ## A block was placed or removed after generation (digging, the worm, edits).
 signal cell_changed(cell: Vector2i)
 ## Rows above `to_row` were removed.
@@ -25,8 +28,8 @@ signal block_broken(cell: Vector2i, block: int, source: StringName, direction: V
 signal shop_destroyed(rect: Rect2i)
 
 ## Chunk edge in blocks. 16 x 80 px = 1280 px: the 720 x 1558 portrait view
-## (9 x ~20 blocks) spans at most 2 x 3 chunks, the 48-wide world is 3 chunks
-## across, and a whole band (768 blocks) is cheap to generate in one frame.
+## (9 x ~20 blocks) spans at most 2 x 3 chunks, and a chunk (256 blocks) is
+## cheap to generate in one frame.
 const CHUNK_SIZE := 16
 
 enum Block {
@@ -38,12 +41,16 @@ enum Block {
 }
 
 const BLOCK_SIZE := 80
+## "No cell" marker (e.g. a chunk without an artifact).
+const NO_CELL := Vector2i(1 << 30, 1 << 30)
 const BIOME_DIR := "res://data/biomes/"
-## Artifacts: the first one is this many rows below the spawn, each next one
-## 8-12 rows lower in a random column anywhere across the world.
+## Artifacts: the first one is this many rows right below the spawn; after
+## that each chunk holds one at a random cell with ARTIFACT_CHANCE (about one
+## every 10 m in a 48-column stretch), never in a fuel column or shop cave.
 const ARTIFACT_FIRST_ROW := 4
-const ARTIFACT_GAP_MIN := 8
-const ARTIFACT_GAP_MAX := 12
+const ARTIFACT_CHANCE := 0.5
+## No random artifacts above this row (the first one sits alone up there).
+const ARTIFACT_MIN_ROW := 8
 ## Fuel columns guarantee you can never run dry: every FUEL_COLUMN_SPACING
 ## columns (one is the spawn column) there is a column with no caves or
 ## bedrock and a fuel cache every FUEL_ROW_SPACING rows. Each cache refills
@@ -55,11 +62,13 @@ const FUEL_MARGIN := 1.25
 ## Most a trip between caches can be: an artifact can push a cache one row up.
 const FUEL_MAX_GAP := FUEL_ROW_SPACING + 1
 ## Shop caves: a small (SHOP_HALF_WIDTH * 2 + 1) x SHOP_HEIGHT pocket centred on a fuel column
-## (so digging down a fuel column always passes through them), the first
-## with its top at SHOP_FIRST_ROW (minimum depth: no shop right at the start),
-## then one every SHOP_SPACING rows.
+## (so digging down a fuel column passes through them). None above
+## SHOP_FIRST_ROW (minimum depth); below it, every band of SHOP_SPACING rows
+## holds one shop in every stretch of SHOP_SEGMENT columns (3 fuel columns),
+## in one of its fuel columns picked at random.
 const SHOP_FIRST_ROW := 30
-const SHOP_SPACING := 30
+const SHOP_SPACING := 20
+const SHOP_SEGMENT := 24
 const SHOP_HALF_WIDTH := 1
 const SHOP_HEIGHT := 2
 
@@ -106,24 +115,24 @@ const BLOCK_DATA := {
 			"artifact": true},
 }
 
-## World width in blocks (including the two bedrock walls).
-@export var width := 48
 ## Rows of solid rock above row 0 (the top of the world). Multiple of CHUNK_SIZE.
 @export var ceiling_rows := 16
 ## Half-width of the spawn cave, in blocks.
 const SPAWN_CAVE_HALF_WIDTH := 4
 
 var biomes: Array[BiomeData] = []
-## Open interiors of the shop caves currently generated (not yet pruned).
+## Open interiors of the shop caves generated so far (not pruned or eaten).
 var shops: Array[Rect2i] = []
 
-var _rng := RandomNumberGenerator.new()
 var _noise := FastNoiseLite.new()
 var _seed := 0
-var _generated_to := 0  # first row not generated yet (a chunk boundary)
-var _pruned_to := 0     # first row not pruned yet (a chunk boundary)
-var _next_artifact := Vector2i.ZERO  # cell of the next artifact to place
-var _next_shop := 0  # index of the next shop cave to carve
+var _chunks: Dictionary = {}  # Vector2i chunk -> true, for generated (not pruned) chunks
+var _pruned_to := 0     # first row not pruned yet (a chunk boundary); nothing above it generates
+var _bottom_row := 0    # first row below every generated chunk
+var _min_chunk_x := 0   # range of generated chunk columns (for the background)
+var _max_chunk_x := -1
+var _shop_cache: Dictionary = {}  # Vector2i(band, segment) -> Rect2i
+var _eaten_shops: Dictionary = {}  # Rect2i -> true, shop caves the worm destroyed
 var _damage: Dictionary = {}  # Vector2i -> damage dealt so far (kept until the block breaks)
 var _background := Node2D.new()
 var _overlay := Node2D.new()
@@ -144,45 +153,72 @@ func _ready() -> void:
 ## Clears and starts a new world from a seed.
 func setup(world_seed: int) -> void:
 	clear()
-	assert(width % CHUNK_SIZE == 0 and ceiling_rows % CHUNK_SIZE == 0, "width and ceiling_rows must be multiples of CHUNK_SIZE")
+	assert(ceiling_rows % CHUNK_SIZE == 0, "ceiling_rows must be a multiple of CHUNK_SIZE")
 	_seed = world_seed
-	_rng.seed = world_seed
 	_noise.seed = world_seed
 	_noise.frequency = 0.07
-	_generated_to = -ceiling_rows
+	_chunks.clear()
 	_pruned_to = -ceiling_rows
+	_bottom_row = -ceiling_rows
+	_min_chunk_x = 0
+	_max_chunk_x = -1
 	_damage.clear()
 	shops.clear()
-	_next_shop = 0
-	_next_artifact = Vector2i(int(width / 2.0), ARTIFACT_FIRST_ROW)
-	ensure_generated(40)
+	_shop_cache.clear()
+	_eaten_shops.clear()
+	var spawn := spawn_cell()
+	ensure_area(Rect2i(spawn.x - 2 * CHUNK_SIZE, -ceiling_rows, 4 * CHUNK_SIZE, ceiling_rows + 40))
 	_carve_spawn_cave()
 
 
-## Generates bands of chunks until `row` (exclusive) exists.
-func ensure_generated(row: int) -> void:
-	if row <= _generated_to:
-		return
-	while _generated_to < row:
-		var chunk_y := floori(_generated_to / float(CHUNK_SIZE))
-		for chunk_x in width / CHUNK_SIZE:
-			_generate_chunk(Vector2i(chunk_x, chunk_y))
-		_generated_to += CHUNK_SIZE
-		_place_artifacts()
-		_place_shops()
-	_background.queue_redraw()
-	rows_generated.emit(_generated_to)
+## Generates every chunk overlapping `rect` (cells) that isn't generated yet,
+## at most `budget` of them (-1: all). Chunks above the pruned rows (or the
+## top of the world) are never generated. Returns true when the whole rect
+## is generated.
+func ensure_area(rect: Rect2i, budget := -1) -> bool:
+	var top := maxi(rect.position.y, _pruned_to)
+	if rect.end.y <= top or rect.size.x <= 0:
+		return true
+	var from := chunk_of(Vector2i(rect.position.x, top))
+	var to := chunk_of(rect.end - Vector2i.ONE)
+	var made := 0
+	for cy in range(from.y, to.y + 1):
+		for cx in range(from.x, to.x + 1):
+			var chunk := Vector2i(cx, cy)
+			if _chunks.has(chunk):
+				continue
+			if made == budget:
+				return false
+			_generate_chunk(chunk)
+			made += 1
+	return true
 
 
-func generated_to() -> int:
-	return _generated_to
+## Generates the chunk holding `cell` if needed.
+func ensure_cell(cell: Vector2i) -> void:
+	ensure_area(Rect2i(cell, Vector2i.ONE))
+
+
+func is_generated(cell: Vector2i) -> bool:
+	return _chunks.has(chunk_of(cell))
+
+
+static func chunk_of(cell: Vector2i) -> Vector2i:
+	return Vector2i(floori(cell.x / float(CHUNK_SIZE)), floori(cell.y / float(CHUNK_SIZE)))
+
+
+func chunk_count() -> int:
+	return _chunks.size()
 
 
 func pruned_to() -> int:
 	return _pruned_to
 
 
+## Places or removes (block -1) a block. Generates its chunk first, so the
+## edit isn't overwritten by generation later.
 func set_block(cell: Vector2i, block: int) -> void:
+	ensure_cell(cell)
 	_clear_damage(cell)
 	if block == -1:
 		erase_cell(cell)
@@ -197,14 +233,26 @@ func material_of(cell: Vector2i) -> StringName:
 	return &"" if block == -1 else BLOCK_DATA[block].material
 
 
-## Removes every band of chunks lying wholly above `row` (far behind the player).
+## Removes every band of chunks lying wholly above `row` (far behind the
+## player). Pruned rows never generate again.
 func prune_above(row: int) -> void:
-	while _pruned_to + CHUNK_SIZE <= mini(row, _generated_to):
-		for y in range(_pruned_to, _pruned_to + CHUNK_SIZE):
-			for x in width:
-				erase_cell(Vector2i(x, y))
-				_damage.erase(Vector2i(x, y))
+	var pruned := false
+	while _pruned_to + CHUNK_SIZE <= mini(row, _bottom_row):
+		var band := floori(_pruned_to / float(CHUNK_SIZE))
+		for chunk: Vector2i in _chunks.keys():
+			if chunk.y != band:
+				continue
+			_chunks.erase(chunk)
+			var origin := chunk * CHUNK_SIZE
+			for y in range(origin.y, origin.y + CHUNK_SIZE):
+				for x in range(origin.x, origin.x + CHUNK_SIZE):
+					erase_cell(Vector2i(x, y))
+					_damage.erase(Vector2i(x, y))
 		_pruned_to += CHUNK_SIZE
+		pruned = true
+	if pruned:
+		shops = shops.filter(func(r: Rect2i) -> bool: return r.end.y + 1 > _pruned_to)
+		_background.queue_redraw()
 		rows_pruned.emit(_pruned_to)
 
 
@@ -254,10 +302,8 @@ func depth_at(global_pos: Vector2) -> int:
 
 ## Index in `shops` of the shop cave containing cell, or -1.
 func shop_at(cell: Vector2i) -> int:
-	for i in shops.size():
-		if shops[i].has_point(cell):
-			return i
-	return -1
+	var rect := _shop_rect_for(cell)
+	return shops.find(rect) if rect.has_point(cell) else -1
 
 
 func is_shop_cell(cell: Vector2i) -> bool:
@@ -265,7 +311,7 @@ func is_shop_cell(cell: Vector2i) -> bool:
 
 
 func spawn_cell() -> Vector2i:
-	return Vector2i(int(width / 2.0), -1)
+	return Vector2i(0, -1)
 
 
 func spawn_position() -> Vector2:
@@ -275,10 +321,6 @@ func spawn_position() -> Vector2:
 ## Top of the world (the cave ceiling) in world y.
 func top_y() -> float:
 	return cell_center(Vector2i(0, -ceiling_rows)).y - BLOCK_SIZE / 2.0
-
-
-func world_width() -> float:
-	return width * BLOCK_SIZE
 
 
 # --- Digging -----------------------------------------------------------------
@@ -323,16 +365,15 @@ func remove_block(cell: Vector2i, source: StringName = &"drill", direction := Ve
 
 
 ## Silently removes every block within `radius` cells (round shape) of
-## `center`, except the side walls, and destroys any shop cave it reaches.
-## Used by the Worm; pays nothing.
+## `center` and destroys any shop cave it reaches. Used by the Worm; pays nothing.
 func carve(center: Vector2i, radius: int) -> void:
-	ensure_generated(center.y + radius + 1)
+	ensure_area(Rect2i(center - Vector2i.ONE * (radius + 1), Vector2i.ONE * (radius * 2 + 3)))
 	var reach := (radius + 0.5) * (radius + 0.5)
 	var hit_shops: Array[Rect2i] = []
 	for dy in range(-radius, radius + 1):
 		for dx in range(-radius, radius + 1):
 			var cell := center + Vector2i(dx, dy)
-			if dx * dx + dy * dy > reach or cell.x <= 0 or cell.x >= width - 1:
+			if dx * dx + dy * dy > reach:
 				continue
 			var block := get_block(cell)
 			if block != -1:
@@ -343,6 +384,7 @@ func carve(center: Vector2i, radius: int) -> void:
 				hit_shops.append(shops[shop])
 	for rect in hit_shops:
 		shops.erase(rect)
+		_eaten_shops[rect] = true
 		shop_destroyed.emit(rect)
 
 
@@ -370,95 +412,126 @@ func _load_biomes() -> void:
 
 ## Fills one chunk. Its RNG is seeded from the world seed and chunk coords.
 func _generate_chunk(chunk: Vector2i) -> void:
+	_chunks[chunk] = true
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([_seed, chunk.x, chunk.y])
 	var origin := chunk * CHUNK_SIZE
+	var artifact := _artifact_in(chunk)
 	for y in range(origin.y, origin.y + CHUNK_SIZE):
 		for x in range(origin.x, origin.x + CHUNK_SIZE):
-			_generate_cell(Vector2i(x, y), rng)
+			var cell := Vector2i(x, y)
+			if cell == artifact:
+				set_cell(cell, 0, Vector2i(Block.ARTIFACT, 0))
+			else:
+				_generate_cell(cell, rng)
+	_bottom_row = maxi(_bottom_row, origin.y + CHUNK_SIZE)
+	_min_chunk_x = mini(_min_chunk_x, chunk.x)
+	_max_chunk_x = maxi(_max_chunk_x, chunk.x)
+	_register_shops(chunk)
+	_background.queue_redraw()
+	chunk_generated.emit(chunk)
 
 
 func _generate_cell(cell: Vector2i, rng: RandomNumberGenerator) -> void:
-	var x := cell.x
-	var y := cell.y
-	var block := -1
-	var fuel_column := is_fuel_column(x)
-	if x == 0 or x == width - 1:
-		block = Block.BEDROCK
-	elif y > 0 and fuel_column and is_fuel_cache(cell):
-		block = Block.FUEL
-	else:
-		var biome := biome_at(y)
-		var is_cave := y > 4 and not fuel_column and _noise.get_noise_2d(x, y) > biome.cave_threshold
-		if not is_cave:
-			var i := WeightedRandom.pick_index(biome.block_weights.values(), rng)
-			block = int(biome.block_weights.keys()[i]) if i != -1 else Block.DIRT
-			block = _enforce_min_depth(block, y)
-			if fuel_column and block == Block.BEDROCK:
-				block = Block.STONE
+	var fuel_column := is_fuel_column(cell.x)
+	var block := _natural_block(cell, rng, fuel_column)
+	var shop := _shop_rect_for(cell)
+	if shop.has_point(cell):
+		block = -1
+	elif shop.has_area() and cell.y == shop.end.y and cell.x >= shop.position.x and cell.x < shop.end.x:
+		# Shop floor: always diggable. A fuel cache that would fall inside the
+		# cave moves down into the floor under its centre.
+		if fuel_column and (is_fuel_cache(cell + Vector2i.UP) or is_fuel_cache(cell + Vector2i.UP * 2)):
+			block = Block.FUEL
+		elif block == -1 or BLOCK_DATA[block].health <= 0:
+			block = Block.STONE
 	if block != -1:
 		set_cell(cell, 0, Vector2i(block, 0))
 
 
-## Places every artifact that falls in the generated rows.
-func _place_artifacts() -> void:
-	while _next_artifact.y < _generated_to:
-		set_cell(_next_artifact, 0, Vector2i(Block.ARTIFACT, 0))
-		if is_fuel_cache(_next_artifact):
-			set_cell(_next_artifact + Vector2i.UP, 0, Vector2i(Block.FUEL, 0))
-		_next_artifact = _next_artifact_cell(_next_artifact)
+## The block generation puts at cell before artifacts and shop caves (-1: cave).
+func _natural_block(cell: Vector2i, rng: RandomNumberGenerator, fuel_column: bool) -> int:
+	var y := cell.y
+	if y > 0 and fuel_column and is_fuel_cache(cell):
+		return Block.FUEL
+	var biome := biome_at(y)
+	if y > 4 and not fuel_column and _noise.get_noise_2d(cell.x, y) > biome.cave_threshold:
+		return -1
+	var i := WeightedRandom.pick_index(biome.block_weights.values(), rng)
+	var block := int(biome.block_weights.keys()[i]) if i != -1 else Block.DIRT
+	block = _enforce_min_depth(block, y)
+	if fuel_column and block == Block.BEDROCK:
+		block = Block.STONE
+	return block
 
 
-## Carves every shop cave whose floor (and the row below) is generated.
-func _place_shops() -> void:
-	while SHOP_FIRST_ROW + _next_shop * SHOP_SPACING + SHOP_HEIGHT + 1 < _generated_to:
-		var top := SHOP_FIRST_ROW + _next_shop * SHOP_SPACING
+## The artifact cell of a chunk, or NO_CELL. The first artifact is right below
+## the spawn; elsewhere a chunk has one with ARTIFACT_CHANCE, never in a fuel
+## column or a shop cave (or its floor).
+func _artifact_in(chunk: Vector2i) -> Vector2i:
+	var first := Vector2i(spawn_cell().x, ARTIFACT_FIRST_ROW)
+	if chunk_of(first) == chunk:
+		return first
+	var origin := chunk * CHUNK_SIZE
+	if origin.y + CHUNK_SIZE <= ARTIFACT_MIN_ROW:
+		return NO_CELL
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([_seed, &"artifact", chunk.x, chunk.y])
+	if rng.randf() >= ARTIFACT_CHANCE:
+		return NO_CELL
+	var cell := origin + Vector2i(rng.randi_range(0, CHUNK_SIZE - 1), rng.randi_range(0, CHUNK_SIZE - 1))
+	if cell.y < ARTIFACT_MIN_ROW:
+		return NO_CELL
+	if is_fuel_column(cell.x):
+		cell.x += 1 if cell.x < origin.x + CHUNK_SIZE - 1 else -1
+	var shop := _shop_rect_for(cell)
+	if shop.has_area() and shop.grow_individual(0, 0, 0, 1).has_point(cell):
+		return NO_CELL
+	return cell
+
+
+## The shop cave (interior rect) of the row band and column segment holding
+## cell; cell may be outside it. Empty above SHOP_FIRST_ROW.
+func _shop_rect_for(cell: Vector2i) -> Rect2i:
+	if cell.y < SHOP_FIRST_ROW:
+		return Rect2i()
+	var band := floori((cell.y - SHOP_FIRST_ROW) / float(SHOP_SPACING))
+	var segment := floori((cell.x - _segment_origin()) / float(SHOP_SEGMENT))
+	var key := Vector2i(band, segment)
+	if not _shop_cache.has(key):
 		var rng := RandomNumberGenerator.new()
-		rng.seed = hash([_seed, &"shop", _next_shop])
-		_next_shop += 1
-		var columns: Array[int] = []
-		for x in range(1 + SHOP_HALF_WIDTH, width - 1 - SHOP_HALF_WIDTH):
-			if is_fuel_column(x) and not _has_artifact(Rect2i(x - SHOP_HALF_WIDTH, top - 1,
-					SHOP_HALF_WIDTH * 2 + 1, SHOP_HEIGHT + 3)):
-				columns.append(x)
-		if columns.is_empty():
+		rng.seed = hash([_seed, &"shop", band, segment])
+		var fuel_columns := SHOP_SEGMENT / FUEL_COLUMN_SPACING
+		var x := _segment_origin() + segment * SHOP_SEGMENT + FUEL_COLUMN_SPACING / 2 \
+				+ rng.randi_range(0, fuel_columns - 1) * FUEL_COLUMN_SPACING
+		var top := SHOP_FIRST_ROW + band * SHOP_SPACING
+		_shop_cache[key] = Rect2i(x - SHOP_HALF_WIDTH, top, SHOP_HALF_WIDTH * 2 + 1, SHOP_HEIGHT)
+	return _shop_cache[key]
+
+
+## Left edge of shop segment 0: fuel columns sit FUEL_COLUMN_SPACING / 2 in
+## from each segment's edges, so a shop never straddles two segments.
+func _segment_origin() -> int:
+	return spawn_cell().x - FUEL_COLUMN_SPACING / 2
+
+
+## Lists the shop caves whose top centre cell lies in a newly generated chunk.
+func _register_shops(chunk: Vector2i) -> void:
+	var origin := chunk * CHUNK_SIZE
+	for y in range(origin.y, origin.y + CHUNK_SIZE):
+		if y < SHOP_FIRST_ROW or posmod(y - SHOP_FIRST_ROW, SHOP_SPACING) != 0:
 			continue
-		_carve_shop(Vector2i(columns[rng.randi_range(0, columns.size() - 1)], top))
-
-
-## A small flat-floored pocket. A fuel cache that falls
-## inside it moves down into the floor, so the fuel column still never
-## needs more digging between caches than before.
-func _carve_shop(top_center: Vector2i) -> void:
-	var rect := Rect2i(top_center.x - SHOP_HALF_WIDTH, top_center.y, SHOP_HALF_WIDTH * 2 + 1, SHOP_HEIGHT)
-	var had_fuel := false
-	for y in range(rect.position.y, rect.end.y):
-		for x in range(rect.position.x, rect.end.x):
-			var cell := Vector2i(x, y)
-			had_fuel = had_fuel or get_block(cell) == Block.FUEL
-			if has_block(cell):
-				set_block(cell, -1)
-	for x in range(rect.position.x, rect.end.x):
-		var floor_cell := Vector2i(x, rect.end.y)
-		if not is_diggable(floor_cell):
-			set_block(floor_cell, Block.STONE)
-	if had_fuel:
-		set_block(Vector2i(top_center.x, rect.end.y), Block.FUEL)
-	shops.append(rect)
-	shop_placed.emit(rect)
-
-
-func _has_artifact(rect: Rect2i) -> bool:
-	for y in range(rect.position.y, rect.end.y):
-		for x in range(rect.position.x, rect.end.x):
-			if get_block(Vector2i(x, y)) == Block.ARTIFACT:
-				return true
-	return false
+		for x in range(origin.x, origin.x + CHUNK_SIZE):
+			var rect := _shop_rect_for(Vector2i(x, y))
+			if rect.position + Vector2i(SHOP_HALF_WIDTH, 0) == Vector2i(x, y) \
+					and not _eaten_shops.has(rect) and not shops.has(rect):
+				shops.append(rect)
+				shop_placed.emit(rect)
 
 
 ## Columns that guarantee fuel (see FUEL_COLUMN_SPACING). The spawn column is one.
 func is_fuel_column(x: int) -> bool:
-	return x > 0 and x < width - 1 and posmod(x - int(width / 2.0), FUEL_COLUMN_SPACING) == 0
+	return posmod(x - spawn_cell().x, FUEL_COLUMN_SPACING) == 0
 
 
 ## Whether a fuel column has its cache at this cell. Each column is offset
@@ -491,12 +564,6 @@ func _hardest_block(from_row: int, to_row: int) -> int:
 	return hardest
 
 
-## The next artifact: 8-12 rows below `from`, in any column between the walls.
-func _next_artifact_cell(from: Vector2i) -> Vector2i:
-	var gap := _rng.randi_range(ARTIFACT_GAP_MIN, ARTIFACT_GAP_MAX)
-	return Vector2i(_rng.randi_range(1, width - 2), from.y + gap)
-
-
 ## Valuable crystals and ores only exist deep down: anything picked above
 ## its min_depth becomes the rock it would be embedded in.
 func _enforce_min_depth(block: int, y: int) -> int:
@@ -506,13 +573,16 @@ func _enforce_min_depth(block: int, y: int) -> int:
 	return block
 
 
+## Biome background colours behind the generated chunks (shown in tunnels).
 func _draw_background() -> void:
+	var left := _min_chunk_x * CHUNK_SIZE * BLOCK_SIZE
+	var span := (_max_chunk_x - _min_chunk_x + 1) * CHUNK_SIZE * BLOCK_SIZE
 	for i in biomes.size():
-		var top := biomes[i].start_depth if i > 0 else _pruned_to
-		var bottom := biomes[i + 1].start_depth if i + 1 < biomes.size() else _generated_to
-		bottom = mini(bottom, _generated_to)
-		if bottom > top:
-			_background.draw_rect(Rect2(0, top * BLOCK_SIZE, width * BLOCK_SIZE, (bottom - top) * BLOCK_SIZE),
+		var top := maxi(biomes[i].start_depth, _pruned_to) if i > 0 else _pruned_to
+		var bottom := biomes[i + 1].start_depth if i + 1 < biomes.size() else _bottom_row
+		bottom = mini(bottom, _bottom_row)
+		if bottom > top and span > 0:
+			_background.draw_rect(Rect2(left, top * BLOCK_SIZE, span, (bottom - top) * BLOCK_SIZE),
 					biomes[i].background_color)
 
 

@@ -62,7 +62,7 @@ func start(terrain: Terrain, target_cell: Vector2i) -> void:
 	_target_cell = target_cell
 	# Head centre HEAD_RADIUS rows up: the tunnel's bottom row is the
 	# player's row, so the tunnel floor is the cave floor.
-	head = Vector2i(_clamp_x(target_cell.x - start_gap), target_cell.y - HEAD_RADIUS)
+	head = Vector2i(target_cell.x - start_gap, target_cell.y - HEAD_RADIUS)
 	turns = 0
 	body.clear()
 	for i in BODY_LENGTH:
@@ -98,7 +98,7 @@ func step_toward(cell: Vector2i) -> void:
 		return
 	var dx := cell.x - head.x
 	for i in mini(absi(dx), X_STEP):
-		_move_to(Vector2i(_clamp_x(head.x + signi(dx)), head.y))
+		_move_to(Vector2i(head.x + signi(dx), head.y))
 	if dx != 0:
 		_direction = Vector2(signi(dx), 0)
 
@@ -144,10 +144,6 @@ func gap_to(cell: Vector2i) -> int:
 func has_caught(cell: Vector2i) -> bool:
 	var d := cell - head
 	return absi(d.x) <= HEAD_RADIUS and absi(d.y) <= HEAD_RADIUS
-
-
-func _clamp_x(x: int) -> int:
-	return clampi(x, 1 + HEAD_RADIUS, _terrain.width - 2 - HEAD_RADIUS)
 
 
 ## Drawn position `at` cells back along the path (0 = head's cell),
