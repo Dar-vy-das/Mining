@@ -5,6 +5,7 @@ extends CanvasLayer
 
 ## Ignore taps for this long after opening, so held controls don't pick by accident.
 const INPUT_DELAY := 0.4
+const W := preload("res://scripts/ui/wasteland.gd")
 
 var skills: SkillManager
 
@@ -53,8 +54,8 @@ func _show_next() -> void:
 		_choices = skills.offer(3)
 		if _choices.is_empty():
 			continue
-		_title.text = "ARTIFACT!"
-		_subtitle.text = "Choose a skill" + (" (%d more)" % _pending if _pending > 0 else "")
+		_title.text = "RELIC FOUND!"
+		_subtitle.text = "BOLT ON A NEW TRICK" + (" (%d more)" % _pending if _pending > 0 else "")
 		for child in _cards.get_children():
 			child.queue_free()
 		for data: SkillData in _choices:
@@ -88,23 +89,20 @@ func _make_card(data: SkillData) -> Button:
 	card.custom_minimum_size = Vector2(640, 240)
 	card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	card.text = "%s  ·  %s\n%s\n\n%s" % [data.display_name, tag, SkillData.RARITY_NAME[data.rarity], data.description]
-	card.add_theme_font_size_override(&"font_size", 30)
 	var color: Color = SkillData.RARITY_COLOR[data.rarity]
+	W.button(card, color.darkened(0.5), 30)
+	card.add_theme_font_override(&"font", W.body_font())
 	for state in [&"normal", &"hover", &"pressed", &"focus", &"disabled"]:
-		var box := StyleBoxFlat.new()
-		box.bg_color = color.darkened(0.55) if state != &"hover" else color.darkened(0.4)
-		box.border_color = color.lightened(0.2)
-		box.set_border_width_all(5)
-		box.set_corner_radius_all(22)
+		var box: StyleBoxFlat = card.get_theme_stylebox(state)
+		box.border_color = color.lightened(0.15)
 		box.set_content_margin_all(20)
-		card.add_theme_stylebox_override(state, box)
 	card.pressed.connect(_choose.bind(data))
 	return card
 
 
 func _build() -> void:
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.7)
+	dim.color = Color(0.08, 0.03, 0.01, 0.8)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
 
@@ -122,14 +120,11 @@ func _build() -> void:
 
 	_title = Label.new()
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title.add_theme_font_size_override(&"font_size", 64)
-	_title.add_theme_color_override(&"font_color", Color(1, 0.85, 0.3))
-	box.add_child(_title)
+	box.add_child(W.title(_title, 68, W.BLAZE))
 
 	_subtitle = Label.new()
 	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_subtitle.add_theme_font_size_override(&"font_size", 30)
-	box.add_child(_subtitle)
+	box.add_child(W.text(_subtitle, 30, W.SAND))
 
 	_cards = VBoxContainer.new()
 	_cards.add_theme_constant_override(&"separation", 22)

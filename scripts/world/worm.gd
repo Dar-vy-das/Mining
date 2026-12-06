@@ -26,6 +26,9 @@ const SKIN := Color(0.62, 0.5, 0.36)
 const SKIN_DARK := Color(0.42, 0.32, 0.22)
 const MOUTH := Color(0.22, 0.05, 0.05)
 const TOOTH := Color(0.95, 0.92, 0.8)
+## Wasteland armour: bolted-on spikes and rusty scrap plates.
+const SPIKE := Color(0.55, 0.56, 0.58)
+const PLATE := Color(0.5, 0.24, 0.1)
 
 ## When false the worm ignores player moves (tests, cutscenes).
 var active := true
@@ -185,12 +188,27 @@ func _draw() -> void:
 		var t := float(i + 1) / (BODY_LENGTH + 1)
 		var r := radius * lerpf(0.95, 0.55, t)
 		var p := _path_pos(_lag + i + 1)
+		# Spikes bolted round the segment, then the segment itself.
+		for k in 5:
+			var a := TAU * k / 5.0 + i * 0.7
+			var dir := Vector2.from_angle(a)
+			draw_colored_polygon(PackedVector2Array([p + dir.rotated(0.18) * r * 0.9,
+					p + dir.rotated(-0.18) * r * 0.9, p + dir * r * 1.28]), SPIKE)
 		draw_circle(p, r, SKIN_DARK)
 		draw_circle(p, r * 0.88, SKIN.darkened(0.12 * t))
-		# Ring ridges.
+		# Ring ridges; every other segment wears a band of rusty scrap plate.
 		draw_arc(p, r * 0.7, 0.0, TAU, 24, SKIN_DARK, 4.0)
-	# Head.
+		if i % 2 == 0:
+			draw_arc(p, r * 0.8, 0.0, TAU, 28, PLATE, r * 0.16)
+			for k in 6:
+				var bolt := p + Vector2.from_angle(TAU * k / 6.0 + i) * r * 0.8
+				draw_circle(bolt, 3.5, PLATE.lightened(0.35))
+	# Head, crowned with long spikes.
 	var head_pos := _path_pos(_lag)
+	for k in 12:
+		var dir := Vector2.from_angle(TAU * k / 12.0 + 0.13)
+		draw_colored_polygon(PackedVector2Array([head_pos + dir.rotated(0.13) * radius * 0.92,
+				head_pos + dir.rotated(-0.13) * radius * 0.92, head_pos + dir * radius * (1.3 + 0.08 * (k % 2))]), SPIKE)
 	draw_circle(head_pos, radius, SKIN_DARK)
 	draw_circle(head_pos, radius * 0.92, SKIN)
 	# Open, pulsing mouth facing the direction of travel, ringed with teeth.

@@ -1,6 +1,9 @@
 class_name GameOverScreen
 extends CanvasLayer
-## Shown when the run ends: reason, stats and a restart button.
+## Shown when the run ends: reason, stats and a restart button. Wasteland
+## styled: a scorched "RIG WRECKED" banner over a scrap panel.
+
+const W := preload("res://scripts/ui/wasteland.gd")
 
 signal restart_requested
 signal menu_requested
@@ -22,7 +25,7 @@ func show_result(reason: String, skill_count: int) -> void:
 	_reason.text = reason
 	var minutes := int(Run.elapsed) / 60
 	var seconds := int(Run.elapsed) % 60
-	_stats.text = "Max depth: %d m\nArtifacts: %d\nSkills: %d\nTime: %d:%02d\nMoney earned: $%d" % [
+	_stats.text = "MAX DEPTH  %d m\nARTIFACTS  %d\nSKILLS  %d\nTIME  %d:%02d\nSCRAP CASH  $%d" % [
 		Run.max_depth, Run.artifacts, skill_count, minutes, seconds, Run.money_earned]
 	visible = true
 	_restart.disabled = true
@@ -34,62 +37,51 @@ func show_result(reason: String, skill_count: int) -> void:
 
 func _build() -> void:
 	var dim := ColorRect.new()
-	dim.color = Color(0.05, 0.02, 0.02, 0.8)
+	dim.color = Color(0.12, 0.02, 0.01, 0.85)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
 
 	var anchor := ScreenAnchor.new()
 	anchor.corner = ScreenAnchor.Corner.CENTER
 	anchor.margin = Vector2.ZERO
-	anchor.size = Vector2(600, 980)
+	anchor.size = Vector2(600, 1000)
 	add_child(anchor)
 
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override(&"separation", 30)
+	box.add_theme_constant_override(&"separation", 28)
 	anchor.add_child(box)
 
 	var title := Label.new()
-	title.text = "RUN OVER"
+	title.text = "RIG WRECKED"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override(&"font_size", 72)
-	title.add_theme_color_override(&"font_color", Color(1, 0.35, 0.25))
-	box.add_child(title)
+	box.add_child(W.title(title, 78, W.FIRE))
 
 	_reason = Label.new()
 	_reason.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_reason.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_reason.add_theme_font_size_override(&"font_size", 36)
-	box.add_child(_reason)
+	box.add_child(W.text(_reason, 36, W.BLAZE))
 
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override(&"panel", W.panel(W.RUST, W.OIL))
+	box.add_child(panel)
 	_stats = Label.new()
 	_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_stats.add_theme_font_size_override(&"font_size", 32)
-	box.add_child(_stats)
+	panel.add_child(W.text(_stats, 32))
 
 	_restart = Button.new()
-	_restart.text = "DIG AGAIN"
-	_restart.custom_minimum_size = Vector2(420, 120)
+	_restart.text = "RIDE AGAIN"
+	_restart.custom_minimum_size = Vector2(440, 120)
 	_restart.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_restart.add_theme_font_size_override(&"font_size", 40)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.9, 0.55, 0.1)
-	style.set_corner_radius_all(24)
-	for state in [&"normal", &"hover", &"pressed", &"focus", &"disabled"]:
-		_restart.add_theme_stylebox_override(state, style)
+	W.button(_restart, W.FIRE.darkened(0.15), 42)
 	_restart.pressed.connect(func() -> void: restart_requested.emit())
 	box.add_child(_restart)
 
 	_menu = Button.new()
 	_menu.text = "MENU"
-	_menu.custom_minimum_size = Vector2(420, 100)
+	_menu.custom_minimum_size = Vector2(440, 100)
 	_menu.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_menu.add_theme_font_size_override(&"font_size", 34)
-	var style2 := StyleBoxFlat.new()
-	style2.bg_color = Color(0.25, 0.3, 0.4)
-	style2.set_corner_radius_all(24)
-	for state in [&"normal", &"hover", &"pressed", &"focus", &"disabled"]:
-		_menu.add_theme_stylebox_override(state, style2)
+	W.button(_menu, W.SCRAP, 34)
 	_menu.pressed.connect(func() -> void: menu_requested.emit())
 	box.add_child(_menu)

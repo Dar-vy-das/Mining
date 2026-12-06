@@ -1,70 +1,121 @@
 class_name CarVisual
 extends Node2D
-## Placeholder drawing of the mining car (replace with sprites later).
+## Placeholder drawing of the mining car as a wasteland war rig (replace with
+## sprites later): riveted scrap armour with a stripe in the machine's colour,
+## a slit-windowed cab behind a roll cage, twin exhaust stacks spitting fire,
+## a spiked ram and spiked wheels, and a serrated drill.
 ## Fits the 64x56 collision box; the drill pokes out on the facing side.
 
-const CABIN_COLOR := Color(0.85, 0.55, 0.1)
-const GLASS_COLOR := Color(0.6, 0.85, 1.0)
-const WHEEL_COLOR := Color(0.13, 0.13, 0.14)
-const HUB_COLOR := Color(0.55, 0.55, 0.58)
-const DRILL_COLOR := Color(0.7, 0.72, 0.76)
+const W := preload("res://scripts/ui/wasteland.gd")
+const ARMOR := Color(0.3, 0.27, 0.24)
+const ARMOR_DARK := Color(0.17, 0.15, 0.13)
+const GLASS := Color(0.95, 0.55, 0.15)
+const TIRE := Color(0.09, 0.09, 0.09)
+const DRILL := Color(0.72, 0.74, 0.78)
 
-var facing := 1:
-	set(value):
-		if value != facing:
-			facing = value
-			queue_redraw()
-var drill_down := false:
-	set(value):
-		if value != drill_down:
-			drill_down = value
-			queue_redraw()
+var facing := 1
+var drill_down := false
 var drilling := false
-## Body colour (set from the machine).
-var body_color := Color(0.96, 0.72, 0.15):
-	set(value):
-		body_color = value
-		queue_redraw()
+## Accent colour (set from the machine).
+var body_color := Color(0.96, 0.72, 0.15)
 
 var _spin := 0.0
+var _time := 0.0
 
 
 func _process(delta: float) -> void:
+	_time += delta
 	if drilling:
 		_spin = fmod(_spin + delta * 12.0, 1.0)
 		position = Vector2(randf_range(-1.5, 1.5), randf_range(-1.5, 1.5))
-		queue_redraw()
 	elif position != Vector2.ZERO:
 		position = Vector2.ZERO
-		queue_redraw()
+	queue_redraw()
+
+
+## Mirrors x for the facing direction (drawn facing right).
+func _p(x: float, y: float) -> Vector2:
+	return Vector2(x * facing, y)
+
+
+func _poly(points: Array, color: Color) -> void:
+	var packed := PackedVector2Array()
+	for p: Vector2 in points:
+		packed.append(_p(p.x, p.y))
+	draw_colored_polygon(packed, color)
 
 
 func _draw() -> void:
-	var f := float(facing)
-	# Cabin sits at the back of the car.
-	var cabin_x := -26.0 if facing == 1 else 2.0
-	draw_rect(Rect2(cabin_x, -28, 24, 16), CABIN_COLOR)
-	draw_rect(Rect2(cabin_x + 4, -25, 16, 9), GLASS_COLOR)
-	draw_rect(Rect2(-30, -14, 60, 26), body_color)
-	for wx in [-18.0, 18.0]:
-		draw_circle(Vector2(wx, 16), 11, WHEEL_COLOR)
-		draw_circle(Vector2(wx, 16), 4, HUB_COLOR)
+	# Exhaust stacks behind the cab, spitting fire (more while drilling).
+	for i in 2:
+		var x := -26.0 + i * 7.0
+		draw_rect(Rect2(_p(x + 2.5, 0).x - 2.5, -40, 5, 22), W.CHROME.darkened(0.4))
+		var fire := 14.0 + (12.0 if drilling else 0.0)
+		W.flame(self, _p(x + 2.5, -40), 7.0, fire, _time, i * 1.7)
+	# Cab with a slit window and a roll cage.
+	_poly([Vector2(-28, -14), Vector2(-28, -30), Vector2(-6, -30), Vector2(2, -14)], ARMOR_DARK)
+	_poly([Vector2(-24, -24), Vector2(-6, -24), Vector2(-4, -20), Vector2(-24, -20)], GLASS)
+	draw_line(_p(-30, -14), _p(-26, -34), W.CHROME.darkened(0.3), 3.0)
+	draw_line(_p(-26, -34), _p(-4, -34), W.CHROME.darkened(0.3), 3.0)
+	draw_line(_p(-4, -34), _p(6, -14), W.CHROME.darkened(0.3), 3.0)
+	# Armoured hull: bevelled scrap plates, accent stripe, rivets.
+	_poly([Vector2(-31, -14), Vector2(26, -14), Vector2(31, -6), Vector2(31, 10), Vector2(-31, 10)], ARMOR)
+	_poly([Vector2(-31, 3), Vector2(31, 3), Vector2(31, 10), Vector2(-31, 10)], ARMOR_DARK)
+	_poly([Vector2(-31, -9), Vector2(28, -9), Vector2(30, -4), Vector2(-31, -4)], body_color)
+	_poly([Vector2(6, -14), Vector2(14, -14), Vector2(10, -9), Vector2(2, -9)], ARMOR_DARK)
+	for x: float in [-26.0, -12.0, 2.0, 16.0]:
+		W.rivet(self, _p(x, -11), 1.6)
+		W.rivet(self, _p(x + 4, 6), 1.6)
+	# Small skull on the bonnet.
+	var skull := _p(20, -17)
+	draw_circle(skull, 4, Color(0.9, 0.86, 0.74))
+	draw_rect(Rect2(skull + Vector2(-2.5, 2), Vector2(5, 3)), Color(0.9, 0.86, 0.74))
+	for side: float in [-1.6, 1.6]:
+		draw_circle(skull + Vector2(side, 0), 1.2, ARMOR_DARK)
+	# Spiked ram low at the front (behind the drill when it points sideways).
+	if drill_down:
+		for k in 3:
+			_poly([Vector2(31, -2 + k * 5), Vector2(31, 2 + k * 5), Vector2(38, k * 5)], W.CHROME.darkened(0.2))
+	# Wheels: fat tyres with spiked hubs.
+	for wx: float in [-18.0, 18.0]:
+		var c := Vector2(wx, 16)
+		draw_circle(c, 12, TIRE)
+		for k in 8:
+			var a := TAU * k / 8.0 + (_time * 4.0 if drilling else 0.0)
+			draw_line(c + Vector2.from_angle(a) * 9.0, c + Vector2.from_angle(a) * 12.0, Color(0.2, 0.2, 0.2), 2.0)
+		draw_circle(c, 5, W.CHROME.darkened(0.3))
+		for k in 4:
+			var a := TAU * k / 4.0 + _time * 0.0
+			draw_colored_polygon(PackedVector2Array([c + Vector2.from_angle(a - 0.4) * 4.0,
+					c + Vector2.from_angle(a + 0.4) * 4.0, c + Vector2.from_angle(a) * 8.0]), W.CHROME)
+	_draw_drill()
 
+
+## Serrated drill cone with moving spiral stripes.
+func _draw_drill() -> void:
+	var f := float(facing)
 	var tip: Vector2
 	var base_a: Vector2
 	var base_b: Vector2
 	if drill_down:
-		base_a = Vector2(-11, 22)
-		base_b = Vector2(11, 22)
-		tip = Vector2(0, 46)
+		base_a = Vector2(-12, 22)
+		base_b = Vector2(12, 22)
+		tip = Vector2(0, 48)
 	else:
-		base_a = Vector2(30 * f, -13)
-		base_b = Vector2(30 * f, 9)
-		tip = Vector2(50 * f, -2)
-	draw_colored_polygon(PackedVector2Array([base_a, base_b, tip]), DRILL_COLOR)
-	# Spiral stripes that move while drilling.
+		base_a = Vector2(31 * f, -14)
+		base_b = Vector2(31 * f, 10)
+		tip = Vector2(52 * f, -2)
+	draw_rect(Rect2(Vector2(minf(base_a.x, base_b.x) - (2 if not drill_down else 0), minf(base_a.y, base_b.y) - 2),
+			(base_b - base_a).abs() + Vector2(4, 4)), ARMOR_DARK)
+	draw_colored_polygon(PackedVector2Array([base_a, base_b, tip]), DRILL)
+	# Teeth along both edges.
+	for edge: Vector2 in [base_a, base_b]:
+		for k in 3:
+			var t0 := (k + fmod(_spin, 1.0) * 0.5) / 3.5
+			var p0 := edge.lerp(tip, t0)
+			var p1 := edge.lerp(tip, t0 + 0.12)
+			var out := (edge - (base_a + base_b) / 2.0).normalized() * 5.0
+			draw_colored_polygon(PackedVector2Array([p0, p1, p0.lerp(p1, 0.5) + out]), DRILL.darkened(0.2))
 	for i in 3:
 		var t := (i + _spin) / 3.0
-		var a := base_a.lerp(tip, t)
-		var b := base_b.lerp(tip, t)
-		draw_line(a, b, DRILL_COLOR.darkened(0.4), 2.0)
+		draw_line(base_a.lerp(tip, t), base_b.lerp(tip, t), DRILL.darkened(0.45), 2.0)
