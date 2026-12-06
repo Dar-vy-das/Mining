@@ -3,27 +3,30 @@ extends CanvasLayer
 ## (debug builds, or exports with the custom "cheats" feature tag). In other
 ## builds it builds no UI, Dev.print_line() does nothing and cheats are ignored.
 ##
-## Two barely visible buttons sit in the bottom-left corner: ">_" opens the
-## console (log of Dev.print_line() lines), "CHT" opens the cheats panel. The
-## backtick key toggles the console on desktop.
+## A barely visible ">_" button in the bottom-left corner opens a full-screen
+## window with two tabs: Console (Dev.print_line() lines with clock times) and
+## Cheats. The backtick key toggles it on desktop.
 ##
 ## Scenes register their own cheats, which disappear when the scene leaves:
 ##   Dev.add_cheat(self, "Refill", _refill)
 ##   Dev.add_cheat(self, "God mode", _toggle_god, func(): return god)  # shows ON/OFF
 ## A state callable returning a bool shows ON/OFF; anything else is shown as text.
 
+const TAB_CONSOLE := 0
+const TAB_CHEATS := 1
 const MAX_LINES := 300
 ## Opacity of the corner buttons: just enough to find them.
 const BUTTON_ALPHA := 0.14
-const PANEL_BG := Color(0.05, 0.05, 0.07, 0.88)
+const PANEL_BG := Color(0.05, 0.05, 0.07, 0.94)
 
 var enabled := OS.is_debug_build() or OS.has_feature("cheats")
 
 var _lines: PackedStringArray = []
 var _cheats: Array[Dictionary] = []  # {owner, label, action, state}
-var _console: Control
+var _window: Control
+var _frame: MarginContainer
+var _tabs: TabContainer
 var _log: RichTextLabel
-var _cheat_panel: Control
 var _cheat_grid: GridContainer
 
 
@@ -40,15 +43,16 @@ func _ready() -> void:
 	])
 
 
-## Adds a line to the console (timestamped). No-op outside cheat builds.
+## Adds a line to the console, stamped with the clock time (HH:MM:SS.mmm). No-op outside cheat builds.
 func print_line(text: String) -> void:
 	if not enabled:
 		return
-	var secs := Time.get_ticks_msec() / 1000.0
-	_lines.append("[color=#8a8f99]%7.1f[/color]  %s" % [secs, text])
+	var clock := Time.get_time_string_from_system()
+	var msec := int(fmod(Time.get_unix_time_from_system(), 1.0) * 1000.0)
+	_lines.append("[color=#8a8f99]%s.%03d[/color]  %s" % [clock, msec, text])
 	if _lines.size() > MAX_LINES:
 		_lines = _lines.slice(_lines.size() - MAX_LINES)
-	if _log and _console.visible:
+	if is_open():
 		_refresh_log()
 
 
@@ -62,30 +66,35 @@ func add_cheat(owner: Node, label: String, action: Callable, state := Callable()
 	_refresh_cheats()
 
 
-func is_console_open() -> bool:
-	return enabled and _console.visible
+func is_open() -> bool:
+	return enabled and _window.visible
 
 
-func is_cheats_open() -> bool:
-	return enabled and _cheat_panel.visible
+## The open tab: TAB_CONSOLE or TAB_CHEATS.
+func current_tab() -> int:
+	return _tabs.current_tab if enabled else -1
 
 
-func toggle_console() -> void:
+## Opens the window on a tab (TAB_CONSOLE / TAB_CHEATS).
+func open(tab := TAB_CONSOLE) -> void:
 	if not enabled:
 		return
-	_cheat_panel.visible = false
-	_console.visible = not _console.visible
-	if _console.visible:
-		_refresh_log()
+	_window.visible = true
+	_tabs.current_tab = tab
+	_refresh_log()
+	_refresh_cheats()
 
 
-func toggle_cheats() -> void:
-	if not enabled:
-		return
-	_console.visible = false
-	_cheat_panel.visible = not _cheat_panel.visible
-	if _cheat_panel.visible:
-		_refresh_cheats()
+func close() -> void:
+	if enabled:
+		_window.visible = false
+
+
+func toggle() -> void:
+	if is_open():
+		close()
+	else:
+		open(_tabs.current_tab)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -93,7 +102,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var key := event as InputEventKey
 	if key and key.pressed and not key.echo and key.physical_keycode == KEY_QUOTELEFT:
-		toggle_console()
+		toggle()
 		get_viewport().set_input_as_handled()
 
 
@@ -119,11 +128,13 @@ func _state_text(cheat: Dictionary) -> String:
 
 
 func _refresh_log() -> void:
+	if not is_open():
+		return
 	_log.text = "\n".join(_lines)
 
 
 func _refresh_cheats() -> void:
-	if _cheat_grid == null or not _cheat_panel.visible:
+	if not is_open():
 		return
 	for child in _cheat_grid.get_children():
 		_cheat_grid.remove_child(child)
@@ -148,88 +159,88 @@ func _build() -> void:
 	var corner := ScreenAnchor.new()
 	corner.corner = ScreenAnchor.Corner.BOTTOM_LEFT
 	corner.margin = Vector2(0.015, 0.015)
-	corner.size = Vector2(150, 64)
+	corner.size = Vector2(70, 64)
 	corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(corner)
-	var buttons := HBoxContainer.new()
-	buttons.set_anchors_preset(Control.PRESET_FULL_RECT)
-	buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	buttons.add_theme_constant_override(&"separation", 8)
-	buttons.modulate.a = BUTTON_ALPHA
-	corner.add_child(buttons)
-	for spec in [[">_", toggle_console], ["CHT", toggle_cheats]]:
-		var button := _make_button(spec[0], Color(0.15, 0.15, 0.15))
-		button.custom_minimum_size = Vector2(70, 64)
-		button.add_theme_font_size_override(&"font_size", 22)
-		button.pressed.connect(spec[1])
-		buttons.add_child(button)
+	var corner_button := _make_button(">_", Color(0.15, 0.15, 0.15))
+	corner_button.set_anchors_preset(Control.PRESET_FULL_RECT)
+	corner_button.add_theme_font_size_override(&"font_size", 22)
+	corner_button.modulate.a = BUTTON_ALPHA
+	corner_button.pressed.connect(toggle)
+	corner.add_child(corner_button)
 
-	_console = _make_panel("CONSOLE", Vector2(680, 640))
-	var console_box: VBoxContainer = _console.get_meta(&"box")
+	# Full-screen window, kept clear of notches.
+	_window = Control.new()
+	_window.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_window.visible = false
+	add_child(_window)
+	var bg := ColorRect.new()
+	bg.color = PANEL_BG
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_window.add_child(bg)
+	_frame = MarginContainer.new()
+	_frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_window.add_child(_frame)
+	get_viewport().size_changed.connect(_fit_safe_area)
+	_fit_safe_area()
+
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override(&"separation", 12)
+	_frame.add_child(box)
+	_tabs = TabContainer.new()
+	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_tabs.add_theme_font_size_override(&"font_size", 30)
+	_tabs.tab_changed.connect(func(_tab: int) -> void:
+		_refresh_log()
+		_refresh_cheats())
+	box.add_child(_tabs)
+
+	var console := VBoxContainer.new()
+	console.name = "Console"
+	console.add_theme_constant_override(&"separation", 12)
+	_tabs.add_child(console)
 	_log = RichTextLabel.new()
 	_log.bbcode_enabled = true
 	_log.scroll_following = true
 	_log.selection_enabled = true
 	_log.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_log.add_theme_font_size_override(&"normal_font_size", 20)
-	console_box.add_child(_log)
+	_log.add_theme_font_size_override(&"normal_font_size", 22)
+	console.add_child(_log)
 	var clear := _make_button("Clear", Color(0.3, 0.2, 0.2))
-	clear.custom_minimum_size = Vector2(0, 64)
+	clear.custom_minimum_size = Vector2(0, 72)
 	clear.pressed.connect(func() -> void:
 		_lines.clear()
 		_refresh_log())
-	console_box.add_child(clear)
+	console.add_child(clear)
 
-	_cheat_panel = _make_panel("CHEATS", Vector2(680, 900))
-	var cheat_box: VBoxContainer = _cheat_panel.get_meta(&"box")
 	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.name = "Cheats"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	cheat_box.add_child(scroll)
+	_tabs.add_child(scroll)
 	_cheat_grid = GridContainer.new()
 	_cheat_grid.columns = 2
 	_cheat_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_cheat_grid.add_theme_constant_override(&"h_separation", 10)
-	_cheat_grid.add_theme_constant_override(&"v_separation", 10)
+	_cheat_grid.add_theme_constant_override(&"h_separation", 12)
+	_cheat_grid.add_theme_constant_override(&"v_separation", 12)
 	scroll.add_child(_cheat_grid)
 
+	var close_button := _make_button("Close", Color(0.3, 0.2, 0.2))
+	close_button.custom_minimum_size = Vector2(0, 88)
+	close_button.add_theme_font_size_override(&"font_size", 30)
+	close_button.pressed.connect(close)
+	box.add_child(close_button)
 
-## A hidden panel above the corner buttons with a title bar and close button.
-## Its content VBoxContainer is stored in meta "box".
-func _make_panel(title: String, panel_size: Vector2) -> Control:
-	var anchor := ScreenAnchor.new()
-	anchor.corner = ScreenAnchor.Corner.BOTTOM
-	anchor.margin = Vector2(0.0, 0.12)
-	anchor.size = panel_size
-	anchor.visible = false
-	add_child(anchor)
-	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var style := StyleBoxFlat.new()
-	style.bg_color = PANEL_BG
-	style.border_color = Color(1, 1, 1, 0.15)
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(14)
-	style.set_content_margin_all(16)
-	panel.add_theme_stylebox_override(&"panel", style)
-	anchor.add_child(panel)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override(&"separation", 12)
-	panel.add_child(box)
-	var header := HBoxContainer.new()
-	box.add_child(header)
-	var label := Label.new()
-	label.text = title
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.add_theme_font_size_override(&"font_size", 30)
-	label.add_theme_color_override(&"font_color", Color(0.75, 0.8, 0.9))
-	header.add_child(label)
-	var close := _make_button("X", Color(0.3, 0.2, 0.2))
-	close.custom_minimum_size = Vector2(64, 56)
-	close.pressed.connect(func() -> void: anchor.visible = false)
-	header.add_child(close)
-	anchor.set_meta(&"box", box)
-	return anchor
+
+## Pads the window to the safe area (notches, home indicator) plus a margin.
+func _fit_safe_area() -> void:
+	var viewport := get_viewport()
+	var full := viewport.get_visible_rect()
+	var safe := Device.get_safe_rect(viewport)
+	var pad := 16
+	_frame.add_theme_constant_override(&"margin_left", int(safe.position.x - full.position.x) + pad)
+	_frame.add_theme_constant_override(&"margin_top", int(safe.position.y - full.position.y) + pad)
+	_frame.add_theme_constant_override(&"margin_right", int(full.end.x - safe.end.x) + pad)
+	_frame.add_theme_constant_override(&"margin_bottom", int(full.end.y - safe.end.y) + pad)
 
 
 func _make_button(text: String, color: Color) -> Button:

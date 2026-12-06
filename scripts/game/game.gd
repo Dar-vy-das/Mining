@@ -17,6 +17,8 @@ const MENU_SCENE := "res://scenes/menu/start_screen.tscn"
 const ZOOM_MIN := 0.25
 const ZOOM_MAX := 3.0
 const ZOOM_STEP := 1.25
+## Cheat game speeds (Engine.time_scale), cycled by one button.
+const SPEEDS: Array[float] = [1.0, 2.0, 4.0, 0.25, 0.5]
 
 ## 0 = random seed each run.
 @export var run_seed := 0
@@ -158,6 +160,7 @@ func _add_cheats() -> void:
 	Dev.add_cheat(self, "Zoom out", func() -> void: _set_zoom(_camera.zoom.x / ZOOM_STEP), _zoom_text)
 	Dev.add_cheat(self, "Zoom in", func() -> void: _set_zoom(_camera.zoom.x * ZOOM_STEP), _zoom_text)
 	Dev.add_cheat(self, "Zoom reset", func() -> void: _set_zoom(1.0), _zoom_text)
+	Dev.add_cheat(self, "Game speed", _cycle_speed, func() -> String: return "x%s" % Engine.time_scale)
 	Dev.add_cheat(self, "God mode", func() -> void: _player.god_mode = not _player.god_mode,
 		func() -> bool: return _player.god_mode)
 	Dev.add_cheat(self, "Infinite fuel", func() -> void: _player.infinite_fuel = not _player.infinite_fuel,
@@ -177,6 +180,15 @@ func _add_cheats() -> void:
 	Dev.add_cheat(self, "Teleport down 10 m", func() -> void: _teleport_down(10))
 	Dev.add_cheat(self, "Teleport down 50 m", func() -> void: _teleport_down(50))
 	Dev.add_cheat(self, "Die", func() -> void: _player.die("Self-destruct (cheat)"))
+
+
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
+
+
+func _cycle_speed() -> void:
+	var i := SPEEDS.find(Engine.time_scale)
+	Engine.time_scale = SPEEDS[(i + 1) % SPEEDS.size()]
 
 
 func _set_zoom(zoom: float) -> void:
