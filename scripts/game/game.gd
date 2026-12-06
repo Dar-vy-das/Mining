@@ -28,6 +28,7 @@ const SPEEDS: Array[float] = [1.0, 2.0, 4.0, 0.25, 0.5]
 @onready var _worm: Worm = $Worm
 @onready var _player: Player = $Player
 @onready var _break_fx: BreakFx = $BreakFx
+@onready var _fog: Fog = $Fog
 @onready var _camera: Camera2D = $Player/Camera2D
 @onready var _skills: SkillManager = $SkillManager
 @onready var _hud = $HUD
@@ -58,6 +59,7 @@ func _ready() -> void:
 	_player.terrain = _terrain
 	_player.global_position = _terrain.spawn_position()
 	_player_cell = _terrain.cell_at(_player.global_position)
+	_fog.setup(_terrain, _player)
 	_worm.start(_terrain, _player_cell)
 	_skills.setup(_player, _terrain, Run.seed)
 	_skill_pick.skills = _skills
@@ -172,6 +174,8 @@ func _add_cheats() -> void:
 	Dev.add_cheat(self, "Zoom in", func() -> void: _step_zoom(1), _zoom_text)
 	Dev.add_cheat(self, "Zoom reset", func() -> void: _set_zoom(1.0), _zoom_text)
 	Dev.add_cheat(self, "Game speed", _cycle_speed, func() -> String: return "x%s" % Engine.time_scale)
+	Dev.add_cheat(self, "Fog of war", func() -> void: _fog.enabled = not _fog.enabled,
+		func() -> bool: return _fog.enabled)
 	Dev.add_cheat(self, "God mode", func() -> void: _player.god_mode = not _player.god_mode,
 		func() -> bool: return _player.god_mode)
 	Dev.add_cheat(self, "Infinite fuel", func() -> void: _player.infinite_fuel = not _player.infinite_fuel,

@@ -17,6 +17,7 @@ Core loop: **pick a machine → dig down → earn money from ores and crystals �
   - **Drill Bit:** +3 drill power per level (fewer hits, less fuel) — $150 / 300 / 550 / 950 / 1600;
   - **Armor Plating:** +40 max hull per level, repaired by the amount added — $100 / 200 / 380 / 700 / 1200;
   - **Fuel Tank:** +75 tank per level, filled by the amount added; fuel machines only — $100 / 200 / 380 / 700 / 1200;
+  - **Headlights:** +1 block of vision through the fog per level — $100 / 200 / 380 / 700 / 1200;
   - **Fuel Pump:** every fuel can gives a fixed +20 fuel per level on top of its depth-based amount (`fuel_pickup`); fuel machines only — $100 / 200 / 380 / 700 / 1200.
 - **Artifacts:** golden relic blocks scattered through the ground: the first is 4 m below the spawn, each next one 8–12 rows lower in a random column anywhere across the world (`Terrain.ARTIFACT_*`) — roughly one every 10 m. Digging one opens the skill pick (3 cards, game paused); several at once queue up.
 - **Skills only change prices** and have no level limit:
@@ -31,6 +32,7 @@ Core loop: **pick a machine → dig down → earn money from ores and crystals �
 - **Crystals** (min depth → money), about half as common as ores, priced 20 × tier: quartz 0 m $20, topaz 15 m $40, amethyst 40 m $60, emerald 80 m $80, ruby 130 m $100, sapphire 190 m $120, diamond 260 m $140, black opal 350 m $160.
 - Generation never places an ore or crystal above its min depth (`Items.DATA`).
 - Terrain is endless and generated in **16×16 chunks** (`Terrain.CHUNK_SIZE`; the 48-wide world is 3 chunks across, the portrait view spans at most 2×3), a full band at a time ahead of the player, and pruned band by band far above the player and worm. Each chunk has its own seeded RNG; chunk types can hook into `Terrain._generate_chunk` later (none yet).
+- **Fog of war** (`scripts/world/fog.gd`): the car sees `vision` blocks around it (stat, starts at 4; Headlights in the shop add +1 per level). Ground never seen is dark, ground seen before stays dimmed (old tunnels and caves remain visible), and vision fades out smoothly at its edge. Drawn as one quad per cell in view with per-corner darkness.
 - **Break effect** (`scripts/fx/break_fx.gd`): every destroyed tile (drilled, or eaten by the worm) bursts into chunks of its colours (plus its ore / gem colour) that fall with gravity, and a puff of dust. Drilled debris flies away from the drill; worm-eaten blocks throw fewer chunks. Driven by `Terrain.block_broken`; all particles are drawn by one node.
 - **Dig edges** (`scripts/world/dig_edges.gd`): a separate layer between the terrain and the car draws faint, mostly transparent stepped dirt lips along every exposed block face — just a hint of carved earth, never the focus (tunnels, caves, the worm's tunnel). Terrain tiles are untouched. Shapes are hashed from world coordinates (seamless, non-repeating), one draw node per chunk, and a changed cell only redraws its own and neighbouring chunks (`Terrain.cell_changed`).
 
@@ -50,7 +52,7 @@ Cheat builds only: debug builds, or exports with the custom `cheats` feature tag
 
 - A barely visible `>_` button in the **bottom-left corner** opens one **full-screen window** with two tabs, **Cheats** (opens by default) and **Console** (backtick also toggles it on desktop). The game keeps running behind it.
 - Console: `Dev.print_line("text")` from anywhere (no-op in release builds); every line is stamped with the clock time (`HH:MM:SS.mmm`). Currently logs the build, run start (machine, seed) and end, and every cheat used.
-- Cheats are registered by the scene that owns them and vanish with it: `Dev.add_cheat(self, "Label", action, state)` (`state` returning a bool shows ON/OFF, anything else as text). The game scene (`scripts/game/game.gd`) adds: zoom out / in / reset (fixed levels ×0.25, 0.5, 0.75, 1, 1.5, 2, 3, one per press; terrain generation and pruning widen when zoomed out), game speed (×1 → 2 → 4 → 0.25 → 0.5, reset when the run scene closes), god mode (no damage, worm can't eat you), infinite fuel, freeze worm, super drill, refill hull & fuel, +$1000, +1 artifact (skill pick), open shop, teleport down 10 / 50 m (worm doesn't take turns), die.
+- Cheats are registered by the scene that owns them and vanish with it: `Dev.add_cheat(self, "Label", action, state)` (`state` returning a bool shows ON/OFF, anything else as text). The game scene (`scripts/game/game.gd`) adds: zoom out / in / reset (fixed levels ×0.25, 0.5, 0.75, 1, 1.5, 2, 3, one per press; terrain generation and pruning widen when zoomed out), game speed (×1 → 2 → 4 → 0.25 → 0.5, reset when the run scene closes), fog of war on/off, god mode (no damage, worm can't eat you), infinite fuel, freeze worm, super drill, refill hull & fuel, +$1000, +1 artifact (skill pick), open shop, teleport down 10 / 50 m (worm doesn't take turns), die.
 
 ## Screen & scaling
 

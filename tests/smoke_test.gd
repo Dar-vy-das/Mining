@@ -335,7 +335,7 @@ func _ready() -> void:
 	_check(terrain.shops[0].position.y >= 30, "no shop before 30 m (first at %d m)" % terrain.shops[0].position.y)
 	_check(shops_ok, "shop caves every %d m on fuel columns, open inside with a diggable floor (%d in 720 m)" % [Terrain.SHOP_SPACING, terrain.shops.size()])
 	var parts := UpgradeData.load_all().map(func(u: UpgradeData) -> StringName: return u.id)
-	_check(parts == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup"], "shop sells drill power, hull, fuel tank and fuel pickup %s" % str(parts))
+	_check(parts == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup", &"headlights"], "shop sells drill power, hull, fuel tank, fuel pickup and headlights %s" % str(parts))
 	var first_shop := terrain.shops[0]
 	player.global_position = terrain.cell_center(Vector2i(first_shop.position.x + Terrain.SHOP_HALF_WIDTH, first_shop.end.y - 1))
 	player.velocity = Vector2.ZERO
@@ -437,6 +437,27 @@ func _ready() -> void:
 	var hull_before := player.hull
 	player.take_damage(10.0)
 	_check(is_equal_approx(player.hull, hull_before - 10.0) and not player.is_dead, "damage reduces hull")
+
+	# --- Fog of war ---
+	var fog: Fog = game.get_node("Fog")
+	var eye := terrain.cell_at(player.global_position)
+	var far := eye + Vector2i(0, 12)
+	_check(fog.enabled and fog.darkness_at(eye) == 0.0, "the car's own cell is clear of fog")
+	_check(fog.darkness_at(far) > 0.9 and not fog.is_seen(far), "ground far away and never seen is dark (%.2f)" % fog.darkness_at(far))
+	var seen_cell := eye + Vector2i(0, 3)
+	_check(fog.is_seen(seen_cell) and fog.darkness_at(seen_cell) == 0.0, "ground within vision is seen and clear")
+	var vision_before := fog.vision()
+	var edge_cell := eye + Vector2i(0, 5)
+	var edge_dark := fog.darkness_at(edge_cell)
+	Run.add_money(100)
+	shop.buy(shop.find(&"headlights"))
+	_check(fog.vision() == vision_before + 1.0 and fog.darkness_at(edge_cell) < edge_dark, "Headlights: +1 vision (%.0f → %.0f blocks), less fog at the edge" % [vision_before, fog.vision()])
+	await _frames(2)
+	_check(fog.is_seen(edge_cell), "more vision reveals more ground")
+	_cheat("Fog of war")
+	_check(not fog.enabled and not fog.visible, "fog of war cheat turns the fog off")
+	_cheat("Fog of war")
+	_check(fog.enabled and fog.visible, "and back on")
 
 	# --- Break effect ---
 	var break_fx: BreakFx = game.get_node("BreakFx")
