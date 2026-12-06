@@ -4,16 +4,16 @@ extends CanvasLayer
 ## builds it builds no UI, Dev.print_line() does nothing and cheats are ignored.
 ##
 ## A barely visible ">_" button in the bottom-left corner opens a full-screen
-## window with two tabs: Console (Dev.print_line() lines with clock times) and
-## Cheats. The backtick key toggles it on desktop.
+## window with two tabs: Cheats (shown by default) and Console
+## (Dev.print_line() lines with clock times). The backtick key toggles it on desktop.
 ##
 ## Scenes register their own cheats, which disappear when the scene leaves:
 ##   Dev.add_cheat(self, "Refill", _refill)
 ##   Dev.add_cheat(self, "God mode", _toggle_god, func(): return god)  # shows ON/OFF
 ## A state callable returning a bool shows ON/OFF; anything else is shown as text.
 
-const TAB_CONSOLE := 0
-const TAB_CHEATS := 1
+const TAB_CHEATS := 0
+const TAB_CONSOLE := 1
 const MAX_LINES := 300
 ## Opacity of the corner buttons: just enough to find them.
 const BUTTON_ALPHA := 0.14
@@ -76,7 +76,7 @@ func current_tab() -> int:
 
 
 ## Opens the window on a tab (TAB_CONSOLE / TAB_CHEATS).
-func open(tab := TAB_CONSOLE) -> void:
+func open(tab := TAB_CHEATS) -> void:
 	if not enabled:
 		return
 	_window.visible = true
@@ -223,6 +223,8 @@ func _build() -> void:
 	_cheat_grid.add_theme_constant_override(&"h_separation", 12)
 	_cheat_grid.add_theme_constant_override(&"v_separation", 12)
 	scroll.add_child(_cheat_grid)
+	_tabs.move_child(scroll, 0)  # Cheats is the first tab and the default
+	_tabs.current_tab = TAB_CHEATS
 
 	var close_button := _make_button("Close", Color(0.3, 0.2, 0.2))
 	close_button.custom_minimum_size = Vector2(0, 88)

@@ -383,6 +383,9 @@ func _ready() -> void:
 	_check(Dev.enabled, "dev tools are on in debug builds")
 	Dev.print_line("smoke test line")
 	_check(Dev._lines[-1].ends_with("smoke test line"), "console keeps printed lines")
+	Dev.toggle()
+	_check(Dev.is_open() and Dev.current_tab() == Dev.TAB_CHEATS, "the dev window opens on the Cheats tab by default")
+	Dev.close()
 	Dev.open(Dev.TAB_CHEATS)
 	_check(Dev.is_open() and Dev.current_tab() == Dev.TAB_CHEATS and Dev._cheat_grid.get_child_count() == Dev._cheats.size(), "dev window: cheats tab lists the game's cheats (%d)" % Dev._cheats.size())
 	Dev.open(Dev.TAB_CONSOLE)
@@ -395,11 +398,14 @@ func _ready() -> void:
 	while Engine.time_scale != 1.0:
 		_cheat("Game speed")
 	var camera: Camera2D = player.get_node("Camera2D")
-	_cheat("Zoom out")
-	_check(camera.zoom.x < 1.0, "zoom out cheat (x%.2f)" % camera.zoom.x)
+	var zooms: Array[float] = []
+	for i in 4:
+		_cheat("Zoom out")
+		zooms.append(camera.zoom.x)
+	_check(zooms == [0.75, 0.5, 0.25, 0.25], "zoom out steps x0.75 → x0.5 → x0.25, then stops %s" % str(zooms))
+	_cheat("Zoom reset")
 	_cheat("Zoom in")
-	_cheat("Zoom in")
-	_check(camera.zoom.x > 1.0, "zoom in cheat (x%.2f)" % camera.zoom.x)
+	_check(camera.zoom.x == 1.5, "zoom in steps to x1.5 (x%.2f)" % camera.zoom.x)
 	_cheat("Zoom reset")
 	_check(is_equal_approx(camera.zoom.x, 1.0), "zoom reset cheat")
 	_cheat("God mode")

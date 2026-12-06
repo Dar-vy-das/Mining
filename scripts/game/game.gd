@@ -13,10 +13,9 @@ const COLUMN_SNAP := 0.3
 ## Rows kept above the player (and the worm) before terrain is pruned.
 const KEEP_BEHIND := 24
 const MENU_SCENE := "res://scenes/menu/start_screen.tscn"
-## Cheat zoom: camera zoom range and step per button press.
-const ZOOM_MIN := 0.25
-const ZOOM_MAX := 3.0
-const ZOOM_STEP := 1.25
+## Cheat zoom levels (camera zoom; 0.5 = twice as much world in view).
+## Zoom in / out moves one level at a time.
+const ZOOM_LEVELS: Array[float] = [0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0]
 ## Cheat game speeds (Engine.time_scale), cycled by one button.
 const SPEEDS: Array[float] = [1.0, 2.0, 4.0, 0.25, 0.5]
 
@@ -169,8 +168,8 @@ func _to_menu() -> void:
 # --- Cheats (Dev panel, cheat builds only) -----------------------------------
 
 func _add_cheats() -> void:
-	Dev.add_cheat(self, "Zoom out", func() -> void: _set_zoom(_camera.zoom.x / ZOOM_STEP), _zoom_text)
-	Dev.add_cheat(self, "Zoom in", func() -> void: _set_zoom(_camera.zoom.x * ZOOM_STEP), _zoom_text)
+	Dev.add_cheat(self, "Zoom out", func() -> void: _step_zoom(-1), _zoom_text)
+	Dev.add_cheat(self, "Zoom in", func() -> void: _step_zoom(1), _zoom_text)
 	Dev.add_cheat(self, "Zoom reset", func() -> void: _set_zoom(1.0), _zoom_text)
 	Dev.add_cheat(self, "Game speed", _cycle_speed, func() -> String: return "x%s" % Engine.time_scale)
 	Dev.add_cheat(self, "God mode", func() -> void: _player.god_mode = not _player.god_mode,
@@ -203,8 +202,15 @@ func _cycle_speed() -> void:
 	Engine.time_scale = SPEEDS[(i + 1) % SPEEDS.size()]
 
 
+## Moves to the next zoom level in or out (dir +1 / -1), stopping at the ends.
+func _step_zoom(dir: int) -> void:
+	var i := ZOOM_LEVELS.find(_camera.zoom.x)
+	if i == -1:
+		i = ZOOM_LEVELS.find(1.0)
+	_set_zoom(ZOOM_LEVELS[clampi(i + dir, 0, ZOOM_LEVELS.size() - 1)])
+
+
 func _set_zoom(zoom: float) -> void:
-	zoom = clampf(zoom, ZOOM_MIN, ZOOM_MAX)
 	_camera.zoom = Vector2(zoom, zoom)
 
 

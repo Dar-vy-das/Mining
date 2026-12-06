@@ -48,9 +48,9 @@ Core loop: **pick a machine → dig down → earn money from ores and crystals �
 
 Cheat builds only: debug builds, or exports with the custom `cheats` feature tag (`Dev.enabled`). Release builds show nothing.
 
-- A barely visible `>_` button in the **bottom-left corner** opens one **full-screen window** with two tabs, **Console** and **Cheats** (backtick also toggles it on desktop). The game keeps running behind it.
+- A barely visible `>_` button in the **bottom-left corner** opens one **full-screen window** with two tabs, **Cheats** (opens by default) and **Console** (backtick also toggles it on desktop). The game keeps running behind it.
 - Console: `Dev.print_line("text")` from anywhere (no-op in release builds); every line is stamped with the clock time (`HH:MM:SS.mmm`). Currently logs the build, run start (machine, seed) and end, and every cheat used.
-- Cheats are registered by the scene that owns them and vanish with it: `Dev.add_cheat(self, "Label", action, state)` (`state` returning a bool shows ON/OFF, anything else as text). The game scene (`scripts/game/game.gd`) adds: zoom out / in / reset (camera ×0.25–×3; terrain generation and pruning widen when zoomed out), game speed (×1 → 2 → 4 → 0.25 → 0.5, reset when the run scene closes), god mode (no damage, worm can't eat you), infinite fuel, freeze worm, super drill, refill hull & fuel, +$1000, +1 artifact (skill pick), open shop, teleport down 10 / 50 m (worm doesn't take turns), die.
+- Cheats are registered by the scene that owns them and vanish with it: `Dev.add_cheat(self, "Label", action, state)` (`state` returning a bool shows ON/OFF, anything else as text). The game scene (`scripts/game/game.gd`) adds: zoom out / in / reset (fixed levels ×0.25, 0.5, 0.75, 1, 1.5, 2, 3, one per press; terrain generation and pruning widen when zoomed out), game speed (×1 → 2 → 4 → 0.25 → 0.5, reset when the run scene closes), god mode (no damage, worm can't eat you), infinite fuel, freeze worm, super drill, refill hull & fuel, +$1000, +1 artifact (skill pick), open shop, teleport down 10 / 50 m (worm doesn't take turns), die.
 
 ## Screen & scaling
 
