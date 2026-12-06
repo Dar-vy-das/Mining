@@ -73,7 +73,7 @@ func _build() -> void:
 	box.add_child(title)
 
 	var hint := Label.new()
-	hint.text = "Dig deep, follow the trail of artifacts —\neach one grants a skill."
+	hint.text = "Dig deep and hunt for artifacts —\neach one grants a skill."
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.add_theme_font_size_override(&"font_size", 28)
 	hint.modulate = Color(1, 1, 1, 0.7)

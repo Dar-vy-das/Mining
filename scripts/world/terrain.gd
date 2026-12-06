@@ -39,8 +39,8 @@ enum Block {
 
 const BLOCK_SIZE := 80
 const BIOME_DIR := "res://data/biomes/"
-## Artifacts form a trail: the first one is this many rows below the spawn,
-## each next one 8-12 rows lower, straight down or on a 45° diagonal.
+## Artifacts: the first one is this many rows below the spawn, each next one
+## 8-12 rows lower in a random column anywhere across the world.
 const ARTIFACT_FIRST_ROW := 4
 const ARTIFACT_GAP_MIN := 8
 const ARTIFACT_GAP_MAX := 12
@@ -121,7 +121,7 @@ var _noise := FastNoiseLite.new()
 var _seed := 0
 var _generated_to := 0  # first row not generated yet (a chunk boundary)
 var _pruned_to := 0     # first row not pruned yet (a chunk boundary)
-var _next_artifact := Vector2i.ZERO  # cell of the next artifact on the trail
+var _next_artifact := Vector2i.ZERO  # cell of the next artifact to place
 var _next_shop := 0  # index of the next shop cave to carve
 var _damage: Dictionary = {}  # Vector2i -> damage dealt so far (kept until the block breaks)
 var _background := Node2D.new()
@@ -399,13 +399,13 @@ func _generate_cell(cell: Vector2i, rng: RandomNumberGenerator) -> void:
 		set_cell(cell, 0, Vector2i(block, 0))
 
 
-## Places every artifact of the trail that falls in the generated rows.
+## Places every artifact that falls in the generated rows.
 func _place_artifacts() -> void:
 	while _next_artifact.y < _generated_to:
 		set_cell(_next_artifact, 0, Vector2i(Block.ARTIFACT, 0))
 		if is_fuel_cache(_next_artifact):
 			set_cell(_next_artifact + Vector2i.UP, 0, Vector2i(Block.FUEL, 0))
-		_next_artifact = _next_trail_cell(_next_artifact)
+		_next_artifact = _next_artifact_cell(_next_artifact)
 
 
 ## Carves every shop cave whose floor (and the row below) is generated.
@@ -490,17 +490,10 @@ func _hardest_block(from_row: int, to_row: int) -> int:
 	return hardest
 
 
-## Next artifact on the trail: 8-12 rows lower, either straight down or
-## diagonally (as many columns sideways as rows down), staying inside the walls.
-func _next_trail_cell(from: Vector2i) -> Vector2i:
+## The next artifact: 8-12 rows below `from`, in any column between the walls.
+func _next_artifact_cell(from: Vector2i) -> Vector2i:
 	var gap := _rng.randi_range(ARTIFACT_GAP_MIN, ARTIFACT_GAP_MAX)
-	var dx := 0
-	if _rng.randf() < 0.5:
-		var side := -1 if _rng.randf() < 0.5 else 1
-		if from.x + side * gap < 1 or from.x + side * gap > width - 2:
-			side = -side
-		dx = side * gap
-	return Vector2i(from.x + dx, from.y + gap)
+	return Vector2i(_rng.randi_range(1, width - 2), from.y + gap)
 
 
 ## Valuable crystals and ores only exist deep down: anything picked above

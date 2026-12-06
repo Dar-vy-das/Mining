@@ -4,7 +4,7 @@ A 2D mobile mining game made with Godot 4.7, targeting iOS and Android (other pl
 
 ## Run loop
 
-Core loop: **pick a machine → dig down → earn money from ores and crystals → spend it on machine parts in shop caves → follow the trail of artifacts, each one grants a skill → die → dive again from scratch.** There is no XP, no levelling and no permanent progression.
+Core loop: **pick a machine → dig down → earn money from ores and crystals → spend it on machine parts in shop caves → hunt for artifacts, each one grants a skill → die → dive again from scratch.** There is no XP, no levelling and no permanent progression.
 
 - **Machines** (`data/machines/`, `MachineData`): picked on the start screen (remembered in the profile). Each has its own stats, fuel use and item prices; skills can be limited to machines (`SkillData.machines`). Machines that don't use fuel never drain, have no fuel bar and get nothing from fuel caches.
   - **Basic:** 250 fuel tank, runs on fuel, refuels from fuel caches, **gold pays ×2** (including Goldsmith bonuses). All current skills are Basic-only.
@@ -18,7 +18,7 @@ Core loop: **pick a machine → dig down → earn money from ores and crystals �
   - **Armor Plating:** +40 max hull per level, repaired by the amount added — $100 / 200 / 380 / 700 / 1200;
   - **Fuel Tank:** +75 tank per level, filled by the amount added; fuel machines only — $100 / 200 / 380 / 700 / 1200;
   - **Fuel Pump:** every fuel can gives a fixed +20 fuel per level on top of its depth-based amount (`fuel_pickup`); fuel machines only — $100 / 200 / 380 / 700 / 1200.
-- **Artifacts:** golden relic blocks forming a trail: the first is 4 m below the spawn, each next one 8–12 rows lower, straight down or on a 45° diagonal (`Terrain.ARTIFACT_*`) — roughly one every 10 m. Digging one opens the skill pick (3 cards, game paused); several at once queue up.
+- **Artifacts:** golden relic blocks scattered through the ground: the first is 4 m below the spawn, each next one 8–12 rows lower in a random column anywhere across the world (`Terrain.ARTIFACT_*`) — roughly one every 10 m. Digging one opens the skill pick (3 cards, game paused); several at once queue up.
 - **Skills only change prices** and have no level limit:
   - one per ore/crystal: **+50% of its base price per level** (coal 10 → 15 → 20 → 25…), offered once the run has reached that item's depth (`min_depth`);
   - Ore Appraiser **+20%** all ores, Gem Appraiser **+20%** all crystals, Haggler **+10%** everything (per level, additive).
@@ -94,7 +94,7 @@ Open `project.godot` in Godot 4.7+.
 | `scenes/ui/hud.tscn` | HUD: depth, money, artifacts, hull, fuel, worm distance |
 | `data/` | Biomes, machines, skills and shop parts (`.tres`), loaded automatically |
 | `scripts/` | Game-specific GDScript (`world/terrain.gd`, `player/player.gd`, …) |
-| `tests/` | Smoke test (movement, digging, fuel, ore/crystal generation, money from mining, machines, artifact trail and skill picks, shop caves and upgrades, block damage, spawn cave, chunks, dig edges, worm, cheats, records): `godot --headless res://tests/smoke_test.tscn` |
+| `tests/` | Smoke test (movement, digging, fuel, ore/crystal generation, money from mining, machines, artifact placement and skill picks, shop caves and upgrades, block damage, spawn cave, chunks, dig edges, worm, cheats, records): `godot --headless res://tests/smoke_test.tscn` |
 | `assets/` | Sprites, audio, fonts |
 
 ## Working on the framework

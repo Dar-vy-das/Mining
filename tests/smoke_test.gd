@@ -150,7 +150,7 @@ func _ready() -> void:
 	_check(Items.CRYSTALS.size() == 8 and crystals_found == 8, "all 8 crystal types generate (%d found)" % crystals_found)
 	_check(ores_found == Items.ORES.size(), "all %d ore types generate (%d found)" % [Items.ORES.size(), ores_found])
 	print("      resources in 720 m: ", found, "  artifacts: ", trail.size())
-	_check(trail_starts_below_spawn, "artifact trail starts below the spawn")
+	_check(trail_starts_below_spawn, "the first artifact is right below the spawn")
 
 	# Fuel guarantee: down every fuel column, each cache pays for digging to the next.
 	var spawn_x := terrain.cell_at(terrain.spawn_position()).x
@@ -190,15 +190,18 @@ func _ready() -> void:
 	_check(stray_fuel == 0, "fuel only appears in fuel columns")
 	_check(terrain.fuel_amount(10) < terrain.fuel_amount(400) and terrain.fuel_amount(400) <= player.max_fuel(), "caches refill more deeper, never more than the tank (%d / %d)" % [terrain.fuel_amount(10), terrain.fuel_amount(400)])
 	var trail_ok := true
-	var diagonal_steps := 0
+	var line_steps := 0  # straight down or on a 45° diagonal from the previous one
+	var columns_used := {}
 	for i in range(1, trail.size()):
 		var step := trail[i] - trail[i - 1]
 		trail_ok = trail_ok and step.y >= Terrain.ARTIFACT_GAP_MIN and step.y <= Terrain.ARTIFACT_GAP_MAX \
-				and (step.x == 0 or absi(step.x) == step.y) and trail[i].x > 0 and trail[i].x < terrain.width - 1
-		if step.x != 0:
-			diagonal_steps += 1
-	_check(trail_ok, "artifacts form a vertical/diagonal trail, %d-%d rows apart" % [Terrain.ARTIFACT_GAP_MIN, Terrain.ARTIFACT_GAP_MAX])
-	_check(trail.size() >= 50 and trail.size() <= 90 and diagonal_steps > 5 and diagonal_steps < trail.size() - 5, "artifacts about every 10 m (%d in 720 m, %d diagonal steps)" % [trail.size(), diagonal_steps])
+				and trail[i].x > 0 and trail[i].x < terrain.width - 1
+		if step.x == 0 or absi(step.x) == step.y:
+			line_steps += 1
+		columns_used[trail[i].x] = true
+	_check(trail_ok, "artifacts %d-%d rows apart, between the walls" % [Terrain.ARTIFACT_GAP_MIN, Terrain.ARTIFACT_GAP_MAX])
+	_check(trail.size() >= 50 and trail.size() <= 90, "artifacts about every 10 m (%d in 720 m)" % trail.size())
+	_check(columns_used.size() > trail.size() / 3 and line_steps < trail.size() / 4, "artifacts are scattered at random columns, not in a line (%d columns, %d in-line steps)" % [columns_used.size(), line_steps])
 	var ore_total := 0
 	var crystal_total := 0
 	for id: StringName in found:
