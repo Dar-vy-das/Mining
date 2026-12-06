@@ -17,6 +17,10 @@ signal cell_changed(cell: Vector2i)
 signal rows_pruned(to_row: int)
 ## A shop cave was carved; `rect` is its open interior in cells.
 signal shop_placed(rect: Rect2i)
+## A block was destroyed in play: drilled / skills (remove_block, with their
+## source and direction) or eaten by the worm (carve, source &"worm"). Not
+## sent for generation or other edits.
+signal block_broken(cell: Vector2i, block: int, source: StringName, direction: Vector2i)
 ## A shop cave was eaten by the worm and is gone (no stall, no shop).
 signal shop_destroyed(rect: Rect2i)
 
@@ -312,6 +316,7 @@ func remove_block(cell: Vector2i, source: StringName = &"drill", direction := Ve
 	erase_cell(cell)
 	_clear_damage(cell)
 	cell_changed.emit(cell)
+	block_broken.emit(cell, block, source, direction)
 	Events.publish(&"block_dug", {"cell": cell, "block": block, "source": source, "direction": direction})
 	return true
 
@@ -328,8 +333,10 @@ func carve(center: Vector2i, radius: int) -> void:
 			var cell := center + Vector2i(dx, dy)
 			if dx * dx + dy * dy > reach or cell.x <= 0 or cell.x >= width - 1:
 				continue
-			if has_block(cell):
+			var block := get_block(cell)
+			if block != -1:
 				set_block(cell, -1)
+				block_broken.emit(cell, block, &"worm", Vector2i.ZERO)
 			var shop := shop_at(cell)
 			if shop != -1 and not hit_shops.has(shops[shop]):
 				hit_shops.append(shops[shop])

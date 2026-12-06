@@ -428,6 +428,17 @@ func _ready() -> void:
 	player.take_damage(10.0)
 	_check(is_equal_approx(player.hull, hull_before - 10.0) and not player.is_dead, "damage reduces hull")
 
+	# --- Break effect ---
+	var break_fx: BreakFx = game.get_node("BreakFx")
+	await _frames(60)  # let earlier debris settle
+	var fx_cell := terrain.cell_at(player.global_position) + Vector2i(0, 3)
+	terrain.set_block(fx_cell, Terrain.Block.STONE)
+	var fx_before := break_fx.particle_count()
+	terrain.remove_block(fx_cell, &"drill", Vector2i.DOWN)
+	_check(break_fx.particle_count() > fx_before, "a drilled block bursts into debris (%d particles)" % (break_fx.particle_count() - fx_before))
+	await _frames(60)
+	_check(break_fx.particle_count() == 0, "debris fades away")
+
 	# --- Worm ---
 	var eaten_shop: Rect2i = terrain.shops[-1]
 	var eaten_cell := eaten_shop.position + Vector2i(Terrain.SHOP_HALF_WIDTH, 0)
@@ -435,6 +446,7 @@ func _ready() -> void:
 	worm.head = eaten_cell + Vector2i(-4, 0)
 	worm.turns = 0
 	worm.step_toward(eaten_cell)
+	_check(break_fx.particle_count() > 0, "blocks the worm eats burst into debris too")
 	_check(terrain.shops.size() == shop_count - 1 and not terrain.shops.has(eaten_shop) and terrain.shop_at(eaten_cell) == -1, "the worm destroys a shop it bites into")
 	worm.active = true
 	var here := terrain.cell_at(player.global_position)

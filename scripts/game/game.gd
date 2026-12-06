@@ -28,6 +28,7 @@ const SPEEDS: Array[float] = [1.0, 2.0, 4.0, 0.25, 0.5]
 @onready var _shops: Shops = $Shops
 @onready var _worm: Worm = $Worm
 @onready var _player: Player = $Player
+@onready var _break_fx: BreakFx = $BreakFx
 @onready var _camera: Camera2D = $Player/Camera2D
 @onready var _skills: SkillManager = $SkillManager
 @onready var _hud = $HUD
@@ -53,6 +54,7 @@ func _ready() -> void:
 	_terrain.setup(Run.seed)
 	_dig_edges.setup(_terrain)
 	_shops.setup(_terrain)
+	_break_fx.setup(_terrain)
 
 	_player.terrain = _terrain
 	_player.global_position = _terrain.spawn_position()

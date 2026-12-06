@@ -31,6 +31,7 @@ Core loop: **pick a machine → dig down → earn money from ores and crystals �
 - **Crystals** (min depth → money), about half as common as ores, priced 20 × tier: quartz 0 m $20, topaz 15 m $40, amethyst 40 m $60, emerald 80 m $80, ruby 130 m $100, sapphire 190 m $120, diamond 260 m $140, black opal 350 m $160.
 - Generation never places an ore or crystal above its min depth (`Items.DATA`).
 - Terrain is endless and generated in **16×16 chunks** (`Terrain.CHUNK_SIZE`; the 48-wide world is 3 chunks across, the portrait view spans at most 2×3), a full band at a time ahead of the player, and pruned band by band far above the player and worm. Each chunk has its own seeded RNG; chunk types can hook into `Terrain._generate_chunk` later (none yet).
+- **Break effect** (`scripts/fx/break_fx.gd`): every destroyed tile (drilled, or eaten by the worm) bursts into chunks of its colours (plus its ore / gem colour) that fall with gravity, and a puff of dust. Drilled debris flies away from the drill; worm-eaten blocks throw fewer chunks. Driven by `Terrain.block_broken`; all particles are drawn by one node.
 - **Dig edges** (`scripts/world/dig_edges.gd`): a separate layer between the terrain and the car draws faint, mostly transparent stepped dirt lips along every exposed block face — just a hint of carved earth, never the focus (tunnels, caves, the worm's tunnel). Terrain tiles are untouched. Shapes are hashed from world coordinates (seamless, non-repeating), one draw node per chunk, and a changed cell only redraws its own and neighbouring chunks (`Terrain.cell_changed`).
 
 ## Adding content
@@ -40,6 +41,7 @@ Core loop: **pick a machine → dig down → earn money from ores and crystals �
 - **Skill:** add `data/skills/<id>.tres` with `effect = stat_bonus.gd`, `max_level = 0` (no limit), an optional `min_depth`, and `stat_modifiers`: flat `income_<item>` (e.g. `{"stat": &"income_gold", "add": 25.0, "mult": 0.0}`) or a percentage on `value_ore` / `value_crystal` / `value_all` (e.g. `"add": 0.0, "mult": 0.2`).
 - **Ore/crystal:** add an entry to `Items.DATA` (`scripts/items/items.gd`, with value and `min_depth`) and a block in `Terrain.BLOCK_DATA` with `"item"`.
 - **Biome:** add a `BiomeData` `.tres` to `data/biomes/` with a `start_depth`, block weights and cave threshold.
+- Terrain signals: `block_broken(cell, block, source, direction)` (any tile destroyed in play, source `&"worm"` for the worm), `shop_destroyed(rect)`.
 - Useful events on the `Events` bus: `block_dug {cell, block, source, direction}`, `player_landed {impact_speed, fall_blocks, cell}`, `player_damaged {amount, hull, max_hull}`, `skill_acquired`.
 
 ## Dev console & cheats
