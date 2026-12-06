@@ -35,7 +35,7 @@ var stats := StatBlock.new({
 	&"dig_ore": 0.0,
 	&"fuel_saving": 0.0,   # fuel per second saved on idle/drive/dig use
 	&"fall_damage": 1.0,   # fall damage multiplier
-	&"vision": 4.0,        # blocks seen around the car through the fog (Fog)
+	&"vision": 5.0,        # blocks seen around the car; beyond is dark (Darkness)
 	&"fuel_pickup": 0.0,   # extra fuel from every fuel can (shop upgrade)
 	&"fuel_per_soil": 0.0, # fuel gained per block of a material
 	&"fuel_per_rock": 0.0,
