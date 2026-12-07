@@ -51,8 +51,6 @@ var _in_shop := NO_SHOP
 var _super_drill := false
 ## Relic showcase cheat: the next run starts with every artifact around the spawn.
 static var _showcase_next := false
-## Showcase layout: artifacts per row; rows sit every 2nd row from the cave floor down.
-const SHOWCASE_PER_ROW := 9
 
 
 func _ready() -> void:
@@ -194,19 +192,15 @@ func _on_run_ended(reason: String) -> void:
 	_game_over.show_result(reason, _artifacts.owned)
 
 
-## Relic showcase: every artifact in Artifacts.all() (new ones included) laid
-## out in the ground around the spawn, centred under the car: the cave floor
-## first, then every 2nd row down. The worm is frozen so they can be dug at leisure.
+## Relic showcase: every artifact in Artifacts.all() (new ones included)
+## stacked in a column straight down from the cave floor under the car, so
+## digging down collects them one after another, even with the worm chasing.
 func _lay_out_showcase() -> void:
 	var all := Artifacts.all()
 	var floor_cell := _terrain.spawn_cell() + Vector2i.DOWN
 	for i in all.size():
-		var row := i / SHOWCASE_PER_ROW
-		var in_row := mini(SHOWCASE_PER_ROW, all.size() - row * SHOWCASE_PER_ROW)
-		var x := floor_cell.x - in_row / 2 + i % SHOWCASE_PER_ROW
-		_artifacts.place(Vector2i(x, floor_cell.y + row * 2), all[i])
-	_worm.active = false
-	Dev.print_line("Relic showcase: %d artifacts around the spawn (worm frozen)" % all.size())
+		_artifacts.place(floor_cell + Vector2i(0, i), all[i])
+	Dev.print_line("Relic showcase: %d artifacts in a column under the spawn" % all.size())
 
 
 func _restart() -> void:
@@ -222,6 +216,8 @@ func _to_menu() -> void:
 # --- Cheats (Dev panel, cheat builds only) -----------------------------------
 
 func _add_cheats() -> void:
+	Dev.add_cheat(self, "Stop worm", func() -> void: _worm.active = not _worm.active,
+		func() -> bool: return not _worm.active)
 	Dev.add_cheat(self, "Zoom out", func() -> void: _step_zoom(-1), _zoom_text)
 	Dev.add_cheat(self, "Zoom in", func() -> void: _step_zoom(1), _zoom_text)
 	Dev.add_cheat(self, "Zoom reset", func() -> void: _set_zoom(1.0), _zoom_text)
@@ -230,8 +226,6 @@ func _add_cheats() -> void:
 		func() -> bool: return _player.god_mode)
 	Dev.add_cheat(self, "Infinite fuel", func() -> void: _player.infinite_fuel = not _player.infinite_fuel,
 		func() -> bool: return _player.infinite_fuel)
-	Dev.add_cheat(self, "Freeze worm", func() -> void: _worm.active = not _worm.active,
-		func() -> bool: return not _worm.active)
 	Dev.add_cheat(self, "Super drill", _toggle_super_drill,
 		func() -> bool: return _super_drill)
 	Dev.add_cheat(self, "Refill hull & fuel", func() -> void:

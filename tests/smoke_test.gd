@@ -312,9 +312,8 @@ func _ready() -> void:
 	var cheat_labels := Dev._cheats.map(func(cheat) -> String: return cheat.label)
 	var floor_cell := terrain.spawn_cell() + Vector2i.DOWN
 	var saved := {}
-	for dy in 6:
-		for dx in range(-6, 7):
-			saved[floor_cell + Vector2i(dx, dy)] = terrain.get_block(floor_cell + Vector2i(dx, dy))
+	for dy in all_artifacts.size():
+		saved[floor_cell + Vector2i(0, dy)] = terrain.get_block(floor_cell + Vector2i(0, dy))
 	game._lay_out_showcase()
 	var showcase_ok := true
 	var shown_ids := {}
@@ -326,7 +325,7 @@ func _ready() -> void:
 	for cell: Vector2i in saved:
 		terrain.set_block(cell, saved[cell])
 	await _frames(1)
-	_check(cheat_labels.has("Relic showcase (restart)") and showcase_ok, "relic showcase lays out all %d artifacts around the spawn" % shown_ids.size())
+	_check(cheat_labels.has("Relic showcase (restart)") and showcase_ok, "relic showcase stacks all %d artifacts straight down under the spawn" % shown_ids.size())
 
 	# --- Money from mining (every artifact owned) ---
 	terrain.set_block(probe, Terrain.Block.RUBY)
