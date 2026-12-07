@@ -22,6 +22,7 @@ func _ready() -> void:
 	var artifacts: ArtifactManager = game.get_node("Artifacts")
 	var artifact_screen: ArtifactScreen = game.get_node("ArtifactScreen")
 	var hud = game.get_node("HUD")
+	var relic_blocks: RelicBlocks = game.get_node("RelicBlocks")
 	var shop: ShopScreen = game.get_node("ShopScreen")
 	var game_over: GameOverScreen = game.get_node("GameOverScreen")
 	# The first artifact sits under the spawn; keep it out of the movement tests.
@@ -246,13 +247,22 @@ func _ready() -> void:
 	_check(ids.size() == all_artifacts.size() and forms.size() == all_artifacts.size(), "every artifact is unique and has its own look")
 	_check(rarity_ok and per_rarity.get(ArtifactData.Rarity.RARE) == 2 and per_rarity.get(ArtifactData.Rarity.LEGENDARY) == 1,
 			"common: one item x2; rare: ores or crystals +50%; legendary: both +50%")
+	var generated_ok := not artifacts.blocks.is_empty()
+	for cell: Vector2i in artifacts.blocks:
+		var held: ArtifactData = artifacts.blocks[cell]
+		generated_ok = generated_ok and terrain.get_block(cell) == Terrain.Block.ARTIFACT and held != null \
+				and held.min_depth <= cell.y + 1 and relic_blocks.icon_at(cell) != null and relic_blocks.icon_at(cell).data == held
+	_check(generated_ok, "every generated artifact block holds an artifact and is drawn as it (%d blocks)" % artifacts.blocks.size())
 	var probe := terrain.cell_at(player.global_position) + Vector2i(0, 6)
 	var money_before := Run.money
 	terrain.set_block(probe, Terrain.Block.ARTIFACT)
+	var shown := artifacts.at(probe)
+	_check(shown != null and relic_blocks.icon_at(probe).data == shown, "a new artifact block shows its artifact in the world (%s)" % shown.display_name)
 	terrain.remove_block(probe, &"skill")
 	await _frames(2)
 	_check(Run.artifacts == 1 and artifacts.owned.size() == 1 and Run.money == money_before, "digging an artifact block grants one artifact (and pays no money)")
 	var first: ArtifactData = artifacts.owned[0]
+	_check(first == shown and relic_blocks.icon_at(probe) == null, "digging grants exactly the artifact the block showed")
 	_check(artifact_screen.is_open() and get_tree().paused and artifact_screen.current() == first, "the artifact is revealed and the game paused (%s, %s)" % [first.display_name, first.rarity_name()])
 	_check(is_equal_approx(player.stats.get_value(first.stat), player.stats.get_base(first.stat) * (1.0 + first.mult)), "its price bonus applies (%s)" % first.description)
 	_check(hud.relic_count() == 1, "the HUD shelf shows it")
@@ -279,7 +289,18 @@ func _ready() -> void:
 		rolls_ok = rolls_ok and rolled != null and not artifacts.has(rolled.id) and rolled.min_depth <= Run.max_depth
 	_check(owned_ids.size() == 3 and rolls_ok, "artifacts never repeat in a run")
 	_check(Artifacts.find(&"diamond_mask").min_depth > Run.max_depth, "item artifacts locked until their item's depth (Diamond Mask: %d m)" % Artifacts.find(&"diamond_mask").min_depth)
+	var duplicates_ok := true
+	for cell: Vector2i in artifacts.blocks:
+		duplicates_ok = duplicates_ok and (artifacts.blocks[cell] == null or not artifacts.has(artifacts.blocks[cell].id))
+	_check(duplicates_ok, "no block shows an artifact already owned")
+	terrain.set_block(probe, Terrain.Block.ARTIFACT)
+	terrain.set_block(probe, -1)
+	await _frames(1)
+	_check(not artifacts.blocks.has(probe) and relic_blocks.icon_at(probe) == null, "an artifact block destroyed without digging gives its artifact back")
 	_cheat("All artifacts")
+	await _frames(1)
+	var all_plain := artifacts.blocks.values().all(func(held) -> bool: return held == null)
+	_check(all_plain and relic_blocks.get_child_count() == 0, "with every artifact owned, blocks become plain relics")
 	await _frames(2)
 	_check(artifacts.owned.size() == all_artifacts.size() and artifacts.roll() == null and hud.relic_count() == all_artifacts.size(), "all %d artifacts collected and on the HUD shelf" % all_artifacts.size())
 	money_before = Run.money

@@ -30,6 +30,7 @@ const SPEEDS: Array[float] = [1.0, 2.0, 4.0, 0.25, 0.5]
 @onready var _terrain: Terrain = $Terrain
 @onready var _dig_edges: DigEdges = $DigEdges
 @onready var _shops: Shops = $Shops
+@onready var _relic_blocks: RelicBlocks = $RelicBlocks
 @onready var _worm: Worm = $Worm
 @onready var _player: Player = $Player
 @onready var _break_fx: BreakFx = $BreakFx
@@ -54,6 +55,9 @@ func _ready() -> void:
 	get_tree().paused = false
 	Run.reset(run_seed)
 	_player.apply_machine(Profile.selected_machine())
+	# Before the terrain generates, so every artifact block gets its artifact.
+	_artifacts.setup(_player, _terrain, Run.seed)
+	_relic_blocks.setup(_terrain, _artifacts)
 	_terrain.setup(Run.seed)
 	_dig_edges.setup(_terrain)
 	_shops.setup(_terrain)
@@ -64,7 +68,6 @@ func _ready() -> void:
 	_worm.start(_terrain, _player_cell)
 	# After the worm's starting tunnel, so carving it throws no debris.
 	_break_fx.setup(_terrain)
-	_artifacts.setup(_player, Run.seed)
 	_shop.player = _player
 	_hud.bind(_player, _worm, _artifacts)
 
@@ -144,7 +147,7 @@ func _on_block_dug(payload: Dictionary) -> void:
 	elif data.has("ore"):
 		Fx.burst(self, at, 30.0, data.ore)
 	if data.has("artifact"):
-		_collect_artifact(at)
+		_collect_artifact(at, _artifacts.take(payload.cell))
 	if data.has("item"):
 		var value := Items.value_of(data.item, stats)
 		Run.add_money(value)
@@ -154,11 +157,10 @@ func _on_block_dug(payload: Dictionary) -> void:
 			Fx.burst(self, at, 40.0, data.gem)
 
 
-## Rolls a unique artifact not owned yet, applies it and reveals it. When
-## every artifact is owned the relic is sold for scrap instead.
-func _collect_artifact(at: Vector2) -> void:
+## Grants the artifact a dug block held and reveals it; a plain relic
+## (nothing left to find) is sold for scrap instead.
+func _collect_artifact(at: Vector2, found: ArtifactData) -> void:
 	Run.add_artifact()
-	var found := _artifacts.roll()
 	if found == null:
 		Run.add_money(ArtifactManager.SPARE_VALUE)
 		Fx.burst(self, at, 60.0, Color(1, 0.8, 0.3), 0.5)
@@ -214,7 +216,7 @@ func _add_cheats() -> void:
 		_player.heal(_player.max_hull())
 		_player.add_fuel(_player.max_fuel()))
 	Dev.add_cheat(self, "+$1000", func() -> void: Run.add_money(1000))
-	Dev.add_cheat(self, "+1 artifact", func() -> void: _collect_artifact(_player.global_position))
+	Dev.add_cheat(self, "+1 artifact", func() -> void: _collect_artifact(_player.global_position, _artifacts.roll()))
 	Dev.add_cheat(self, "All artifacts", func() -> void:
 		for found in Artifacts.all():
 			_artifacts.grant(found))

@@ -465,6 +465,11 @@ func _natural_block(cell: Vector2i, rng: RandomNumberGenerator, fuel_column: boo
 	return block
 
 
+## The artifact block generated in a chunk, or NO_CELL (it may have been dug since).
+func artifact_cell(chunk: Vector2i) -> Vector2i:
+	return _artifact_in(chunk)
+
+
 ## The artifact cell of a chunk, or NO_CELL. The first artifact is right below
 ## the spawn; elsewhere a chunk has one with ARTIFACT_CHANCE, never in a fuel
 ## column or a shop cave (or its floor).

@@ -1,44 +1,82 @@
 class_name ArtifactManager
 extends Node
-## The artifacts owned this run. Digging up an artifact block rolls one the
-## run doesn't own yet (weighted by rarity; an item's artifact only once the
-## run has reached that item's depth) and applies its price bonus.
+## The artifacts of a run: owned ones, and which artifact each artifact block
+## in the world holds. A block gets its artifact as soon as it exists (chunk
+## generated or block placed), so the world can draw it; digging it grants
+## exactly that one. Each artifact is owned at most once per run:
+## - a block rolls among artifacts not owned yet (weighted by rarity; an
+##   item's artifact only at or below that item's depth), preferring ones no
+##   other block holds;
+## - collecting one re-rolls every other block holding it;
+## - a block left with nothing to hold is a plain relic, sold for scrap.
+## Blocks eaten by the worm or pruned give their artifact back to the pool.
 
 signal found(data: ArtifactData)
+## A block now holds `data` (null: a plain relic).
+signal block_changed(cell: Vector2i, data: ArtifactData)
+## A block is gone (dug, eaten or pruned).
+signal block_removed(cell: Vector2i)
 
-## Paid instead when no artifact is left to find.
+## Paid for a plain relic (no artifact left to find).
 const SPARE_VALUE := 100
 
 var owned: Array[ArtifactData] = []
+## Artifact block cell -> ArtifactData (null for a plain relic).
+var blocks: Dictionary = {}
 
 var _rng := RandomNumberGenerator.new()
 var _player: Player
+var _terrain: Terrain
 
 
-func setup(player: Player, run_seed: int) -> void:
+## Call before the terrain generates, so every artifact block is seen.
+func setup(player: Player, terrain: Terrain, run_seed: int) -> void:
 	_player = player
+	_terrain = terrain
 	_rng.seed = hash([run_seed, &"artifacts"])
+	terrain.chunk_generated.connect(_on_chunk_generated)
+	terrain.cell_changed.connect(_on_cell_changed)
+	terrain.rows_pruned.connect(_on_rows_pruned)
 
 
 func has(id: StringName) -> bool:
 	return owned.any(func(data: ArtifactData) -> bool: return data.id == id)
 
 
-## Artifacts that can still be dug up now.
-func available() -> Array[ArtifactData]:
+## Artifacts not owned yet that can be found at `depth` (metres).
+func available(depth: int = Run.max_depth) -> Array[ArtifactData]:
 	var result: Array[ArtifactData] = []
 	for data in Artifacts.all():
-		if not has(data.id) and data.min_depth <= Run.max_depth:
+		if not has(data.id) and data.min_depth <= depth:
 			result.append(data)
 	return result
 
 
-## A random artifact not owned yet, or null when none is left.
-func roll() -> ArtifactData:
-	var candidates := available()
+## A random artifact not owned yet for `depth`, or null when none is left.
+## With `spread`, ones another block already holds are avoided while possible.
+func roll(depth: int = Run.max_depth, spread := false) -> ArtifactData:
+	var candidates := available(depth)
+	if spread:
+		var held := blocks.values()
+		var free := candidates.filter(func(data: ArtifactData) -> bool: return not held.has(data))
+		if not free.is_empty():
+			candidates.assign(free)
 	var weights := candidates.map(func(data: ArtifactData) -> float: return ArtifactData.RARITY_WEIGHT[data.rarity])
 	var i := WeightedRandom.pick_index(weights, _rng)
 	return candidates[i] if i != -1 else null
+
+
+## The artifact the block at cell holds (null: plain relic or no block).
+func at(cell: Vector2i) -> ArtifactData:
+	return blocks.get(cell)
+
+
+## Removes the block's record and returns what it held (null: plain relic).
+func take(cell: Vector2i) -> ArtifactData:
+	var data: ArtifactData = blocks.get(cell)
+	if blocks.erase(cell):
+		block_removed.emit(cell)
+	return data if data != null and not has(data.id) else null
 
 
 func grant(data: ArtifactData) -> void:
@@ -46,6 +84,44 @@ func grant(data: ArtifactData) -> void:
 		return
 	owned.append(data)
 	_player.stats.add_modifier(data.stat, 0.0, data.mult, data.source())
+	# Nobody else can hold it now.
+	for cell: Vector2i in blocks.keys():
+		if blocks[cell] == data:
+			_assign(cell)
 	found.emit(data)
 	Events.publish(&"artifact_found", {"id": data.id})
 	Dev.print_line("Artifact: %s (%s) - %s" % [data.display_name, data.rarity_name(), data.description])
+
+
+func _assign(cell: Vector2i) -> void:
+	blocks[cell] = null  # don't count its old artifact as held
+	blocks[cell] = roll(cell.y + 1, true)
+	block_changed.emit(cell, blocks[cell])
+
+
+func _on_chunk_generated(chunk: Vector2i) -> void:
+	var cell := _terrain.artifact_cell(chunk)
+	if cell != Terrain.NO_CELL and _terrain.get_block(cell) == Terrain.Block.ARTIFACT and not blocks.has(cell):
+		_assign(cell)
+
+
+func _on_cell_changed(cell: Vector2i) -> void:
+	if _terrain.get_block(cell) == Terrain.Block.ARTIFACT:
+		if not blocks.has(cell):
+			_assign(cell)
+	elif blocks.has(cell):
+		# Deferred: a dug block is taken by the dig handler, which runs after this.
+		_release.call_deferred(cell)
+
+
+func _release(cell: Vector2i) -> void:
+	if blocks.has(cell) and _terrain.get_block(cell) != Terrain.Block.ARTIFACT:
+		blocks.erase(cell)
+		block_removed.emit(cell)
+
+
+func _on_rows_pruned(to_row: int) -> void:
+	for cell: Vector2i in blocks.keys():
+		if cell.y < to_row:
+			blocks.erase(cell)
+			block_removed.emit(cell)

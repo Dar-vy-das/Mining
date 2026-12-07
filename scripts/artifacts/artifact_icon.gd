@@ -33,7 +33,8 @@ func _init(p_data: ArtifactData = null, size_px := 64.0) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
-	queue_redraw()
+	if is_visible_in_tree():
+		queue_redraw()
 
 
 func _draw() -> void:
