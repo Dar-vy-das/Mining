@@ -62,5 +62,4 @@ static func _item_artifact(item: StringName) -> ArtifactData:
 			"%s sells for double." % Items.display_name(item), R.COMMON, form[0], Items.color(item),
 			StringName("value_" + item), ITEM_MULT)
 	data.item = item
-	data.min_depth = Items.min_depth(item)
 	return data

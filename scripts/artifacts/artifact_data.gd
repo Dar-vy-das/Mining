@@ -32,8 +32,6 @@ var stat: StringName
 var mult := 0.0
 ## Item whose price it raises, or &"" for ore / crystal / everything.
 var item: StringName
-## Not dug up before the run has reached this depth (metres).
-var min_depth := 0
 
 
 func _init(p_id: StringName, p_name: String, p_description: String, p_rarity: Rarity, p_form: Form,

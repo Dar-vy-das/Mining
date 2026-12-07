@@ -251,7 +251,7 @@ func _ready() -> void:
 	for cell: Vector2i in artifacts.blocks:
 		var held: ArtifactData = artifacts.blocks[cell]
 		generated_ok = generated_ok and terrain.get_block(cell) == Terrain.Block.ARTIFACT and held != null \
-				and held.min_depth <= cell.y + 1 and relic_blocks.icon_at(cell) != null and relic_blocks.icon_at(cell).data == held
+				and relic_blocks.icon_at(cell) != null and relic_blocks.icon_at(cell).data == held
 	_check(generated_ok, "every generated artifact block holds an artifact and is drawn as it (%d blocks)" % artifacts.blocks.size())
 	var probe := terrain.cell_at(player.global_position) + Vector2i(0, 6)
 	var money_before := Run.money
@@ -286,13 +286,12 @@ func _ready() -> void:
 	var rolls_ok := true
 	for i in 200:
 		var rolled := artifacts.roll()
-		rolls_ok = rolls_ok and rolled != null and not artifacts.has(rolled.id) and rolled.min_depth <= Run.max_depth
+		rolls_ok = rolls_ok and rolled != null and not artifacts.has(rolled.id)
 	_check(owned_ids.size() == 3 and rolls_ok, "artifacts never repeat in a run")
-	_check(Artifacts.find(&"diamond_mask").min_depth > Run.max_depth, "item artifacts locked until their item's depth (Diamond Mask: %d m)" % Artifacts.find(&"diamond_mask").min_depth)
 	var duplicates_ok := true
 	for cell: Vector2i in artifacts.blocks:
-		duplicates_ok = duplicates_ok and (artifacts.blocks[cell] == null or not artifacts.has(artifacts.blocks[cell].id))
-	_check(duplicates_ok, "no block shows an artifact already owned")
+		duplicates_ok = duplicates_ok and artifacts.blocks[cell] != null and not artifacts.has(artifacts.blocks[cell].id)
+	_check(duplicates_ok, "every block shows an artifact not owned yet (no plain relics while any are left)")
 	terrain.set_block(probe, Terrain.Block.ARTIFACT)
 	terrain.set_block(probe, -1)
 	await _frames(1)

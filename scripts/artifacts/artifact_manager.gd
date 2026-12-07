@@ -4,11 +4,10 @@ extends Node
 ## in the world holds. A block gets its artifact as soon as it exists (chunk
 ## generated or block placed), so the world can draw it; digging it grants
 ## exactly that one. Each artifact is owned at most once per run:
-## - a block rolls among artifacts not owned yet (weighted by rarity; an
-##   item's artifact only at or below that item's depth), preferring ones no
-##   other block holds;
+## - a block rolls among all artifacts not owned yet (weighted by rarity),
+##   preferring ones no other block holds;
 ## - collecting one re-rolls every other block holding it;
-## - a block left with nothing to hold is a plain relic, sold for scrap.
+## - once every artifact is owned, blocks are plain relics, sold for scrap.
 ## Blocks eaten by the worm or pruned give their artifact back to the pool.
 
 signal found(data: ArtifactData)
@@ -43,19 +42,19 @@ func has(id: StringName) -> bool:
 	return owned.any(func(data: ArtifactData) -> bool: return data.id == id)
 
 
-## Artifacts not owned yet that can be found at `depth` (metres).
-func available(depth: int = Run.max_depth) -> Array[ArtifactData]:
+## Artifacts not owned yet.
+func available() -> Array[ArtifactData]:
 	var result: Array[ArtifactData] = []
 	for data in Artifacts.all():
-		if not has(data.id) and data.min_depth <= depth:
+		if not has(data.id):
 			result.append(data)
 	return result
 
 
-## A random artifact not owned yet for `depth`, or null when none is left.
-## With `spread`, ones another block already holds are avoided while possible.
-func roll(depth: int = Run.max_depth, spread := false) -> ArtifactData:
-	var candidates := available(depth)
+## A random artifact not owned yet, or null when none is left. With
+## `spread`, ones another block already holds are avoided while possible.
+func roll(spread := false) -> ArtifactData:
+	var candidates := available()
 	if spread:
 		var held := blocks.values()
 		var free := candidates.filter(func(data: ArtifactData) -> bool: return not held.has(data))
@@ -95,7 +94,7 @@ func grant(data: ArtifactData) -> void:
 
 func _assign(cell: Vector2i) -> void:
 	blocks[cell] = null  # don't count its old artifact as held
-	blocks[cell] = roll(cell.y + 1, true)
+	blocks[cell] = roll(true)
 	block_changed.emit(cell, blocks[cell])
 
 
