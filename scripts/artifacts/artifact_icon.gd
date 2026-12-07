@@ -88,6 +88,8 @@ func _draw_artifact() -> void:
 		F.JUNK_TOTEM: _junk_totem()
 		F.FUEL_CAN: _fuel_can()
 		F.BLOWER: _blower()
+		F.TWIN_TANKS: _twin_tanks(c)
+		F.GOLDEN_NOZZLE: _golden_nozzle(c)
 
 
 ## A block of packed earth with the relic stuck in it at an angle, mostly
@@ -611,3 +613,78 @@ func _blower() -> void:
 	var beat := 0.7 + 0.3 * maxf(0.0, sin(_time * 6.0))
 	draw_circle(Vector2(0, 16) + shake, 9, Color(W.BLAZE, beat))
 	_gem(Vector2(0, 16) + shake, 6, Items.color(&"diamond"))
+
+
+# --- fuel relics ---
+
+## Two fuel barrels chained together with a hand pump on top, sloshing,
+## fuel spurting out of the pump.
+func _twin_tanks(c: Color) -> void:
+	var slosh := sin(_time * 4.0) * 3.0
+	for side: float in [-1.0, 1.0]:
+		var x := 17.0 * side
+		_poly([Vector2(x - 15, -22), Vector2(x + 15, -22), Vector2(x + 16, 40), Vector2(x - 16, 40)], c)
+		draw_line(Vector2(x - 15, -6), Vector2(x + 15, -6), _shade(c), 3)
+		draw_line(Vector2(x - 16, 22), Vector2(x + 16, 22), _shade(c), 3)
+		# Fuel gauge window.
+		draw_rect(Rect2(x - 4, 0, 8, 18), OUTLINE)
+		draw_rect(Rect2(x - 3, 9 + slosh * side, 6, 9 - slosh * side), W.BLAZE)
+		_rust(Vector2(x, 30), 8, 2)
+		W.rivet(self, Vector2(x - 11, -17), 2.0)
+		W.rivet(self, Vector2(x + 11, -17), 2.0)
+	for k in 2:  # chains round both
+		var y := -12.0 + k * 40.0
+		for i in 9:
+			draw_circle(Vector2(-32 + i * 8, y), 3.5, OUTLINE)
+			draw_circle(Vector2(-32 + i * 8, y), 2.2, STEEL)
+	# Pump: pipe, handle pumping up and down, spout.
+	var pump := sin(_time * 6.0) * 5.0
+	_poly([Vector2(-5, -38), Vector2(5, -38), Vector2(5, -22), Vector2(-5, -22)], W.CHROME.darkened(0.15))
+	draw_line(Vector2(0, -38), Vector2(-20, -44 + pump), OUTLINE, 6)
+	draw_line(Vector2(0, -38), Vector2(-20, -44 + pump), W.CHROME, 3)
+	draw_line(Vector2(5, -34), Vector2(22, -34), OUTLINE, 7)
+	draw_line(Vector2(5, -34), Vector2(22, -34), W.CHROME.darkened(0.15), 4)
+	for i in 4:  # spurting fuel
+		var t := fposmod(_time * 2.0 + i * 0.25, 1.0)
+		draw_circle(Vector2(24 + t * 18.0, -34 + t * t * 30.0), 3.0 * (1.0 - t * 0.5), Color(W.BLAZE, 1.0 - t))
+
+
+## A gold-plated pump nozzle on a hose, dripping gold coins.
+func _golden_nozzle(c: Color) -> void:
+	var hose := PackedVector2Array()
+	for i in 10:
+		var t := i / 9.0
+		hose.append(Vector2(lerpf(-46, -16, t), lerpf(40, -4, t) + sin(t * 6.0 + _time * 2.0) * 4.0))
+	draw_polyline(hose, OUTLINE, 12)
+	draw_polyline(hose, RUBBER.lightened(0.2), 7)
+	# Body, trigger guard and the spout.
+	_poly([Vector2(-20, -14), Vector2(10, -24), Vector2(18, -6), Vector2(-12, 6)], c)
+	draw_arc(Vector2(-2, 6), 11, 0.1, PI - 0.3, 10, OUTLINE, 6)
+	draw_arc(Vector2(-2, 6), 11, 0.1, PI - 0.3, 10, c.darkened(0.2), 3)
+	draw_line(Vector2(-4, -2), Vector2(-2, 10), STEEL, 3)  # trigger
+	draw_line(Vector2(12, -18), Vector2(40, -26), OUTLINE, 9)
+	draw_line(Vector2(12, -18), Vector2(40, -26), c.lightened(0.15), 5)
+	draw_line(Vector2(40, -26), Vector2(44, -20), OUTLINE, 6)
+	draw_arc(Vector2(-6, -12), 8, PI * 1.1, PI * 1.6, 6, c.lightened(0.45), 3)
+	W.rivet(self, Vector2(-12, -6), 2.2)
+	# Coins dropping out of the spout and spinning.
+	for i in 3:
+		var t := fposmod(_time * 1.2 + i / 3.0, 1.0)
+		var p := Vector2(45, -16 + t * 62.0)
+		var spin := absf(cos(_time * 8.0 + i * 2.0))
+		_coin(p, 6.0 * maxf(spin, 0.15), 6.0, Color(GOLD, 1.0 - t * 0.6))
+	# Pile of coins at the bottom.
+	for i in 5:
+		_coin(Vector2(26 + (i % 3) * 9, 40 - (i / 3) * 5), 6.0, 6.0, GOLD)
+
+
+func _coin(at: Vector2, half_width: float, half_height: float, color: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in 12:
+		var a := TAU * i / 12.0
+		pts.append(at + Vector2(cos(a) * half_width, sin(a) * half_height))
+	draw_colored_polygon(pts, color)
+	pts.append(pts[0])
+	draw_polyline(pts, OUTLINE, 2.0)
+	if half_width > 2.5:
+		draw_line(at + Vector2(0, -half_height * 0.5), at + Vector2(0, half_height * 0.5), Color(color.darkened(0.3), color.a), 1.5)

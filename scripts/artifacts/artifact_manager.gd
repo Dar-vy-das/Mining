@@ -89,7 +89,7 @@ func grant(data: ArtifactData) -> void:
 	if has(data.id):
 		return
 	owned.append(data)
-	_player.stats.add_modifier(data.stat, 0.0, data.mult, data.source())
+	_player.stats.add_modifier(data.stat, data.add, data.mult, data.source())
 	# Nobody else can hold it now.
 	for cell: Vector2i in blocks.keys():
 		if blocks[cell] == data:

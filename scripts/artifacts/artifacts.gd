@@ -1,9 +1,12 @@
 class_name Artifacts
 extends RefCounted
-## The artifact set. Each is unique (found at most once per run):
+## The artifact set, the same for every machine. Each is unique (found at
+## most once per run):
 ## - COMMON: one per ore and crystal, that item sells for double (x2).
 ## - RARE: all ores, or all crystals, sell for +50%.
 ## - LEGENDARY: ores and crystals both sell for +50%.
+## - Fuel: Twin Tanks (RARE) doubles the fuel from fuel cans (they give half
+##   without it); Golden Nozzle (COMMON) pays money for every fuel can.
 
 const F := ArtifactData.Form
 const R := ArtifactData.Rarity
@@ -12,6 +15,9 @@ const R := ArtifactData.Rarity
 const ITEM_MULT := 1.0
 const TYPE_MULT := 0.5
 const ALL_MULT := 0.5
+## Twin Tanks: fuel can gain x2 (+100% on fuel_gain). Golden Nozzle: money per fuel can.
+const FUEL_GAIN_MULT := 1.0
+const FUEL_MONEY := 30.0
 
 ## Each item's artifact: its form and the word in its name.
 const ITEM_FORMS := {
@@ -45,6 +51,12 @@ static func all() -> Array[ArtifactData]:
 				R.RARE, F.FUEL_CAN, Items.color(&"amethyst"), &"value_crystal", TYPE_MULT))
 		_all.append(ArtifactData.new(&"molten_blower", "Molten Blower", "All ores and crystals sell for +50%.",
 				R.LEGENDARY, F.BLOWER, Color(1.0, 0.45, 0.1), &"value_all", ALL_MULT))
+		_all.append(ArtifactData.new(&"twin_tanks", "Twin Tanks", "Fuel cans give double fuel.",
+				R.RARE, F.TWIN_TANKS, Color(0.8, 0.15, 0.1), &"fuel_gain", FUEL_GAIN_MULT))
+		var nozzle := ArtifactData.new(&"golden_nozzle", "Golden Nozzle", "+$%d for every fuel can." % FUEL_MONEY,
+				R.COMMON, F.GOLDEN_NOZZLE, Color(1.0, 0.8, 0.25), &"fuel_money", 0.0)
+		nozzle.add = FUEL_MONEY
+		_all.append(nozzle)
 	return _all
 
 

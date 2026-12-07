@@ -203,8 +203,8 @@ func _ready() -> void:
 				break
 			if block == Terrain.Block.FUEL:
 				tightest = minf(tightest, tank)
-				tank = minf(tank + terrain.fuel_amount(y), player.max_fuel())
-	_check(columns >= 5 and worst == "", "digging down any fuel column never runs dry (%d columns, lowest %.0f fuel) %s" % [columns, tightest, worst])
+				tank = minf(tank + terrain.fuel_amount(y), player.max_fuel())  # with Twin Tanks (full cache)
+	_check(columns >= 5 and worst == "", "with Twin Tanks, digging down any fuel column never runs dry (%d columns, lowest %.0f fuel) %s" % [columns, tightest, worst])
 	_check(stray_fuel == 0, "fuel only appears in fuel columns")
 	_check(terrain.fuel_amount(10) < terrain.fuel_amount(400) and terrain.fuel_amount(400) <= player.max_fuel(), "caches refill more deeper, never more than the tank (%d / %d)" % [terrain.fuel_amount(10), terrain.fuel_amount(400)])
 	var artifacts_ok := true
@@ -228,7 +228,8 @@ func _ready() -> void:
 	# --- Artifacts ---
 	_check(not "level" in Run and not "xp" in Run, "no XP or levels in a run")
 	var all_artifacts := Artifacts.all()
-	_check(all_artifacts.size() == Items.DATA.size() + 3, "one artifact per ore and crystal, plus 2 rare and 1 legendary (%d)" % all_artifacts.size())
+	_check(all_artifacts.size() == Items.DATA.size() + 5, "one artifact per ore and crystal, 2 price rares, 1 legendary, 2 fuel relics (%d)" % all_artifacts.size())
+	_check(is_equal_approx(player.stats.get_value(&"fuel_gain"), 0.5), "without Twin Tanks fuel cans give half their fuel")
 	var ids := {}
 	var forms := {}
 	var per_rarity := {}
@@ -239,13 +240,19 @@ func _ready() -> void:
 		per_rarity[data.rarity] = per_rarity.get(data.rarity, 0) + 1
 		match data.rarity:
 			ArtifactData.Rarity.COMMON:
-				rarity_ok = rarity_ok and Items.DATA.has(data.item) and data.stat == StringName("value_" + data.item) and is_equal_approx(data.mult, 1.0)
+				if data.id == &"golden_nozzle":
+					rarity_ok = rarity_ok and data.stat == &"fuel_money" and data.add > 0.0
+				else:
+					rarity_ok = rarity_ok and Items.DATA.has(data.item) and data.stat == StringName("value_" + data.item) and is_equal_approx(data.mult, 1.0)
 			ArtifactData.Rarity.RARE:
-				rarity_ok = rarity_ok and data.stat in [&"value_ore", &"value_crystal"] and is_equal_approx(data.mult, 0.5)
+				if data.id == &"twin_tanks":
+					rarity_ok = rarity_ok and data.stat == &"fuel_gain" and is_equal_approx(data.mult, 1.0)
+				else:
+					rarity_ok = rarity_ok and data.stat in [&"value_ore", &"value_crystal"] and is_equal_approx(data.mult, 0.5)
 			ArtifactData.Rarity.LEGENDARY:
 				rarity_ok = rarity_ok and data.stat == &"value_all" and is_equal_approx(data.mult, 0.5)
 	_check(ids.size() == all_artifacts.size() and forms.size() == all_artifacts.size(), "every artifact is unique and has its own look")
-	_check(rarity_ok and per_rarity.get(ArtifactData.Rarity.RARE) == 2 and per_rarity.get(ArtifactData.Rarity.LEGENDARY) == 1,
+	_check(rarity_ok and per_rarity.get(ArtifactData.Rarity.RARE) == 3 and per_rarity.get(ArtifactData.Rarity.LEGENDARY) == 1,
 			"common: one item x2; rare: ores or crystals +50%; legendary: both +50%")
 	var generated_ok := not artifacts.blocks.is_empty()
 	for cell: Vector2i in artifacts.blocks:
@@ -400,8 +407,10 @@ func _ready() -> void:
 	player.fuel = 10.0
 	var can := terrain.cell_at(player.global_position) + Vector2i(0, 6)
 	terrain.set_block(can, Terrain.Block.FUEL)
+	var cash_before_can := Run.money
 	terrain.remove_block(can, &"skill")
-	_check(is_equal_approx(player.fuel, 10.0 + terrain.fuel_amount(can.y) + 20.0), "Fuel Pump: fuel cans give a fixed +20 more (%.0f + 20)" % terrain.fuel_amount(can.y))
+	_check(is_equal_approx(player.fuel, 10.0 + terrain.fuel_amount(can.y) + 20.0), "Twin Tanks + Fuel Pump: a fuel can gives its full cache + 20 (%.0f + 20)" % terrain.fuel_amount(can.y))
+	_check(Run.money == cash_before_can + roundi(Artifacts.FUEL_MONEY), "Golden Nozzle: a fuel can pays $%d" % roundi(Artifacts.FUEL_MONEY))
 	player.take_damage(30.0)
 	var hull0 := player.hull
 	shop.buy(shop.find(&"hull"))

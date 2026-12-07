@@ -9,6 +9,7 @@ enum Rarity { COMMON, RARE, LEGENDARY }
 enum Form {
 	SPARK_PLUG, HOOD_ORNAMENT, GAS_MASK, GOGGLES, STEERING_WHEEL, PISTON, SAW_BLADE, HUBCAP,
 	BURNING_SKULL, WIRE_CROWN, FLAIL, LIGHTER, SPIKED_HELMET, TURBO, JUNK_TOTEM, FUEL_CAN, BLOWER,
+	TWIN_TANKS, GOLDEN_NOZZLE,
 }
 
 ## Chance weight of each rarity when an artifact is dug up.
@@ -27,9 +28,10 @@ var rarity := Rarity.COMMON
 var form := Form.SPARK_PLUG
 ## Main colour of the drawing (the item's colour for item artifacts).
 var color := Color.WHITE
-## Price stat it raises (see Items.value_of) and by how much (0.5 = +50%).
+## Player stat it changes: `mult` adds a percentage (0.5 = +50%), `add` a flat amount.
 var stat: StringName
 var mult := 0.0
+var add := 0.0
 ## Item whose price it raises, or &"" for ore / crystal / everything.
 var item: StringName
 
