@@ -20,7 +20,7 @@ signal cell_changed(cell: Vector2i)
 signal rows_pruned(to_row: int)
 ## A shop cave was carved; `rect` is its open interior in cells.
 signal shop_placed(rect: Rect2i)
-## A block was destroyed in play: drilled / skills (remove_block, with their
+## A block was destroyed in play: drilled / effects (remove_block, with their
 ## source and direction) or eaten by the worm (carve, source &"worm"). Not
 ## sent for generation or other edits.
 signal block_broken(cell: Vector2i, block: int, source: StringName, direction: Vector2i)
@@ -351,7 +351,7 @@ func _clear_damage(cell: Vector2i) -> void:
 
 
 ## Removes a block and publishes "block_dug".
-## source: &"drill" (player's drill) or &"skill" (skill effects; won't re-trigger drill skills).
+## source: &"drill" (player's drill) or &"skill" (game effects and cheats).
 func remove_block(cell: Vector2i, source: StringName = &"drill", direction := Vector2i.ZERO) -> bool:
 	var block := get_block(cell)
 	if block == -1:

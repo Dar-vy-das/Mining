@@ -19,8 +19,9 @@ func _ready() -> void:
 	var player: Player = game.get_node("Player")
 	var terrain: Terrain = game.get_node("Terrain")
 	var worm: Worm = game.get_node("Worm")
-	var skills: SkillManager = game.get_node("SkillManager")
-	var skill_pick: SkillPickScreen = game.get_node("SkillPickScreen")
+	var artifacts: ArtifactManager = game.get_node("Artifacts")
+	var artifact_screen: ArtifactScreen = game.get_node("ArtifactScreen")
+	var hud = game.get_node("HUD")
 	var shop: ShopScreen = game.get_node("ShopScreen")
 	var game_over: GameOverScreen = game.get_node("GameOverScreen")
 	# The first artifact sits under the spawn; keep it out of the movement tests.
@@ -45,7 +46,6 @@ func _ready() -> void:
 	await _frames(30)
 	_check(player.is_on_floor(), "player lands on the cave floor")
 	_check(worm.head.x == spawn.x - worm.start_gap and worm.gap_to(spawn) == worm_gap, "the worm doesn't move while the player stays in place")
-	_check(skills.pool.size() >= 10, "skill pool loaded (%d skills)" % skills.pool.size())
 	_check(terrain.biomes.size() >= 3, "biomes loaded (%d)" % terrain.biomes.size())
 
 	# Keep the worm still while testing everything else (re-enabled at the end).
@@ -57,7 +57,7 @@ func _ready() -> void:
 	menu.free()
 	var machines := MachineData.load_all()
 	_check(not machines.is_empty() and machines[0].id == &"basic", "machines loaded, Basic first (%d)" % machines.size())
-	_check(player.machine != null and player.machine.id == &"basic" and skills.machine_id == &"basic", "run uses the selected machine (Basic)")
+	_check(player.machine != null and player.machine.id == &"basic", "run uses the selected machine (Basic)")
 	_check(player.uses_fuel and is_equal_approx(player.max_fuel(), 250.0) and player.fuel > 240.0, "Basic runs on fuel with a 250 tank")
 	_check(is_equal_approx(player.stats.get_value(&"value_gold"), 2.0) and is_equal_approx(player.stats.get_value(&"value_iron"), 1.0), "Basic: gold x2, other items x1")
 
@@ -224,86 +224,79 @@ func _ready() -> void:
 	var ratio := crystal_total / float(ore_total)
 	_check(ratio > 0.35 and ratio < 0.65, "crystals ~half as common as ores (%d vs %d, %.2f)" % [crystal_total, ore_total, ratio])
 
-	# --- Artifacts & skills ---
+	# --- Artifacts ---
 	_check(not "level" in Run and not "xp" in Run, "no XP or levels in a run")
+	var all_artifacts := Artifacts.all()
+	_check(all_artifacts.size() == Items.DATA.size() + 3, "one artifact per ore and crystal, plus 2 rare and 1 legendary (%d)" % all_artifacts.size())
+	var ids := {}
+	var forms := {}
+	var per_rarity := {}
+	var rarity_ok := true
+	for data in all_artifacts:
+		ids[data.id] = true
+		forms[data.form] = true
+		per_rarity[data.rarity] = per_rarity.get(data.rarity, 0) + 1
+		match data.rarity:
+			ArtifactData.Rarity.COMMON:
+				rarity_ok = rarity_ok and Items.DATA.has(data.item) and data.stat == StringName("value_" + data.item) and is_equal_approx(data.mult, 1.0)
+			ArtifactData.Rarity.RARE:
+				rarity_ok = rarity_ok and data.stat in [&"value_ore", &"value_crystal"] and is_equal_approx(data.mult, 0.5)
+			ArtifactData.Rarity.LEGENDARY:
+				rarity_ok = rarity_ok and data.stat == &"value_all" and is_equal_approx(data.mult, 0.5)
+	_check(ids.size() == all_artifacts.size() and forms.size() == all_artifacts.size(), "every artifact is unique and has its own look")
+	_check(rarity_ok and per_rarity.get(ArtifactData.Rarity.RARE) == 2 and per_rarity.get(ArtifactData.Rarity.LEGENDARY) == 1,
+			"common: one item x2; rare: ores or crystals +50%; legendary: both +50%")
 	var probe := terrain.cell_at(player.global_position) + Vector2i(0, 6)
 	var money_before := Run.money
 	terrain.set_block(probe, Terrain.Block.ARTIFACT)
 	terrain.remove_block(probe, &"skill")
 	await _frames(2)
-	_check(Run.artifacts == 1 and Run.money == money_before, "digging an artifact collects it (and pays no money)")
-	_check(skill_pick.is_open() and get_tree().paused, "an artifact opens the skill pick and pauses the game")
-	var basic_only := true
-	for i in 30:
-		for data in skills.offer(3):
-			basic_only = basic_only and data.pool == SkillData.Pool.ARTIFACT
-	_check(basic_only, "artifacts offer only economic skills")
-	var econ_only := true
-	for data in skills.pool:
-		for mod: Dictionary in data.stat_modifiers:
-			econ_only = econ_only and (String(mod.stat).begins_with("income_") or String(mod.stat).begins_with("value_"))
-	_check(econ_only, "skills only change prices")
-	var unlimited := skills.pool.all(func(d: SkillData) -> bool: return d.max_level == 0)
-	_check(unlimited, "skills have no level limit")
-	var locked_ok := true
-	for i in 30:
-		for data in skills.offer(5):
-			locked_ok = locked_ok and data.min_depth <= Run.max_depth
-	var diamond: SkillData = skills.pool.filter(func(d: SkillData) -> bool: return d.id == &"diamond_cutter")[0]
-	_check(locked_ok and diamond.min_depth > Run.max_depth, "item skills locked until their depth (diamond: %d m)" % diamond.min_depth)
-	_check(skills.offer(3).size() == 3, "three skills offered at the surface")
-	await get_tree().create_timer(SkillPickScreen.INPUT_DELAY + 0.1, true).timeout
-	skill_pick.pick(0)
+	_check(Run.artifacts == 1 and artifacts.owned.size() == 1 and Run.money == money_before, "digging an artifact block grants one artifact (and pays no money)")
+	var first: ArtifactData = artifacts.owned[0]
+	_check(artifact_screen.is_open() and get_tree().paused and artifact_screen.current() == first, "the artifact is revealed and the game paused (%s, %s)" % [first.display_name, first.rarity_name()])
+	_check(is_equal_approx(player.stats.get_value(first.stat), player.stats.get_base(first.stat) * (1.0 + first.mult)), "its price bonus applies (%s)" % first.description)
+	_check(hud.relic_count() == 1, "the HUD shelf shows it")
+	await get_tree().create_timer(ArtifactScreen.INPUT_DELAY + 0.1, true).timeout
+	artifact_screen.claim()
 	await _frames(2)
-	_check(not get_tree().paused and skills.owned_skills().size() == 1, "picking a card grants a skill and resumes")
-	# Two artifacts at once give two picks in a row.
+	_check(not get_tree().paused and not artifact_screen.is_open(), "claiming closes the reveal and resumes")
 	for i in 2:
 		terrain.set_block(probe, Terrain.Block.ARTIFACT)
 		terrain.remove_block(probe, &"skill")
-	await get_tree().create_timer(SkillPickScreen.INPUT_DELAY + 0.1, true).timeout
-	skill_pick.pick(0)
-	await get_tree().create_timer(SkillPickScreen.INPUT_DELAY + 0.1, true).timeout
-	var second_open := skill_pick.is_open()
-	skill_pick.pick(0)
+	await get_tree().create_timer(ArtifactScreen.INPUT_DELAY + 0.1, true).timeout
+	artifact_screen.claim()
+	await get_tree().create_timer(ArtifactScreen.INPUT_DELAY + 0.1, true).timeout
+	var second_open := artifact_screen.is_open()
+	artifact_screen.claim()
 	await _frames(2)
-	_check(Run.artifacts == 3 and second_open and not skill_pick.is_open() and not get_tree().paused, "two artifacts give two skill picks")
-	var picked := 0
-	for skill: Skill in skills.owned_skills():
-		picked += skill.level
-	_check(picked == 3, "one skill level per artifact (%d)" % picked)
+	_check(Run.artifacts == 3 and artifacts.owned.size() == 3 and second_open and not artifact_screen.is_open() and not get_tree().paused, "two artifacts at once are revealed one after another")
+	var owned_ids := {}
+	for data in artifacts.owned:
+		owned_ids[data.id] = true
+	var rolls_ok := true
+	for i in 200:
+		var rolled := artifacts.roll()
+		rolls_ok = rolls_ok and rolled != null and not artifacts.has(rolled.id) and rolled.min_depth <= Run.max_depth
+	_check(owned_ids.size() == 3 and rolls_ok, "artifacts never repeat in a run")
+	_check(Artifacts.find(&"diamond_mask").min_depth > Run.max_depth, "item artifacts locked until their item's depth (Diamond Mask: %d m)" % Artifacts.find(&"diamond_mask").min_depth)
+	_cheat("All artifacts")
+	await _frames(2)
+	_check(artifacts.owned.size() == all_artifacts.size() and artifacts.roll() == null and hud.relic_count() == all_artifacts.size(), "all %d artifacts collected and on the HUD shelf" % all_artifacts.size())
+	money_before = Run.money
+	terrain.set_block(probe, Terrain.Block.ARTIFACT)
+	terrain.remove_block(probe, &"skill")
+	await _frames(2)
+	_check(Run.money == money_before + ArtifactManager.SPARE_VALUE and not artifact_screen.is_open(), "with every artifact owned, a relic sells for scrap ($%d)" % ArtifactManager.SPARE_VALUE)
 
-	# Every skill can be acquired and levelled without errors.
-	for data in skills.pool:
-		for i in 2:
-			skills.acquire(data)
-	_check(skills.owned_skills().size() == skills.pool.size(), "all %d skills acquired" % skills.pool.size())
-	# Levels include the random card picked above.
-	var coal_lv := skills.level_of(&"coal_broker")
-	var ruby_lv := skills.level_of(&"ruby_dealer")
-	var ore_mult := 1.0 + 0.2 * skills.level_of(&"ore_appraiser")
-	var all_mult := 1.0 + 0.1 * skills.level_of(&"haggler")
-	_check(is_equal_approx(player.stats.get_value(&"income_coal"), 5.0 * coal_lv) and is_equal_approx(player.stats.get_value(&"income_ruby"), 50.0 * ruby_lv), "item skills add 50% of base per level")
-	_check(is_equal_approx(player.stats.get_value(&"value_ore"), ore_mult) and is_equal_approx(player.stats.get_value(&"value_all"), all_mult), "ore +20% and everything +10% per level")
-	await _frames(10)
-
-	# --- Money from mining ---
+	# --- Money from mining (every artifact owned) ---
 	terrain.set_block(probe, Terrain.Block.RUBY)
 	money_before = Run.money
 	terrain.remove_block(probe, &"skill")
-	var ruby_pay := Run.money - money_before
-	var gem_mult := 1.0 + 0.2 * skills.level_of(&"gem_appraiser")
-	var ruby_expected := roundi((100 + 50 * ruby_lv) * gem_mult * all_mult)
-	_check(ruby_pay == ruby_expected, "ruby pays (100 + %dx50) x %.1f x %.1f = $%d (got $%d)" % [ruby_lv, gem_mult, all_mult, ruby_expected, ruby_pay])
+	_check(Run.money - money_before == roundi(100 * 2.0 * 1.5 * 1.5), "ruby pays 100 x2 (Ruby Crown) x1.5 (Shard Prism) x1.5 (Wasteland Heart) = $450 (got $%d)" % (Run.money - money_before))
 	money_before = Run.money
 	terrain.set_block(probe, Terrain.Block.GOLD)
 	terrain.remove_block(probe, &"skill")
-	var gold_lv := skills.level_of(&"goldsmith")
-	var gold_expected := roundi((50 + 25 * gold_lv) * 2.0 * ore_mult * all_mult)
-	_check(Run.money - money_before == gold_expected, "Basic: gold (incl. Goldsmith) pays double = $%d (got $%d)" % [gold_expected, Run.money - money_before])
-	_check(skills.pool.all(func(d: SkillData) -> bool: return d.machines == PackedStringArray(["basic"])), "every skill is for the Basic machine")
-	skills.machine_id = &"other"
-	_check(skills.offer(3).is_empty(), "other machines are offered no Basic skills")
-	skills.machine_id = &"basic"
+	_check(Run.money - money_before == roundi(50 * 2.0 * 2.0 * 1.5 * 1.5), "Basic: gold pays 50 x2 (machine) x2 (Gold Skull) x1.5 x1.5 = $450 (got $%d)" % (Run.money - money_before))
 	money_before = Run.money
 	for b in [Terrain.Block.DIRT, Terrain.Block.STONE, Terrain.Block.GRANITE, Terrain.Block.CLAY]:
 		terrain.set_block(probe, b)

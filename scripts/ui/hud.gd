@@ -1,5 +1,6 @@
 extends CanvasLayer
-## In-game HUD: depth, money, artifacts, hull, fuel and distance to the worm.
+## In-game HUD: depth, money, hull, fuel, distance to the worm and a shelf
+## of the artifacts found this run (in the order found).
 ## Wasteland styled, over a dusty, scorched vignette.
 
 const WORM_WARNING_CELLS := 4
@@ -13,14 +14,13 @@ var _worm: Worm
 @onready var _fuel_bar: StatBar = %FuelBar
 @onready var _worm_label: Label = %WormLabel
 @onready var _money_label: Label = %MoneyLabel
-@onready var _artifact_label: Label = %ArtifactLabel
+@onready var _relics: HFlowContainer = %Relics
 
 
 func _ready() -> void:
 	_add_vignette()
 	W.title(_depth_label, 48, W.SAND)
 	W.title(_money_label, 34, Color(0.6, 1, 0.45))
-	W.title(_artifact_label, 34, W.BLAZE)
 	W.title(_worm_label, 34, W.SAND)
 	for bar: StatBar in [_hull_bar, _fuel_bar]:
 		bar.background_color = Color(W.OIL, 0.8)
@@ -51,15 +51,16 @@ func _add_vignette() -> void:
 	move_child(vignette, 0)
 
 
-func bind(player: Player, worm: Worm) -> void:
+func bind(player: Player, worm: Worm, artifacts: ArtifactManager) -> void:
 	_player = player
 	_worm = worm
 	player.hull_changed.connect(_on_hull_changed)
 	player.fuel_changed.connect(_on_fuel_changed)
 	Run.money_changed.connect(_on_money_changed)
-	Run.artifacts_changed.connect(_on_artifacts_changed)
+	artifacts.found.connect(_add_relic)
 	_on_money_changed(Run.money)
-	_on_artifacts_changed(Run.artifacts)
+	for data in artifacts.owned:
+		_add_relic(data)
 	_on_hull_changed(player.hull, player.max_hull())
 	_on_fuel_changed(player.fuel, player.max_fuel())
 	_fuel_bar.visible = player.uses_fuel
@@ -97,6 +98,17 @@ func _on_money_changed(money: int) -> void:
 	_money_label.text = "$%d" % money
 
 
-func _on_artifacts_changed(artifacts: int) -> void:
-	_artifact_label.text = "◆ %d" % artifacts
-	_artifact_label.visible = artifacts > 0
+## Number of artifact icons on the shelf.
+func relic_count() -> int:
+	return _relics.get_child_count()
+
+
+func _add_relic(data: ArtifactData) -> void:
+	var icon := ArtifactIcon.new(data, 52.0)
+	icon.aura = false
+	icon.framed = true
+	_relics.add_child(icon)
+	# Pop in.
+	icon.pivot_offset = icon.custom_minimum_size / 2.0
+	icon.scale = Vector2.ONE * 1.8
+	create_tween().tween_property(icon, ^"scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)

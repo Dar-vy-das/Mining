@@ -1,6 +1,6 @@
 class_name GameOverScreen
 extends CanvasLayer
-## Shown when the run ends: reason, stats and a restart button. Wasteland
+## Shown when the run ends: reason, stats, the artifacts found and a restart button. Wasteland
 ## styled: a scorched "RIG WRECKED" banner over a scrap panel.
 
 const W := preload("res://scripts/ui/wasteland.gd")
@@ -10,6 +10,7 @@ signal menu_requested
 
 var _reason: Label
 var _stats: Label
+var _relics: HFlowContainer
 var _restart: Button
 var _menu: Button
 
@@ -21,12 +22,20 @@ func _ready() -> void:
 	_build()
 
 
-func show_result(reason: String, skill_count: int) -> void:
+func show_result(reason: String, artifacts: Array[ArtifactData]) -> void:
 	_reason.text = reason
 	var minutes := int(Run.elapsed) / 60
 	var seconds := int(Run.elapsed) % 60
-	_stats.text = "MAX DEPTH  %d m\nARTIFACTS  %d\nSKILLS  %d\nTIME  %d:%02d\nSCRAP CASH  $%d" % [
-		Run.max_depth, Run.artifacts, skill_count, minutes, seconds, Run.money_earned]
+	_stats.text = "MAX DEPTH  %d m\nARTIFACTS  %d / %d\nTIME  %d:%02d\nSCRAP CASH  $%d" % [
+		Run.max_depth, artifacts.size(), Artifacts.all().size(), minutes, seconds, Run.money_earned]
+	for child in _relics.get_children():
+		child.queue_free()
+	for data in artifacts:
+		var icon := ArtifactIcon.new(data, 64.0)
+		icon.aura = false
+		icon.framed = true
+		_relics.add_child(icon)
+	_relics.visible = not artifacts.is_empty()
 	visible = true
 	_restart.disabled = true
 	_menu.disabled = true
@@ -69,6 +78,12 @@ func _build() -> void:
 	_stats = Label.new()
 	_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	panel.add_child(W.text(_stats, 32))
+
+	_relics = HFlowContainer.new()
+	_relics.alignment = FlowContainer.ALIGNMENT_CENTER
+	_relics.add_theme_constant_override(&"h_separation", 8)
+	_relics.add_theme_constant_override(&"v_separation", 8)
+	box.add_child(_relics)
 
 	_restart = Button.new()
 	_restart.text = "RIDE AGAIN"

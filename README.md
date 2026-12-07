@@ -4,10 +4,10 @@ A 2D mobile mining game made with Godot 4.7, targeting iOS and Android (other pl
 
 ## Run loop
 
-Core loop: **pick a machine → dig down → earn money from ores and crystals → spend it on machine parts in shop caves → hunt for artifacts, each one grants a skill → die → dive again from scratch.** There is no XP, no levelling and no permanent progression.
+Core loop: **pick a machine → dig down → earn money from ores and crystals → spend it on machine parts in shop caves → hunt for unique artifacts that raise prices → die → dive again from scratch.** There is no XP, no levelling and no permanent progression.
 
-- **Machines** (`data/machines/`, `MachineData`): picked on the start screen (remembered in the profile). Each has its own stats, fuel use and item prices; skills can be limited to machines (`SkillData.machines`). Machines that don't use fuel never drain, have no fuel bar and get nothing from fuel caches.
-  - **Basic:** 250 fuel tank, runs on fuel, refuels from fuel caches, **gold pays ×2** (including Goldsmith bonuses). All current skills are Basic-only.
+- **Machines** (`data/machines/`, `MachineData`): picked on the start screen (remembered in the profile). Each has its own stats, fuel use and item prices. Machines that don't use fuel never drain, have no fuel bar and get nothing from fuel caches.
+  - **Basic:** 250 fuel tank, runs on fuel, refuels from fuel caches, **gold pays ×2** (stacks with the Gold Skull artifact).
 - **Start:** the car spawns in a small cave underground (no surface; 16 rows of rock above row 0).
 - **Lose conditions:** hull reaches 0 (fall damage), fuel runs out, or the **Worm** eats you. The worm (`scripts/world/worm.gd`, head 5 blocks wide) starts 18 columns to the left of the spawn, off-screen, at the end of the 5-tall tunnel it came through, which runs flat into the spawn cave (its floor is the cave floor) — drive left to see it. It is turn-based: for every cell the car moves (left, right or down; a fall counts each row) it takes one turn toward the car, moving **either horizontally or vertically, never both**: every 2nd turn **1 row along y** (nothing along x), every other turn **2 cells along x** (just 1 if the x gap is 1, none in the same column) (`Worm.X_STEP`, `Worm.Y_EVERY`), eating every block in its path (no payout) and destroying any shop cave it bites into (the stall is gone and the shop can't be used). The drawn worm slides along its path one cell at a time (`Worm.path`). Sideways it keeps pace with you (2 cells every other turn); digging straight down is how you pull away vertically. It catches you when your cell is inside its 5×5 head. Column changes count only once the car is near the new column's centre, so wobbling on a cell edge doesn't feed it.
 - **Fuel:** drains over time while idle/driving; **drilling costs fuel per hit** instead: the drill hits every 0.1 s, each hit costs 1 fuel (`fuel_per_hit`), so a 5-health block at 1 damage per hit = 5 fuel. Refill from red fuel caches in the ground.
@@ -18,11 +18,13 @@ Core loop: **pick a machine → dig down → earn money from ores and crystals �
   - **Armor Plating:** +40 max hull per level, repaired by the amount added — $100 / 200 / 380 / 700 / 1200;
   - **Fuel Tank:** +75 tank per level, filled by the amount added; fuel machines only — $100 / 200 / 380 / 700 / 1200;
   - **Fuel Pump:** every fuel can gives a fixed +20 fuel per level on top of its depth-based amount (`fuel_pickup`); fuel machines only — $100 / 200 / 380 / 700 / 1200.
-- **Artifacts:** golden relic blocks scattered through the ground: the first is 4 m right below the spawn; after that each 16×16 chunk holds one at a random cell with a 50% chance (`Terrain.ARTIFACT_*`), never in a fuel column or a shop cave — roughly one every 10 m in a 48-column stretch. Digging one opens the skill pick (3 cards, game paused); several at once queue up.
-- **Skills only change prices** and have no level limit:
-  - one per ore/crystal: **+50% of its base price per level** (coal 10 → 15 → 20 → 25…), offered once the run has reached that item's depth (`min_depth`);
-  - Ore Appraiser **+20%** all ores, Gem Appraiser **+20%** all crystals, Haggler **+10%** everything (per level, additive).
-- **Payout** = (base + per-item bonuses) × machine item multiplier (`value_<item>`, e.g. Basic gold ×2) × ore/crystal % × everything % × `machine_value`.
+- **Artifacts:** golden relic blocks scattered through the ground: the first is 4 m right below the spawn; after that each 16×16 chunk holds one at a random cell with a 50% chance (`Terrain.ARTIFACT_*`), never in a fuel column or a shop cave — roughly one every 10 m in a 48-column stretch. Digging one reveals a random **unique artifact** (game paused, `ArtifactScreen`); several at once are revealed in turn.
+- **Unique artifacts** (`scripts/artifacts/`: `Artifacts.all()` is the set, `ArtifactManager` holds a run's, `ArtifactIcon` draws them): each is found **at most once per run**, has **its own drawn look** and a rarity, and its bonus lasts for the run. The roll is weighted by rarity (common 10 : rare 3 : legendary 1) among artifacts not owned yet; an item's artifact only once the run has reached that item's depth. With all of them owned, a relic sells for $100 scrap instead.
+  - **Common** (14): one per ore and crystal, **that item sells for double** (+100% on `value_<item>`): Quartz Ring, Topaz Amulet, Amethyst Chalice, Emerald Eye, Ruby Crown, Sapphire Scepter, Diamond Mask, Black Opal Orb, Coal Idol, Copper Coin, Iron Key, Silver Horn, Gold Skull, Platinum Gear.
+  - **Rare** (2): Rust Totem **all ores +50%**, Shard Prism **all crystals +50%**.
+  - **Legendary** (1): Wasteland Heart **ores and crystals +50%**.
+  - Shown in the HUD on a shelf under the bars (in the order found, framed in their rarity colour) and on the game over screen. Bonuses add up per stat and multiply across stats.
+- **Payout** = base × item multiplier (`value_<item>`: machine, e.g. Basic gold ×2, × item artifact) × ore/crystal % × everything % × `machine_value`.
 - **Blocks keep their damage:** drilling part-way and turning away leaves the cracks; coming back continues from there.
 - **Start screen:** machine choice, best depth and runs played (`user://profile.json`). Nothing else carries over between runs.
 - **Block health** (`Terrain.BLOCK_DATA`): dirt 3, clay 5, stone 9, granite 16, ores/crystals 4–16. **Drill power** starts at 10; damage per hit = (drill power + material bonus) / 10, so more power means fewer hits — faster digging *and* less fuel.
@@ -37,13 +39,13 @@ Core loop: **pick a machine → dig down → earn money from ores and crystals �
 
 ## Adding content
 
-- **Machine:** add a `MachineData` `.tres` to `data/machines/` (`id`, name, description, `order`, `color`, `uses_fuel`, `stats` overrides like `{&"max_fuel": 150.0}`, `item_value` like `{&"gold": 2.0}`). To give it skills, add its id to those skills' `machines`.
+- **Machine:** add a `MachineData` `.tres` to `data/machines/` (`id`, name, description, `order`, `color`, `uses_fuel`, `stats` overrides like `{&"max_fuel": 150.0}`, `item_value` like `{&"gold": 2.0}`).
 - **Shop part:** add an `UpgradeData` `.tres` to `data/upgrades/` (`id`, name, description, `order`, `color`, `stat`, per-level `add` / `mult`, `costs` — one price per level — and `needs_fuel`).
-- **Skill:** add `data/skills/<id>.tres` with `effect = stat_bonus.gd`, `max_level = 0` (no limit), an optional `min_depth`, and `stat_modifiers`: flat `income_<item>` (e.g. `{"stat": &"income_gold", "add": 25.0, "mult": 0.0}`) or a percentage on `value_ore` / `value_crystal` / `value_all` (e.g. `"add": 0.0, "mult": 0.2`).
+- **Artifact:** add an entry to `Artifacts.all()` (`scripts/artifacts/artifacts.gd`) with an `ArtifactData.Form` of its own and draw that form in `ArtifactIcon`; the bonus is a percentage (`mult`) on one price stat.
 - **Ore/crystal:** add an entry to `Items.DATA` (`scripts/items/items.gd`, with value and `min_depth`) and a block in `Terrain.BLOCK_DATA` with `"item"`.
 - **Biome:** add a `BiomeData` `.tres` to `data/biomes/` with a `start_depth`, block weights and cave threshold.
 - Terrain signals: `block_broken(cell, block, source, direction)` (any tile destroyed in play, source `&"worm"` for the worm), `shop_destroyed(rect)`.
-- Useful events on the `Events` bus: `block_dug {cell, block, source, direction}`, `player_landed {impact_speed, fall_blocks, cell}`, `player_damaged {amount, hull, max_hull}`, `skill_acquired`.
+- Useful events on the `Events` bus: `block_dug {cell, block, source, direction}`, `player_landed {impact_speed, fall_blocks, cell}`, `player_damaged {amount, hull, max_hull}`, `artifact_found {id}`.
 
 ## Dev console & cheats
 
@@ -51,7 +53,7 @@ Cheat builds only: debug builds, or exports with the custom `cheats` feature tag
 
 - A barely visible `>_` button in the **bottom-left corner** opens one **full-screen window** with two tabs, **Cheats** (opens by default) and **Console** (backtick also toggles it on desktop). The game keeps running behind it.
 - Console: `Dev.print_line("text")` from anywhere (no-op in release builds); every line is stamped with the clock time (`HH:MM:SS.mmm`). Currently logs the build, run start (machine, seed) and end, and every cheat used.
-- Cheats are registered by the scene that owns them and vanish with it: `Dev.add_cheat(self, "Label", action, state)` (`state` returning a bool shows ON/OFF, anything else as text). The game scene (`scripts/game/game.gd`) adds: zoom out / in / reset (fixed levels ×0.25, 0.5, 0.75, 1, 1.5, 2, 3, one per press; terrain generation and pruning widen when zoomed out), game speed (×1 → 2 → 4 → 0.25 → 0.5, reset when the run scene closes), god mode (no damage, worm can't eat you), infinite fuel, freeze worm, super drill, refill hull & fuel, +$1000, +1 artifact (skill pick), open shop, teleport down 10 / 50 m (worm doesn't take turns), die.
+- Cheats are registered by the scene that owns them and vanish with it: `Dev.add_cheat(self, "Label", action, state)` (`state` returning a bool shows ON/OFF, anything else as text). The game scene (`scripts/game/game.gd`) adds: zoom out / in / reset (fixed levels ×0.25, 0.5, 0.75, 1, 1.5, 2, 3, one per press; terrain generation and pruning widen when zoomed out), game speed (×1 → 2 → 4 → 0.25 → 0.5, reset when the run scene closes), god mode (no damage, worm can't eat you), infinite fuel, freeze worm, super drill, refill hull & fuel, +$1000, +1 artifact, all artifacts, open shop, teleport down 10 / 50 m (worm doesn't take turns), die.
 
 ## Screen & scaling
 
@@ -90,12 +92,12 @@ Open `project.godot` in Godot 4.7+.
 |---|---|
 | `addons/framework/` | Shared framework ([Dar-vy-das/Framework](https://github.com/Dar-vy-das/Framework)), git submodule |
 | `scenes/menu/start_screen.tscn` | Start screen: machine pick, records, start dive |
-| `scenes/game/game.tscn` | Gameplay scene (terrain, shops, worm, player, skills, HUD, shop screen) |
+| `scenes/game/game.tscn` | Gameplay scene (terrain, shops, worm, player, artifacts, HUD, artifact reveal, shop screen) |
 | `scenes/player/player.tscn` | Mining car |
 | `scenes/ui/hud.tscn` | HUD: depth, money, artifacts, hull, fuel, worm distance |
-| `data/` | Biomes, machines, skills and shop parts (`.tres`), loaded automatically |
+| `data/` | Biomes, machines and shop parts (`.tres`), loaded automatically |
 | `scripts/` | Game-specific GDScript (`world/terrain.gd`, `player/player.gd`, …) |
-| `tests/` | Smoke test (movement, digging, fuel, ore/crystal generation, money from mining, machines, artifact placement and skill picks, shop caves and upgrades, block damage, spawn cave, chunks, dig edges, worm, cheats, records): `godot --headless res://tests/smoke_test.tscn` |
+| `tests/` | Smoke test (movement, digging, fuel, ore/crystal generation, money from mining, machines, artifact placement, unique artifacts and their bonuses, shop caves and upgrades, block damage, spawn cave, chunks, dig edges, worm, cheats, records): `godot --headless res://tests/smoke_test.tscn` |
 | `assets/` | Sprites, audio, fonts |
 
 ## Working on the framework

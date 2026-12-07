@@ -2,7 +2,7 @@ class_name Player
 extends CharacterBody2D
 ## Mining car. Drives left/right, digs the block it pushes against, digs
 ## straight down while "dig_down" is held.
-## Has hull (HP) and fuel; all tunable numbers live in `stats` so skills,
+## Has hull (HP) and fuel; all tunable numbers live in `stats` so artifacts,
 ## machines and difficulty can modify them.
 
 signal hull_changed(hull: float, max_hull: float)
@@ -116,7 +116,7 @@ func take_damage(amount: float, cause := "Hull destroyed") -> void:
 		return
 	hull -= amount
 	hull_changed.emit(hull, max_hull())
-	# Listeners (e.g. skills) may react and heal before the death check.
+	# Listeners (e.g. effects) may react and heal before the death check.
 	Events.publish(&"player_damaged", {"amount": amount, "hull": hull, "max_hull": max_hull()})
 	if hull <= 0.0:
 		hull = 0.0

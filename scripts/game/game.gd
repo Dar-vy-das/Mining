@@ -1,7 +1,7 @@
 extends Node2D
-## Gameplay scene: runs one dive. Wires terrain, worm, player, skills, shops
-## and UI, awards money, offers a skill for every artifact, opens the shop in
-## shop caves and ends the run on death.
+## Gameplay scene: runs one dive. Wires terrain, worm, player, artifacts,
+## shops and UI, awards money, reveals a unique artifact for every artifact
+## block dug, opens the shop in shop caves and ends the run on death.
 ## The worm takes one step toward the player for every cell the player moves.
 
 ## Rows generated ahead of (below) the player.
@@ -34,9 +34,9 @@ const SPEEDS: Array[float] = [1.0, 2.0, 4.0, 0.25, 0.5]
 @onready var _player: Player = $Player
 @onready var _break_fx: BreakFx = $BreakFx
 @onready var _camera: Camera2D = $Player/Camera2D
-@onready var _skills: SkillManager = $SkillManager
+@onready var _artifacts: ArtifactManager = $Artifacts
 @onready var _hud = $HUD
-@onready var _skill_pick: SkillPickScreen = $SkillPickScreen
+@onready var _artifact_screen: ArtifactScreen = $ArtifactScreen
 @onready var _shop: ShopScreen = $ShopScreen
 @onready var _game_over: GameOverScreen = $GameOverScreen
 
@@ -54,7 +54,6 @@ func _ready() -> void:
 	get_tree().paused = false
 	Run.reset(run_seed)
 	_player.apply_machine(Profile.selected_machine())
-	_skills.machine_id = _player.machine.id
 	_terrain.setup(Run.seed)
 	_dig_edges.setup(_terrain)
 	_shops.setup(_terrain)
@@ -65,10 +64,9 @@ func _ready() -> void:
 	_worm.start(_terrain, _player_cell)
 	# After the worm's starting tunnel, so carving it throws no debris.
 	_break_fx.setup(_terrain)
-	_skills.setup(_player, _terrain, Run.seed)
-	_skill_pick.skills = _skills
+	_artifacts.setup(_player, Run.seed)
 	_shop.player = _player
-	_hud.bind(_player, _worm)
+	_hud.bind(_player, _worm, _artifacts)
 
 	_camera.limit_top = int(_terrain.top_y())
 	# The scene is drawn once before any _process runs: put the camera on the
@@ -146,10 +144,7 @@ func _on_block_dug(payload: Dictionary) -> void:
 	elif data.has("ore"):
 		Fx.burst(self, at, 30.0, data.ore)
 	if data.has("artifact"):
-		Run.add_artifact()
-		Fx.burst(self, at, 60.0, Color(1, 0.8, 0.3), 0.5)
-		Fx.float_text(self, at, "+1 Artifact", Color(1, 0.8, 0.3), 34)
-		_skill_pick.enqueue()
+		_collect_artifact(at)
 	if data.has("item"):
 		var value := Items.value_of(data.item, stats)
 		Run.add_money(value)
@@ -159,6 +154,23 @@ func _on_block_dug(payload: Dictionary) -> void:
 			Fx.burst(self, at, 40.0, data.gem)
 
 
+## Rolls a unique artifact not owned yet, applies it and reveals it. When
+## every artifact is owned the relic is sold for scrap instead.
+func _collect_artifact(at: Vector2) -> void:
+	Run.add_artifact()
+	var found := _artifacts.roll()
+	if found == null:
+		Run.add_money(ArtifactManager.SPARE_VALUE)
+		Fx.burst(self, at, 60.0, Color(1, 0.8, 0.3), 0.5)
+		Fx.float_text(self, at, "+$%d relic scrap" % ArtifactManager.SPARE_VALUE, Color(0.5, 1, 0.55), 30)
+		return
+	_artifacts.grant(found)
+	var color := found.rarity_color()
+	Fx.burst(self, at, 60.0 if found.rarity == ArtifactData.Rarity.COMMON else 90.0, color, 0.5)
+	Fx.float_text(self, at, found.display_name, color, 34)
+	_artifact_screen.enqueue(found)
+
+
 ## Lightens dark item colours (coal) so their name reads on dark tunnels.
 func _readable(color: Color) -> Color:
 	return color.lightened(0.5) if color.get_luminance() < 0.35 else color
@@ -166,11 +178,11 @@ func _readable(color: Color) -> Color:
 
 func _on_run_ended(reason: String) -> void:
 	Dev.print_line("Run ended at %d m: %s" % [Run.max_depth, reason])
-	_skill_pick.close()
+	_artifact_screen.close()
 	_shop.close()
 	get_tree().paused = true
 	Profile.record_run(Run.max_depth)
-	_game_over.show_result(reason, _skills.owned_skills().size())
+	_game_over.show_result(reason, _artifacts.owned)
 
 
 func _restart() -> void:
@@ -202,9 +214,10 @@ func _add_cheats() -> void:
 		_player.heal(_player.max_hull())
 		_player.add_fuel(_player.max_fuel()))
 	Dev.add_cheat(self, "+$1000", func() -> void: Run.add_money(1000))
-	Dev.add_cheat(self, "+1 artifact (skill)", func() -> void:
-		Run.add_artifact()
-		_skill_pick.enqueue())
+	Dev.add_cheat(self, "+1 artifact", func() -> void: _collect_artifact(_player.global_position))
+	Dev.add_cheat(self, "All artifacts", func() -> void:
+		for found in Artifacts.all():
+			_artifacts.grant(found))
 	Dev.add_cheat(self, "Open shop", func() -> void: _shop.open())
 	Dev.add_cheat(self, "Teleport down 10 m", func() -> void: _teleport_down(10))
 	Dev.add_cheat(self, "Teleport down 50 m", func() -> void: _teleport_down(50))

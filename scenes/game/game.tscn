@@ -4,9 +4,9 @@
 [ext_resource type="Script" path="res://scripts/world/terrain.gd" id="2_terrain"]
 [ext_resource type="Script" path="res://scripts/world/worm.gd" id="3_worm"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="4_player"]
-[ext_resource type="Script" path="res://scripts/skills/skill_manager.gd" id="5_skills"]
+[ext_resource type="Script" path="res://scripts/artifacts/artifact_manager.gd" id="5_artifacts"]
 [ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="6_hud"]
-[ext_resource type="Script" path="res://scripts/ui/skill_pick_screen.gd" id="7_skill_pick"]
+[ext_resource type="Script" path="res://scripts/ui/artifact_screen.gd" id="7_artifact_screen"]
 [ext_resource type="Script" path="res://scripts/ui/game_over_screen.gd" id="8_game_over"]
 [ext_resource type="Script" path="res://scripts/world/dig_edges.gd" id="9_dig_edges"]
 [ext_resource type="Script" path="res://scripts/world/shops.gd" id="10_shops"]
@@ -35,13 +35,13 @@ script = ExtResource("3_worm")
 z_index = 3
 script = ExtResource("12_break_fx")
 
-[node name="SkillManager" type="Node" parent="."]
-script = ExtResource("5_skills")
+[node name="Artifacts" type="Node" parent="."]
+script = ExtResource("5_artifacts")
 
 [node name="HUD" parent="." instance=ExtResource("6_hud")]
 
-[node name="SkillPickScreen" type="CanvasLayer" parent="."]
-script = ExtResource("7_skill_pick")
+[node name="ArtifactScreen" type="CanvasLayer" parent="."]
+script = ExtResource("7_artifact_screen")
 
 [node name="ShopScreen" type="CanvasLayer" parent="."]
 script = ExtResource("11_shop_screen")

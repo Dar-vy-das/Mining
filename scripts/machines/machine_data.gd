@@ -2,7 +2,6 @@ class_name MachineData
 extends Resource
 ## A mining machine the player picks before a dive. Every MachineData in
 ## res://data/machines/ is loaded automatically (sorted by `order`).
-## Skills can be limited to machines with SkillData.machines.
 
 const MACHINE_DIR := "res://data/machines/"
 
@@ -17,8 +16,8 @@ const MACHINE_DIR := "res://data/machines/"
 @export var uses_fuel := true
 ## Base stat overrides on top of Player defaults, e.g. {&"max_fuel": 150.0}.
 @export var stats: Dictionary = {}
-## Price multiplier per item id, applied after flat skill bonuses,
-## e.g. {&"gold": 2.0} doubles gold including Goldsmith income.
+## Price multiplier per item id, applied after flat bonuses,
+## e.g. {&"gold": 2.0} doubles gold (stacks with the Gold Skull artifact).
 @export var item_value: Dictionary = {}
 
 

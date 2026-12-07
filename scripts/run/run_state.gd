@@ -16,7 +16,7 @@ var is_over := false
 var money := 0
 ## Total money earned this run.
 var money_earned := 0
-## Artifacts dug up this run; each one grants a skill pick.
+## Artifact blocks dug up this run (each reveals a unique artifact).
 var artifacts := 0
 ## Shop parts bought this run: UpgradeData.id -> level.
 var upgrades: Dictionary = {}

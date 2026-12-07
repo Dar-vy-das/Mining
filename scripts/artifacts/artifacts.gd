@@ -1,0 +1,66 @@
+class_name Artifacts
+extends RefCounted
+## The artifact set. Each is unique (found at most once per run):
+## - COMMON: one per ore and crystal, that item sells for double (x2).
+## - RARE: all ores, or all crystals, sell for +50%.
+## - LEGENDARY: ores and crystals both sell for +50%.
+
+const F := ArtifactData.Form
+const R := ArtifactData.Rarity
+
+## Price bonus of common (single item), rare (one type) and legendary (both types) artifacts.
+const ITEM_MULT := 1.0
+const TYPE_MULT := 0.5
+const ALL_MULT := 0.5
+
+## Each item's artifact: its form and the word in its name.
+const ITEM_FORMS := {
+	&"quartz": [F.RING, "Ring"],
+	&"topaz": [F.AMULET, "Amulet"],
+	&"amethyst": [F.CHALICE, "Chalice"],
+	&"emerald": [F.EYE, "Eye"],
+	&"ruby": [F.CROWN, "Crown"],
+	&"sapphire": [F.SCEPTER, "Scepter"],
+	&"diamond": [F.MASK, "Mask"],
+	&"black_opal": [F.ORB, "Orb"],
+	&"coal": [F.IDOL, "Idol"],
+	&"copper": [F.COIN, "Coin"],
+	&"iron": [F.KEY, "Key"],
+	&"silver": [F.HORN, "Horn"],
+	&"gold": [F.SKULL, "Skull"],
+	&"platinum": [F.GEAR, "Gear"],
+}
+
+static var _all: Array[ArtifactData] = []
+
+
+## Every artifact: commons in item order (crystals, then ores), then rares, then the legendary.
+static func all() -> Array[ArtifactData]:
+	if _all.is_empty():
+		for item: StringName in Items.CRYSTALS + Items.ORES:
+			_all.append(_item_artifact(item))
+		_all.append(ArtifactData.new(&"rust_totem", "Rust Totem", "All ores sell for +50%.",
+				R.RARE, F.TOTEM, Items.color(&"copper"), &"value_ore", TYPE_MULT))
+		_all.append(ArtifactData.new(&"shard_prism", "Shard Prism", "All crystals sell for +50%.",
+				R.RARE, F.PRISM, Items.color(&"amethyst"), &"value_crystal", TYPE_MULT))
+		_all.append(ArtifactData.new(&"wasteland_heart", "Wasteland Heart", "All ores and crystals sell for +50%.",
+				R.LEGENDARY, F.HEART, Color(1.0, 0.45, 0.1), &"value_all", ALL_MULT))
+	return _all
+
+
+static func find(id: StringName) -> ArtifactData:
+	for data in all():
+		if data.id == id:
+			return data
+	return null
+
+
+static func _item_artifact(item: StringName) -> ArtifactData:
+	var form: Array = ITEM_FORMS[item]
+	var item_name := Items.display_name(item).trim_suffix(" Ore")
+	var data := ArtifactData.new(StringName(item + "_" + String(form[1]).to_lower()), "%s %s" % [item_name, form[1]],
+			"%s sells for double." % Items.display_name(item), R.COMMON, form[0], Items.color(item),
+			StringName("value_" + item), ITEM_MULT)
+	data.item = item
+	data.min_depth = Items.min_depth(item)
+	return data

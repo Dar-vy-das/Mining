@@ -53,9 +53,10 @@ static func color(id: StringName) -> Color:
 
 ## Money paid for mining one unit:
 ##   (base value + income_<item>) x value_<item> x value_<material> x value_all x machine_value
-## income_<item> are flat bonuses (skills); value_<item> is the machine's
+## income_<item> are flat bonuses (none yet); value_<item> is the machine's
 ## per-item multiplier (e.g. Basic: gold x2); the other value_* stats are
-## multipliers from skills and machines.
+## multipliers from artifacts and machines (artifacts add +100% to
+## value_<item>, +50% to value_ore / value_crystal / value_all).
 static func value_of(id: StringName, stats: StatBlock) -> int:
 	var def: Dictionary = DATA[id]
 	var flat: float = def.value + stats.get_value(StringName("income_" + id))
