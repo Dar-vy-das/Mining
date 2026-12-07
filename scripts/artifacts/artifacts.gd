@@ -7,6 +7,8 @@ extends RefCounted
 ## - LEGENDARY: ores and crystals both sell for +50%.
 ## - Fuel: Twin Tanks (RARE) doubles the fuel from fuel cans (they give half
 ##   without it); Golden Nozzle (COMMON) pays money for every fuel can.
+## - Digging: Gravedigger Shovel (COMMON) pays for dirt / clay, Rock Crusher
+##   (RARE) for stone / granite.
 
 const F := ArtifactData.Form
 const R := ArtifactData.Rarity
@@ -18,6 +20,9 @@ const ALL_MULT := 0.5
 ## Twin Tanks: fuel can gain x2 (+100% on fuel_gain). Golden Nozzle: money per fuel can.
 const FUEL_GAIN_MULT := 1.0
 const FUEL_MONEY := 30.0
+## Money per plain block dug: soil (dirt, clay) and rock (stone, granite).
+const SOIL_MONEY := 1.0
+const ROCK_MONEY := 2.0
 
 ## Each item's artifact: its form and the word in its name.
 const ITEM_FORMS := {
@@ -57,6 +62,14 @@ static func all() -> Array[ArtifactData]:
 				R.COMMON, F.GOLDEN_NOZZLE, Color(1.0, 0.8, 0.25), &"fuel_money", 0.0)
 		nozzle.add = FUEL_MONEY
 		_all.append(nozzle)
+		var shovel := ArtifactData.new(&"gravedigger_shovel", "Gravedigger Shovel", "+$%d for every dirt or clay block." % SOIL_MONEY,
+				R.COMMON, F.GRAVEDIGGER_SHOVEL, Color(0.55, 0.36, 0.2), &"money_per_soil", 0.0)
+		shovel.add = SOIL_MONEY
+		_all.append(shovel)
+		var crusher := ArtifactData.new(&"rock_crusher", "Rock Crusher", "+$%d for every stone or granite block." % ROCK_MONEY,
+				R.RARE, F.ROCK_CRUSHER, Color(0.45, 0.45, 0.48), &"money_per_rock", 0.0)
+		crusher.add = ROCK_MONEY
+		_all.append(crusher)
 	return _all
 
 

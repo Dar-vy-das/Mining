@@ -24,6 +24,7 @@ Core loop: **pick a machine → dig down → earn money from ores and crystals �
   - **Rare** (2): Junk Totem **all ores +50%**, Crystal Fuel Can **all crystals +50%**.
   - **Legendary** (1): Molten Blower **ores and crystals +50%**.
   - **Fuel:** Twin Tanks (rare) **fuel cans give double fuel**; Golden Nozzle (common) **+$30 for every fuel can**.
+  - **Digging:** Gravedigger Shovel (common) **+$1 for every dirt or clay block**; Rock Crusher (rare) **+$2 for every stone or granite block** (`money_per_soil` / `money_per_rock`; fuel cans, ores, crystals and relic blocks don't count).
   - The set is **the same for every machine** (a machine without fuel just gets nothing from the fuel relics' fuel; Golden Nozzle still pays).
   - Shown in the HUD on a shelf under the bars (in the order found, framed in their rarity colour) and on the game over screen. Bonuses add up per stat and multiply across stats.
 - **Payout** = base × item multiplier (`value_<item>`: machine, e.g. Basic gold ×2, × item artifact) × ore/crystal % × everything % × `machine_value`.

@@ -226,9 +226,15 @@ func _ready() -> void:
 	_check(ratio > 0.35 and ratio < 0.65, "crystals ~half as common as ores (%d vs %d, %.2f)" % [crystal_total, ore_total, ratio])
 
 	# --- Artifacts ---
+	var plain_cell := terrain.cell_at(player.global_position) + Vector2i(0, 6)
+	var money_plain := Run.money
+	for b in [Terrain.Block.DIRT, Terrain.Block.STONE, Terrain.Block.GRANITE, Terrain.Block.CLAY]:
+		terrain.set_block(plain_cell, b)
+		terrain.remove_block(plain_cell, &"skill")
+	_check(Run.money == money_plain, "without relics dirt, clay, stone and granite pay nothing")
 	_check(not "level" in Run and not "xp" in Run, "no XP or levels in a run")
 	var all_artifacts := Artifacts.all()
-	_check(all_artifacts.size() == Items.DATA.size() + 5, "one artifact per ore and crystal, 2 price rares, 1 legendary, 2 fuel relics (%d)" % all_artifacts.size())
+	_check(all_artifacts.size() == Items.DATA.size() + 7, "one artifact per ore and crystal, 2 price rares, 1 legendary, 2 fuel and 2 digging relics (%d)" % all_artifacts.size())
 	_check(is_equal_approx(player.stats.get_value(&"fuel_gain"), 0.5), "without Twin Tanks fuel cans give half their fuel")
 	var ids := {}
 	var forms := {}
@@ -240,19 +246,21 @@ func _ready() -> void:
 		per_rarity[data.rarity] = per_rarity.get(data.rarity, 0) + 1
 		match data.rarity:
 			ArtifactData.Rarity.COMMON:
-				if data.id == &"golden_nozzle":
-					rarity_ok = rarity_ok and data.stat == &"fuel_money" and data.add > 0.0
+				if data.id in [&"golden_nozzle", &"gravedigger_shovel"]:
+					rarity_ok = rarity_ok and data.stat in [&"fuel_money", &"money_per_soil"] and data.add > 0.0
 				else:
 					rarity_ok = rarity_ok and Items.DATA.has(data.item) and data.stat == StringName("value_" + data.item) and is_equal_approx(data.mult, 1.0)
 			ArtifactData.Rarity.RARE:
 				if data.id == &"twin_tanks":
 					rarity_ok = rarity_ok and data.stat == &"fuel_gain" and is_equal_approx(data.mult, 1.0)
+				elif data.id == &"rock_crusher":
+					rarity_ok = rarity_ok and data.stat == &"money_per_rock" and data.add > 0.0
 				else:
 					rarity_ok = rarity_ok and data.stat in [&"value_ore", &"value_crystal"] and is_equal_approx(data.mult, 0.5)
 			ArtifactData.Rarity.LEGENDARY:
 				rarity_ok = rarity_ok and data.stat == &"value_all" and is_equal_approx(data.mult, 0.5)
 	_check(ids.size() == all_artifacts.size() and forms.size() == all_artifacts.size(), "every artifact is unique and has its own look")
-	_check(rarity_ok and per_rarity.get(ArtifactData.Rarity.RARE) == 3 and per_rarity.get(ArtifactData.Rarity.LEGENDARY) == 1,
+	_check(rarity_ok and per_rarity.get(ArtifactData.Rarity.RARE) == 4 and per_rarity.get(ArtifactData.Rarity.LEGENDARY) == 1,
 			"common: one item x2; rare: ores or crystals +50%; legendary: both +50%")
 	var generated_ok := not artifacts.blocks.is_empty()
 	for cell: Vector2i in artifacts.blocks:
@@ -347,7 +355,7 @@ func _ready() -> void:
 	for b in [Terrain.Block.DIRT, Terrain.Block.STONE, Terrain.Block.GRANITE, Terrain.Block.CLAY]:
 		terrain.set_block(probe, b)
 		terrain.remove_block(probe, &"skill")
-	_check(Run.money == money_before, "dirt, clay, stone and granite pay nothing")
+	_check(Run.money == money_before + 2 * roundi(Artifacts.SOIL_MONEY) + 2 * roundi(Artifacts.ROCK_MONEY), "with Gravedigger Shovel and Rock Crusher, dirt and clay pay $%d, stone and granite $%d" % [Artifacts.SOIL_MONEY, Artifacts.ROCK_MONEY])
 	terrain.set_block(probe, Terrain.Block.STONE)
 	var rock_before := player.drill_damage(probe)
 	player.stats.add_modifier(&"dig_rock", 5.0, 0.0, &"test")

@@ -38,6 +38,8 @@ var stats := StatBlock.new({
 	&"fuel_pickup": 0.0,   # extra fuel from every fuel can (shop upgrade)
 	&"fuel_gain": 0.5,     # share of a fuel cache's amount a can gives (Twin Tanks relic: x2 = all of it)
 	&"fuel_money": 0.0,    # money paid for every fuel can (Golden Nozzle relic)
+	&"money_per_soil": 0.0, # money per plain block dug: dirt / clay (Gravedigger Shovel relic)
+	&"money_per_rock": 0.0, # stone / granite (Rock Crusher relic)
 	&"fuel_per_soil": 0.0, # fuel gained per block of a material
 	&"fuel_per_rock": 0.0,
 	&"fuel_per_crystal": 0.0,

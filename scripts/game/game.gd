@@ -157,6 +157,12 @@ func _on_block_dug(payload: Dictionary) -> void:
 		Fx.burst(self, at, 30.0, data.ore)
 	if data.has("artifact"):
 		_collect_artifact(at, _artifacts.take(payload.cell))
+	elif not data.has("item") and payload.block != Terrain.Block.FUEL:
+		# Plain dirt and rock pay only with a relic (money_per_<material>).
+		var pay := roundi(stats.get_value(StringName("money_per_" + data.material)))
+		if pay > 0:
+			Run.add_money(pay)
+			Fx.float_text(self, at, "+$%d" % pay, Color(0.5, 1, 0.55), 22)
 	if data.has("item"):
 		var value := Items.value_of(data.item, stats)
 		Run.add_money(value)

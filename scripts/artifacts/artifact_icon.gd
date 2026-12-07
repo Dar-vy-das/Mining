@@ -90,6 +90,8 @@ func _draw_artifact() -> void:
 		F.BLOWER: _blower()
 		F.TWIN_TANKS: _twin_tanks(c)
 		F.GOLDEN_NOZZLE: _golden_nozzle(c)
+		F.GRAVEDIGGER_SHOVEL: _gravedigger_shovel(c)
+		F.ROCK_CRUSHER: _rock_crusher(c)
 
 
 ## A block of packed earth with the relic stuck in it at an angle, mostly
@@ -688,3 +690,72 @@ func _coin(at: Vector2, half_width: float, half_height: float, color: Color) -> 
 	draw_polyline(pts, OUTLINE, 2.0)
 	if half_width > 2.5:
 		draw_line(at + Vector2(0, -half_height * 0.5), at + Vector2(0, half_height * 0.5), Color(color.darkened(0.3), color.a), 1.5)
+
+
+# --- digging relics ---
+
+## A rusty spiked shovel with a skull lashed to the shaft, flicking dirt
+## that turns to coins.
+func _gravedigger_shovel(c: Color) -> void:
+	var dig := sin(_time * 3.0) * 0.12
+	var top := Vector2(-28, -42)
+	var neck := top + Vector2(0.55, 0.85).rotated(dig) * 56.0
+	draw_line(top, neck, OUTLINE, 10)
+	draw_line(top, neck, LEATHER, 6)
+	draw_line(top + Vector2(-9, -2), top + Vector2(9, 2), OUTLINE, 9)  # T-grip
+	draw_line(top + Vector2(-9, -2), top + Vector2(9, 2), STEEL, 5)
+	var dir := (neck - top).normalized()
+	var side := dir.orthogonal()
+	var blade := [neck - side * 14.0, neck + side * 14.0, neck + side * 12.0 + dir * 22.0,
+			neck + dir * 32.0, neck - side * 12.0 + dir * 22.0]
+	_poly(blade, STEEL.darkened(0.15))
+	_rust(neck + dir * 12.0, 7, 3)
+	for k in 3:  # serrated teeth
+		var base: Vector2 = (neck + side * (-8.0 + k * 8.0)) + dir * 22.0
+		_spike(base, dir, 10, 3, STEEL)
+	# Skull lashed to the shaft.
+	var mid := top.lerp(neck, 0.45)
+	_disc(mid, 9, BONE)
+	for k in 2:
+		draw_circle(mid + Vector2(-3 + k * 6, -1), 2.2, OUTLINE)
+	draw_line(mid + Vector2(-10, 6), mid + Vector2(10, -6), LEATHER.darkened(0.3), 3)
+	# Dirt clods flying off and turning into coins.
+	for i in 4:
+		var t := fposmod(_time * 1.5 + i * 0.25, 1.0)
+		var p := neck + dir * 30.0 + Vector2(t * 30.0, -t * 26.0 + t * t * 34.0)
+		if t < 0.5:
+			draw_circle(p, 4.0, c)
+		else:
+			_coin(p, 4.5 * absf(cos(_time * 9.0 + i)) + 1.0, 4.5, GOLD)
+
+
+## Steel crusher jaws biting a rock to bits, chips and coins spitting out.
+func _rock_crusher(c: Color) -> void:
+	var bite := (0.5 + 0.5 * sin(_time * 5.0)) * 8.0
+	# The rock being crushed.
+	_poly([Vector2(-16, -10), Vector2(6, -16), Vector2(18, -4), Vector2(14, 12), Vector2(-6, 16), Vector2(-18, 6)], c)
+	draw_line(Vector2(-6, -8), Vector2(2, 4), c.darkened(0.4), 2)
+	draw_line(Vector2(2, 4), Vector2(-4, 12), c.darkened(0.4), 2)
+	# Upper and lower jaw with teeth.
+	for side: float in [-1.0, 1.0]:
+		var y := (22.0 + bite) * side
+		var jaw := [Vector2(-40, y), Vector2(40, y), Vector2(44, y + 16 * side), Vector2(-44, y + 16 * side)]
+		_poly(jaw, STEEL.darkened(0.2))
+		W.hazard_stripes(self, Rect2(-36, minf(y + 5 * side, y + 11 * side), 72, 6), 6.0, _time * 10.0 * side)
+		for k in 6:
+			_spike(Vector2(-35 + k * 14, y), Vector2(0, -side), 10, 5, W.CHROME)
+		W.rivet(self, Vector2(-38, y + 8 * side), 2.4)
+		W.rivet(self, Vector2(38, y + 8 * side), 2.4)
+	# Hydraulic rams on the sides.
+	for x: float in [-48.0, 48.0]:
+		draw_line(Vector2(x, -30 - bite), Vector2(x, 30 + bite), OUTLINE, 7)
+		draw_line(Vector2(x, -30 - bite), Vector2(x, 30 + bite), W.CHROME.darkened(0.1), 4)
+	# Chips and coins spitting out sideways.
+	for i in 4:
+		var t := fposmod(_time * 1.8 + i * 0.25, 1.0)
+		var dir := 1.0 if i % 2 else -1.0
+		var p := Vector2(dir * (18.0 + t * 24.0), -4 - t * 18.0 + t * t * 30.0)
+		if i < 2:
+			draw_rect(Rect2(p, Vector2(4, 4)), c.lightened(0.2))
+		else:
+			_coin(p, 4.0 * absf(cos(_time * 9.0 + i)) + 1.0, 4.0, GOLD)
