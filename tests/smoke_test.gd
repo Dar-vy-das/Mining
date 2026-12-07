@@ -308,6 +308,26 @@ func _ready() -> void:
 	await _frames(2)
 	_check(Run.money == money_before + ArtifactManager.SPARE_VALUE and not artifact_screen.is_open(), "with every artifact owned, a relic sells for scrap ($%d)" % ArtifactManager.SPARE_VALUE)
 
+	# Relic showcase cheat layout (the cheat itself reloads the scene).
+	var cheat_labels := Dev._cheats.map(func(cheat) -> String: return cheat.label)
+	var floor_cell := terrain.spawn_cell() + Vector2i.DOWN
+	var saved := {}
+	for dy in 6:
+		for dx in range(-6, 7):
+			saved[floor_cell + Vector2i(dx, dy)] = terrain.get_block(floor_cell + Vector2i(dx, dy))
+	game._lay_out_showcase()
+	var showcase_ok := true
+	var shown_ids := {}
+	for cell: Vector2i in saved:
+		var held := artifacts.at(cell)
+		if held != null and terrain.get_block(cell) == Terrain.Block.ARTIFACT and relic_blocks.icon_at(cell) != null:
+			shown_ids[held.id] = true
+	showcase_ok = shown_ids.size() == all_artifacts.size()
+	for cell: Vector2i in saved:
+		terrain.set_block(cell, saved[cell])
+	await _frames(1)
+	_check(cheat_labels.has("Relic showcase (restart)") and showcase_ok, "relic showcase lays out all %d artifacts around the spawn" % shown_ids.size())
+
 	# --- Money from mining (every artifact owned) ---
 	terrain.set_block(probe, Terrain.Block.RUBY)
 	money_before = Run.money

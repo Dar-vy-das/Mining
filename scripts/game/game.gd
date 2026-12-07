@@ -49,6 +49,10 @@ const NO_SHOP := Rect2i(0, 0, 0, 0)
 var _in_shop := NO_SHOP
 ## Cheat: huge drill power (Dev panel).
 var _super_drill := false
+## Relic showcase cheat: the next run starts with every artifact around the spawn.
+static var _showcase_next := false
+## Showcase layout: artifacts per row; rows sit every 2nd row from the cave floor down.
+const SHOWCASE_PER_ROW := 9
 
 
 func _ready() -> void:
@@ -85,6 +89,9 @@ func _ready() -> void:
 	_terrain.shop_destroyed.connect(func(rect: Rect2i) -> void:
 		Dev.print_line("The worm destroyed the shop at %d m" % rect.position.y))
 	_add_cheats()
+	if _showcase_next:
+		_showcase_next = false
+		_lay_out_showcase()
 	Dev.print_line("Run started: machine %s, seed %d" % [_player.machine.id, Run.seed])
 
 
@@ -187,6 +194,21 @@ func _on_run_ended(reason: String) -> void:
 	_game_over.show_result(reason, _artifacts.owned)
 
 
+## Relic showcase: every artifact in Artifacts.all() (new ones included) laid
+## out in the ground around the spawn, centred under the car: the cave floor
+## first, then every 2nd row down. The worm is frozen so they can be dug at leisure.
+func _lay_out_showcase() -> void:
+	var all := Artifacts.all()
+	var floor_cell := _terrain.spawn_cell() + Vector2i.DOWN
+	for i in all.size():
+		var row := i / SHOWCASE_PER_ROW
+		var in_row := mini(SHOWCASE_PER_ROW, all.size() - row * SHOWCASE_PER_ROW)
+		var x := floor_cell.x - in_row / 2 + i % SHOWCASE_PER_ROW
+		_artifacts.place(Vector2i(x, floor_cell.y + row * 2), all[i])
+	_worm.active = false
+	Dev.print_line("Relic showcase: %d artifacts around the spawn (worm frozen)" % all.size())
+
+
 func _restart() -> void:
 	get_tree().paused = false
 	get_tree().reload_current_scene()
@@ -216,6 +238,10 @@ func _add_cheats() -> void:
 		_player.heal(_player.max_hull())
 		_player.add_fuel(_player.max_fuel()))
 	Dev.add_cheat(self, "+$1000", func() -> void: Run.add_money(1000))
+	Dev.add_cheat(self, "Relic showcase (restart)", func() -> void:
+		_showcase_next = true
+		Dev.close()
+		_restart())
 	Dev.add_cheat(self, "+1 artifact", func() -> void: _collect_artifact(_player.global_position, _artifacts.roll()))
 	Dev.add_cheat(self, "All artifacts", func() -> void:
 		for found in Artifacts.all():

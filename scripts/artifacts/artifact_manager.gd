@@ -78,6 +78,13 @@ func take(cell: Vector2i) -> ArtifactData:
 	return data if data != null and not has(data.id) else null
 
 
+## Makes the artifact block at cell hold `data` (cheats): places the block if needed.
+func place(cell: Vector2i, data: ArtifactData) -> void:
+	_terrain.set_block(cell, Terrain.Block.ARTIFACT)
+	blocks[cell] = data
+	block_changed.emit(cell, data)
+
+
 func grant(data: ArtifactData) -> void:
 	if has(data.id):
 		return
