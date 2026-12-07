@@ -7,8 +7,8 @@ extends RefCounted
 enum Rarity { COMMON, RARE, LEGENDARY }
 ## How the artifact is drawn; each artifact has its own.
 enum Form {
-	RING, AMULET, CHALICE, EYE, CROWN, SCEPTER, MASK, ORB,
-	IDOL, COIN, KEY, HORN, SKULL, GEAR, TOTEM, PRISM, HEART,
+	SPARK_PLUG, HOOD_ORNAMENT, GAS_MASK, GOGGLES, STEERING_WHEEL, PISTON, SAW_BLADE, HUBCAP,
+	BURNING_SKULL, WIRE_CROWN, FLAIL, LIGHTER, SPIKED_HELMET, TURBO, JUNK_TOTEM, FUEL_CAN, BLOWER,
 }
 
 ## Chance weight of each rarity when an artifact is dug up.
@@ -24,7 +24,7 @@ var id: StringName
 var display_name := ""
 var description := ""
 var rarity := Rarity.COMMON
-var form := Form.RING
+var form := Form.SPARK_PLUG
 ## Main colour of the drawing (the item's colour for item artifacts).
 var color := Color.WHITE
 ## Price stat it raises (see Items.value_of) and by how much (0.5 = +50%).

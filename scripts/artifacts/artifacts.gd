@@ -15,20 +15,20 @@ const ALL_MULT := 0.5
 
 ## Each item's artifact: its form and the word in its name.
 const ITEM_FORMS := {
-	&"quartz": [F.RING, "Ring"],
-	&"topaz": [F.AMULET, "Amulet"],
-	&"amethyst": [F.CHALICE, "Chalice"],
-	&"emerald": [F.EYE, "Eye"],
-	&"ruby": [F.CROWN, "Crown"],
-	&"sapphire": [F.SCEPTER, "Scepter"],
-	&"diamond": [F.MASK, "Mask"],
-	&"black_opal": [F.ORB, "Orb"],
-	&"coal": [F.IDOL, "Idol"],
-	&"copper": [F.COIN, "Coin"],
-	&"iron": [F.KEY, "Key"],
-	&"silver": [F.HORN, "Horn"],
-	&"gold": [F.SKULL, "Skull"],
-	&"platinum": [F.GEAR, "Gear"],
+	&"quartz": [F.SPARK_PLUG, "Spark Plug"],
+	&"topaz": [F.HOOD_ORNAMENT, "Hood Ornament"],
+	&"amethyst": [F.GAS_MASK, "Gas Mask"],
+	&"emerald": [F.GOGGLES, "Goggles"],
+	&"ruby": [F.STEERING_WHEEL, "Steering Wheel"],
+	&"sapphire": [F.PISTON, "Piston"],
+	&"diamond": [F.SAW_BLADE, "Saw Blade"],
+	&"black_opal": [F.HUBCAP, "Hubcap"],
+	&"coal": [F.BURNING_SKULL, "Burning Skull"],
+	&"copper": [F.WIRE_CROWN, "Wire Crown"],
+	&"iron": [F.FLAIL, "Flail"],
+	&"silver": [F.LIGHTER, "Lighter"],
+	&"gold": [F.SPIKED_HELMET, "Spiked Helmet"],
+	&"platinum": [F.TURBO, "Turbo"],
 }
 
 static var _all: Array[ArtifactData] = []
@@ -39,12 +39,12 @@ static func all() -> Array[ArtifactData]:
 	if _all.is_empty():
 		for item: StringName in Items.CRYSTALS + Items.ORES:
 			_all.append(_item_artifact(item))
-		_all.append(ArtifactData.new(&"rust_totem", "Rust Totem", "All ores sell for +50%.",
-				R.RARE, F.TOTEM, Items.color(&"copper"), &"value_ore", TYPE_MULT))
-		_all.append(ArtifactData.new(&"shard_prism", "Shard Prism", "All crystals sell for +50%.",
-				R.RARE, F.PRISM, Items.color(&"amethyst"), &"value_crystal", TYPE_MULT))
-		_all.append(ArtifactData.new(&"wasteland_heart", "Wasteland Heart", "All ores and crystals sell for +50%.",
-				R.LEGENDARY, F.HEART, Color(1.0, 0.45, 0.1), &"value_all", ALL_MULT))
+		_all.append(ArtifactData.new(&"junk_totem", "Junk Totem", "All ores sell for +50%.",
+				R.RARE, F.JUNK_TOTEM, Items.color(&"copper"), &"value_ore", TYPE_MULT))
+		_all.append(ArtifactData.new(&"crystal_fuel_can", "Crystal Fuel Can", "All crystals sell for +50%.",
+				R.RARE, F.FUEL_CAN, Items.color(&"amethyst"), &"value_crystal", TYPE_MULT))
+		_all.append(ArtifactData.new(&"molten_blower", "Molten Blower", "All ores and crystals sell for +50%.",
+				R.LEGENDARY, F.BLOWER, Color(1.0, 0.45, 0.1), &"value_all", ALL_MULT))
 	return _all
 
 
@@ -58,7 +58,7 @@ static func find(id: StringName) -> ArtifactData:
 static func _item_artifact(item: StringName) -> ArtifactData:
 	var form: Array = ITEM_FORMS[item]
 	var item_name := Items.display_name(item).trim_suffix(" Ore")
-	var data := ArtifactData.new(StringName(item + "_" + String(form[1]).to_lower()), "%s %s" % [item_name, form[1]],
+	var data := ArtifactData.new(StringName(item + "_" + String(form[1]).to_lower().replace(" ", "_")), "%s %s" % [item_name, form[1]],
 			"%s sells for double." % Items.display_name(item), R.COMMON, form[0], Items.color(item),
 			StringName("value_" + item), ITEM_MULT)
 	data.item = item

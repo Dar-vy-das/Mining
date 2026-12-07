@@ -1,8 +1,9 @@
 class_name RelicBlocks
 extends Node2D
-## Draws each artifact block in the world as the artifact it holds, the same
-## art as the reveal and HUD (ArtifactIcon, framed in its rarity colour, with
-## its aura). Plain relics (nothing left to find) keep the terrain tile.
+## Draws each artifact block in the world as a block of earth with the
+## artifact it holds faintly showing through (ArtifactIcon.buried: the same
+## art as the reveal and HUD, mostly covered, with a glint of its rarity
+## colour now and then). Plain relics (nothing left to find) keep the tile.
 ## Sits just above the terrain; the terrain's crack overlay draws on top.
 
 var _terrain: Terrain
@@ -35,7 +36,9 @@ func _on_block_changed(cell: Vector2i, data: ArtifactData) -> void:
 	if data == null:
 		return
 	var icon := ArtifactIcon.new(data, Terrain.BLOCK_SIZE)
-	icon.framed = true
+	icon.buried = true
+	icon.clip_contents = true  # earth clumps stay inside the block
+	icon.aura = false
 	icon.size = Vector2.ONE * Terrain.BLOCK_SIZE
 	icon.position = to_local(_terrain.cell_center(cell)) - icon.size / 2.0
 	add_child(icon)

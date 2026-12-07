@@ -17,7 +17,7 @@ const MACHINE_DIR := "res://data/machines/"
 ## Base stat overrides on top of Player defaults, e.g. {&"max_fuel": 150.0}.
 @export var stats: Dictionary = {}
 ## Price multiplier per item id, applied after flat bonuses,
-## e.g. {&"gold": 2.0} doubles gold (stacks with the Gold Skull artifact).
+## e.g. {&"gold": 2.0} doubles gold (stacks with the Gold Spiked Helmet artifact).
 @export var item_value: Dictionary = {}
 
 
