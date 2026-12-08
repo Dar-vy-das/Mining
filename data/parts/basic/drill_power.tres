@@ -12,4 +12,4 @@ color = Color(1, 0.55, 0.2, 1)
 stat = &"drill_power"
 add = 3.0
 mult = 0.0
-costs = PackedInt32Array(150, 300, 550, 950, 1600)
+levels = 5

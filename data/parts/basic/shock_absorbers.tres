@@ -13,4 +13,4 @@ rarity = 0
 stat = &"fall_damage"
 add = 0.0
 mult = -0.15
-costs = PackedInt32Array(100, 200, 380, 700)
+levels = 4

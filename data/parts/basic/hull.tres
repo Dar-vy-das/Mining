@@ -12,4 +12,4 @@ color = Color(0.45, 0.9, 0.45, 1)
 stat = &"max_hull"
 add = 40.0
 mult = 0.0
-costs = PackedInt32Array(100, 200, 380, 700, 1200)
+levels = 5

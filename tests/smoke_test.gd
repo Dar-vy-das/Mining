@@ -414,27 +414,37 @@ func _ready() -> void:
 	var stocked_rares := stocked.filter(func(u: UpgradeData) -> bool: return u.is_rare())
 	_check(stocked.size() == ShopScreen.COMMONS_PER_SHOP + ShopScreen.RARES_PER_SHOP and stocked_rares.size() == ShopScreen.RARES_PER_SHOP
 			and stocked_rares.all(func(u: UpgradeData) -> bool: return not u.is_legendary()), "a shop stocks %d common parts and %d rare one" % [ShopScreen.COMMONS_PER_SHOP, ShopScreen.RARES_PER_SHOP])
-	_check(shop.foil_part() != null and not stocked.has(shop.foil_part()) and not shop.foil_sold(), "... and one foil part, not one of the others (%s)" % shop.foil_part().id)
+	_check(shop.foil_part() != null and not stocked.has(shop.foil_part()), "... and one foil part, not one of the others (%s)" % shop.foil_part().id)
 	var first_stock := shop._roll(hash(first_shop))
 	_check(first_stock[1] + first_stock[0] == stocked and first_stock[2] == shop.foil_part(), "the same shop seed rolls the same stock")
 	var foil_rarities := {}
 	for i in 300:
 		foil_rarities[shop._roll(i)[2].rarity] = true
 	_check(foil_rarities.size() == 3, "the foil part can be common, rare or legendary")
-	_check(shop.shop_index() == 0 and shop.price(shop.find(&"drill_power")) == 150, "the first shop has base prices")
+	_check(shop.shop_index() == 0 and shop.price() == ShopScreen.BASE_PRICE, "the first shop sells everything for $%d" % ShopScreen.BASE_PRICE)
 	shop.enter(777)
-	var second_price := shop.price(shop.find(&"drill_power"))
+	var second_price := shop.price()
 	shop.enter(778)
-	var third_price := shop.price(shop.find(&"drill_power"))
+	var third_price := shop.price()
 	shop.enter(hash(first_shop))
-	_check(second_price == 195 and third_price == 255 and shop.price(shop.find(&"drill_power")) == 150, "every new shop is x%s dearer: $150, %d, %d" % [ShopScreen.PRICE_GROWTH, second_price, third_price])
+	_check(second_price == 80 and third_price == 90 and shop.price() == ShopScreen.BASE_PRICE, "every new shop is x%s dearer: $%d, %d, %d" % [ShopScreen.PRICE_GROWTH, ShopScreen.BASE_PRICE, second_price, third_price])
 	_check(shop.stock() == stocked, "coming back to a shop shows the stock it had")
+	Run.add_money(1000)
+	var bought: UpgradeData = stocked[-1]
+	_check(shop.buy(bought) and not shop.stock().has(bought) and shop.stock().size() == stocked.size() - 1, "a part bought leaves the shop (%s)" % bought.id)
+	shop.enter(777)
+	shop.enter(hash(first_shop))
+	_check(not shop.stock().has(bought), "... and stays gone")
+	player.stats.remove_source(StringName("upgrade_" + bought.id))
+	Run.upgrades.erase(bought.id)
+	shop._stocks.erase(hash(first_shop))
+	shop.enter(hash(first_shop))
 	Run.spend_money(Run.money)
 	_check(not shop.buy(shop.find(&"drill_power")) and Run.upgrade_level(&"drill_power") == 0, "can't buy parts without money")
 	Run.add_money(5000)
 	var cash := Run.money
 	var power0 := player.stats.get_value(&"drill_power")
-	_check(shop.buy(shop.find(&"drill_power")) and is_equal_approx(player.stats.get_value(&"drill_power"), power0 + 3.0) and Run.money == cash - 150, "Drill Bit: +3 drill power for $150")
+	_check(shop.buy(shop.find(&"drill_power")) and is_equal_approx(player.stats.get_value(&"drill_power"), power0 + 3.0) and Run.money == cash - shop.price(), "Drill Bit: +3 drill power for the shop's price")
 	_check(not "drill_speed" in player.stats._base, "no drill speed stat (the game is turn-based)")
 	shop.buy(shop.find(&"fuel_pickup"))
 	player.fuel = 10.0
@@ -455,7 +465,7 @@ func _ready() -> void:
 	Run.add_money(100000)
 	while shop.buy(tank):
 		pass
-	_check(Run.upgrade_level(&"fuel_tank") == tank.max_level() and tank.cost(Run.upgrade_level(&"fuel_tank")) == -1, "parts stop at max level (%d)" % tank.max_level())
+	_check(Run.upgrade_level(&"fuel_tank") == tank.max_level() and tank.is_maxed(Run.upgrade_level(&"fuel_tank")), "parts stop at max level (%d)" % tank.max_level())
 	shop.close()
 	await _frames(10)
 	_check(not shop.is_open() and not get_tree().paused, "leaving the shop resumes, staying in the cave doesn't reopen it")
@@ -518,6 +528,7 @@ func _ready() -> void:
 	# Foil.
 	var bit := shop.find(&"drill_power")
 	_check(bit.foil_effect() == [&"drill_power", 1.5, 0.0] and shop.find(&"doom_speakers").foil_effect() == [&"worm_stall", -1.0, 0.0], "foil: +50% of a level by default, or the part's own bonus")
+	shop._foil = shop.find(&"engine_tune")  # a part not maxed by the tests above
 	var foil := shop.foil_part()
 	var foil_level := Run.upgrade_level(foil.id)
 	for part in rares:
@@ -526,11 +537,10 @@ func _ready() -> void:
 	foil_level = Run.upgrade_level(foil.id)
 	var effect := foil.foil_effect()
 	var stat_before := player.stats.get_value(effect[0])
-	var foil_cost := shop.price(foil, true)
 	cash = Run.money
-	_check(foil_cost == roundi(foil.cost(foil_level) * ShopScreen.FOIL_PRICE / 5.0) * 5 and shop.buy(foil, true) and Run.money == cash - foil_cost, "foil parts cost x%s" % ShopScreen.FOIL_PRICE)
+	_check(shop.buy(foil, true) and Run.money == cash - shop.price(), "foil parts cost the same as the rest")
 	_check(Run.upgrade_level(foil.id) == foil_level + 1 and Run.foils.get(foil.id, 0) == 1 and player.stats.get_value(effect[0]) != stat_before, "a foil part fits a level and its foil bonus (%s)" % foil.id)
-	_check(shop.foil_sold() and not shop.buy(foil, true) and not shop.buy(bit, true), "the foil part sells once, only in its shop")
+	_check(shop.foil_part() == null and not shop.buy(foil, true) and not shop.buy(bit, true), "the foil part sells once and leaves the shop")
 	player.stats.remove_source(StringName("foil_" + foil.id))
 	Run.foils.clear()
 	# Take the rare parts off again for the tests below.

@@ -12,4 +12,4 @@ color = Color(1, 0.75, 0.2, 1)
 stat = &"fuel_pickup"
 add = 20.0
 mult = 0.0
-costs = PackedInt32Array(100, 200, 380, 700, 1200)
+levels = 5

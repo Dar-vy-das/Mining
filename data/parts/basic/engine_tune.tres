@@ -13,4 +13,4 @@ rarity = 0
 stat = &"move_speed"
 add = 0.0
 mult = 0.1
-costs = PackedInt32Array(80, 160, 300, 550)
+levels = 4

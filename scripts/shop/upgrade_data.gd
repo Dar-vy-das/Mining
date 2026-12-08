@@ -29,8 +29,9 @@ const PARTS_DIR := "res://data/parts/"
 @export var stat: StringName
 @export var add := 0.0
 @export var mult := 0.0
-## Price of each level; the number of entries is the max level.
-@export var costs: PackedInt32Array = []
+## How many times the part can be fitted (rare and legendary parts: once).
+## Every part costs the same in a shop (ShopScreen.price()).
+@export var levels := 1
 @export_group("Foil")
 ## Extra bonus a foil copy fits. All empty / zero: FOIL_SHARE more of the
 ## part's own effect. foil_stat empty with an add / mult set: the part's stat.
@@ -42,16 +43,11 @@ const PARTS_DIR := "res://data/parts/"
 
 
 func max_level() -> int:
-	return costs.size()
+	return levels
 
 
 func is_maxed(level: int) -> bool:
 	return level >= max_level()
-
-
-## Price of the next level after `level`, or -1 when maxed.
-func cost(level: int) -> int:
-	return -1 if is_maxed(level) else costs[level]
 
 
 ## A one-off part (rare or legendary): one level, bought once.

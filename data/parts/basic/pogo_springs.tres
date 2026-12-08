@@ -13,7 +13,6 @@ rarity = 1
 stat = &"fall_damage"
 add = 0.0
 mult = -1.0
-costs = PackedInt32Array(700)
 foil_stat = &"move_speed"
 foil_mult = 0.15
 foil_description = "Bouncy: also +15% speed"

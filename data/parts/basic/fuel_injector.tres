@@ -13,4 +13,4 @@ rarity = 0
 stat = &"fuel_per_hit"
 add = 0.0
 mult = -0.1
-costs = PackedInt32Array(120, 240, 450, 800)
+levels = 4
