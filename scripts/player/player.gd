@@ -8,6 +8,8 @@ extends CharacterBody2D
 signal hull_changed(hull: float, max_hull: float)
 signal fuel_changed(fuel: float, max_fuel: float)
 signal died(reason: String)
+## The Ejector Seat saved the car from `reason` (it lives on).
+signal ejected(reason: String)
 
 const NO_TARGET := Vector2i(1 << 30, 1 << 30)
 ## Landing faster than this (units/s) damages the hull.
@@ -38,6 +40,7 @@ var stats := StatBlock.new({
 	&"drill_reach": 0.0,   # extra blocks drilled behind the target (Long Drill part)
 	&"drill_width": 0.0,   # extra blocks drilled on each side of the target (Wide Drill part)
 	&"worm_stall": 0.0,    # the worm skips every Nth turn, 0 = never (Doom Speakers part)
+	&"extra_life": 0.0,    # deaths the car survives once each (Ejector Seat part)
 	&"fuel_pickup": 0.0,   # extra fuel from every fuel can (shop upgrade)
 	&"fuel_gain": 0.5,     # share of a fuel cache's amount a can gives (Twin Tanks relic: x2 = all of it)
 	&"fuel_money": 0.0,    # money paid for every fuel can (Golden Nozzle relic)
@@ -58,6 +61,8 @@ var machine: MachineData
 ## False for machines that don't run on fuel: no drain, no refuelling.
 var uses_fuel := true
 var hull := 0.0
+## Deaths the Ejector Seat has already saved the car from.
+var ejections := 0
 var fuel := 0.0
 var terrain: Terrain
 var facing := 1
@@ -133,11 +138,26 @@ func take_damage(amount: float, cause := "Hull destroyed") -> void:
 ## Fits one level of a shop part: adds its stat modifier. A bigger hull or
 ## tank comes repaired / filled by the amount it grew.
 func apply_upgrade(data: UpgradeData) -> void:
+	_fit(data.stat, data.add, data.mult, StringName("upgrade_" + data.id))
+
+
+## Fits the foil bonus of a part (on top of apply_upgrade).
+func apply_foil(data: UpgradeData) -> void:
+	var effect := data.foil_effect()
+	_fit(effect[0], effect[1], effect[2], StringName("foil_" + data.id))
+
+
+func _fit(stat: StringName, add: float, mult: float, source: StringName) -> void:
 	var hull_before := max_hull()
 	var fuel_before := max_fuel()
-	stats.add_modifier(data.stat, data.add, data.mult, StringName("upgrade_" + data.id))
+	stats.add_modifier(stat, add, mult, source)
 	heal(max_hull() - hull_before)
 	add_fuel(max_fuel() - fuel_before)
+
+
+## Ejections the Ejector Seat has left.
+func ejections_left() -> int:
+	return maxi(0, int(stats.get_value(&"extra_life")) - ejections)
 
 
 func heal(amount: float) -> void:
@@ -154,8 +174,19 @@ func add_fuel(amount: float) -> void:
 	fuel_changed.emit(fuel, max_fuel())
 
 
-func die(reason: String) -> void:
+## Ends the car, unless the Ejector Seat has an ejection left (and the death
+## isn't `forced`): then it lives on with half its hull and fuel.
+func die(reason: String, forced := false) -> void:
 	if is_dead:
+		return
+	if not forced and ejections_left() > 0:
+		ejections += 1
+		hull = maxf(hull, max_hull() * 0.5)
+		hull_changed.emit(hull, max_hull())
+		if uses_fuel:
+			fuel = maxf(fuel, max_fuel() * 0.5)
+			fuel_changed.emit(fuel, max_fuel())
+		ejected.emit(reason)
 		return
 	is_dead = true
 	velocity = Vector2.ZERO
@@ -206,6 +237,9 @@ func _physics_process(delta: float) -> void:
 	_visual.drill_width = int(stats.get_value(&"drill_width"))
 	_visual.springs = stats.get_value(&"fall_damage") <= 0.0
 	_visual.speakers = stats.get_value(&"worm_stall") > 0.0
+	_visual.ejector_seats = ejections_left()
+	_visual.flamethrower = Run.upgrade_level(&"flamethrower_drill") > 0
+	_visual.turbos = Run.upgrade_level(&"turbo_drill") > 0
 
 
 func _on_stat_changed(stat: StringName) -> void:

@@ -20,6 +20,8 @@ var money_earned := 0
 var artifacts := 0
 ## Shop parts bought this run: UpgradeData.id -> level.
 var upgrades: Dictionary = {}
+## Foil copies bought this run: UpgradeData.id -> count.
+var foils: Dictionary = {}
 var end_reason := ""
 
 
@@ -34,6 +36,7 @@ func reset(run_seed: int = 0) -> void:
 	money_earned = 0
 	artifacts = 0
 	upgrades.clear()
+	foils.clear()
 	money_changed.emit(money)
 	artifacts_changed.emit(artifacts)
 

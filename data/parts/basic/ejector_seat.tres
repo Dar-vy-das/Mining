@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"ejector_seat"
+display_name = "Ejector Seat"
+description = "Rocket seat bolted to the roof: the first time you'd die (worm, fall or empty tank) you blast out instead, with half your hull and fuel, and the worm gets spat back."
+order = 20
+color = Color(1, 0.72, 0.15, 1)
+rarity = 2
+stat = &"extra_life"
+add = 1.0
+mult = 0.0
+costs = PackedInt32Array(2500)
+foil_add = 1.0
+foil_description = "Two ejections"

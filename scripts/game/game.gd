@@ -74,6 +74,7 @@ func _ready() -> void:
 	_worm.stalled.connect(func() -> void:
 		Fx.float_text(self, _terrain.cell_center(_worm.head), "♪ ♫ ♪", Color(1, 0.25, 0.6), 40))
 	_hud.bind(_player, _worm, _artifacts)
+	_player.ejected.connect(_on_ejected)
 
 	_camera.limit_top = int(_terrain.top_y())
 	# The scene is drawn once before any _process runs: put the camera on the
@@ -128,6 +129,14 @@ func _generate_around(cell: Vector2i, view_scale: float) -> void:
 	var ahead := ceili(GENERATE_AHEAD * view_scale)
 	var side := half.x + GENERATE_SIDE
 	_terrain.ensure_area(Rect2i(cell.x - side, cell.y - half.y, side * 2 + 1, half.y + ahead), GENERATE_BUDGET)
+
+
+## The Ejector Seat saved the car: the worm spits it out if it was the worm.
+func _on_ejected(reason: String) -> void:
+	if _worm.has_caught(_player_cell):
+		_worm.recoil(_player_cell)
+	Fx.float_text(self, _player.global_position + Vector2(0, -60), "EJECTED!", Color(1, 0.72, 0.15), 44)
+	Dev.print_line("Ejector Seat saved the car from: " + reason)
 
 
 ## Opens the shop once the car has landed inside a shop cave.
@@ -256,7 +265,7 @@ func _add_cheats() -> void:
 	Dev.add_cheat(self, "Open shop", func() -> void: _shop.open())
 	Dev.add_cheat(self, "Teleport down 10 m", func() -> void: _teleport_down(10))
 	Dev.add_cheat(self, "Teleport down 50 m", func() -> void: _teleport_down(50))
-	Dev.add_cheat(self, "Die", func() -> void: _player.die("Self-destruct (cheat)"))
+	Dev.add_cheat(self, "Die", func() -> void: _player.die("Self-destruct (cheat)", true))
 
 
 func _exit_tree() -> void:

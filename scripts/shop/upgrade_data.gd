@@ -4,11 +4,18 @@ extends Resource
 ## UpgradeData in res://data/parts/<machine id>/ is loaded for that machine
 ## (sorted by `order`). Each level bought adds `add` and `mult` to `stat` on
 ## the car (see StatBlock). Parts last for the run only.
-## COMMON parts are basic stat upgrades with several levels and are sold in
-## every shop. RARE parts are drastic one-offs (one level), and each shop
-## only stocks a couple of them (ShopScreen.RARES_PER_SHOP).
+## COMMON parts are basic stat upgrades with several levels. RARE parts are
+## drastic one-offs (one level). LEGENDARY parts are wilder one-offs that only
+## turn up in a shop's foil slot. See ShopScreen for what each shop stocks.
+## A FOIL copy of a part also fits its foil bonus (foil_effect()).
 
-enum Rarity { COMMON, RARE }
+enum Rarity { COMMON, RARE, LEGENDARY }
+
+const RARITY_NAME: Array[String] = ["COMMON", "RARE", "LEGENDARY"]
+const RARITY_COLOR: Array[Color] = [Color(0.85, 0.8, 0.7), Color(0.3, 1, 0.95), Color(1, 0.72, 0.15)]
+## Share of one level's effect a foil copy adds on top, unless the part
+## sets its own foil bonus.
+const FOIL_SHARE := 0.5
 
 const PARTS_DIR := "res://data/parts/"
 
@@ -24,6 +31,14 @@ const PARTS_DIR := "res://data/parts/"
 @export var mult := 0.0
 ## Price of each level; the number of entries is the max level.
 @export var costs: PackedInt32Array = []
+@export_group("Foil")
+## Extra bonus a foil copy fits. All empty / zero: FOIL_SHARE more of the
+## part's own effect. foil_stat empty with an add / mult set: the part's stat.
+@export var foil_stat: StringName
+@export var foil_add := 0.0
+@export var foil_mult := 0.0
+## What the foil bonus does, shown in the shop (default "+50% effect").
+@export var foil_description := ""
 
 
 func max_level() -> int:
@@ -39,8 +54,32 @@ func cost(level: int) -> int:
 	return -1 if is_maxed(level) else costs[level]
 
 
+## A one-off part (rare or legendary): one level, bought once.
 func is_rare() -> bool:
-	return rarity == Rarity.RARE
+	return rarity != Rarity.COMMON
+
+
+func is_legendary() -> bool:
+	return rarity == Rarity.LEGENDARY
+
+
+func rarity_name() -> String:
+	return RARITY_NAME[rarity]
+
+
+func rarity_color() -> Color:
+	return RARITY_COLOR[rarity]
+
+
+## The foil bonus as [stat, add, mult].
+func foil_effect() -> Array:
+	if foil_stat == &"" and foil_add == 0.0 and foil_mult == 0.0:
+		return [stat, add * FOIL_SHARE, mult * FOIL_SHARE]
+	return [foil_stat if foil_stat != &"" else stat, foil_add, foil_mult]
+
+
+func foil_text() -> String:
+	return foil_description if foil_description != "" else "+%d%% effect" % roundi(FOIL_SHARE * 100.0)
 
 
 ## The parts of a machine (none if it has no parts folder).

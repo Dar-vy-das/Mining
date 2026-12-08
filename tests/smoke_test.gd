@@ -279,7 +279,7 @@ func _ready() -> void:
 	var first: ArtifactData = artifacts.owned[0]
 	_check(first == shown and relic_blocks.icon_at(probe) == null, "digging grants exactly the artifact the block showed")
 	_check(artifact_screen.is_open() and get_tree().paused and artifact_screen.current() == first, "the artifact is revealed and the game paused (%s, %s)" % [first.display_name, first.rarity_name()])
-	_check(is_equal_approx(player.stats.get_value(first.stat), player.stats.get_base(first.stat) * (1.0 + first.mult)), "its price bonus applies (%s)" % first.description)
+	_check(is_equal_approx(player.stats.get_value(first.stat), (player.stats.get_base(first.stat) + first.add) * (1.0 + first.mult)), "its bonus applies (%s)" % first.description)
 	_check(hud.relic_count() == 1, "the HUD shelf shows it")
 	await get_tree().create_timer(ArtifactScreen.INPUT_DELAY + 0.1, true).timeout
 	artifact_screen.claim()
@@ -400,9 +400,10 @@ func _ready() -> void:
 	var basic_parts := UpgradeData.load_for(&"basic")
 	var commons := basic_parts.filter(func(u: UpgradeData) -> bool: return not u.is_rare())
 	var rares := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_rare())
+	var legendaries := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_legendary())
 	var common_ids := commons.map(func(u: UpgradeData) -> StringName: return u.id)
 	_check(common_ids == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup", &"shock_absorbers", &"engine_tune", &"fuel_injector"], "Basic's common parts: %s" % str(common_ids))
-	_check(rares.size() == 4 and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1), "Basic has 4 rare one-off parts")
+	_check(rares.size() == 7 and legendaries.size() == 3 and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1), "Basic has 4 rare and 3 legendary one-off parts")
 	_check(UpgradeData.load_for(&"no_such_machine").is_empty(), "parts are per machine (a machine without a parts folder has none)")
 	var first_shop := shallowest
 	player.global_position = terrain.cell_center(Vector2i(first_shop.position.x + Terrain.SHOP_HALF_WIDTH, first_shop.end.y - 1))
@@ -411,10 +412,23 @@ func _ready() -> void:
 	_check(shop.is_open() and get_tree().paused, "landing in a shop cave opens the shop and pauses")
 	var stocked := shop.stock()
 	var stocked_rares := stocked.filter(func(u: UpgradeData) -> bool: return u.is_rare())
-	_check(stocked.size() == commons.size() + ShopScreen.RARES_PER_SHOP and stocked_rares.size() == ShopScreen.RARES_PER_SHOP, "a shop stocks every common part and %d rare ones" % ShopScreen.RARES_PER_SHOP)
-	var first_rares := stocked_rares.map(func(u: UpgradeData) -> StringName: return u.id)
-	shop.roll_rares(hash(first_shop))
-	_check(shop.stock().filter(func(u: UpgradeData) -> bool: return u.is_rare()).map(func(u: UpgradeData) -> StringName: return u.id) == first_rares, "the same shop always stocks the same rare parts %s" % str(first_rares))
+	_check(stocked.size() == ShopScreen.COMMONS_PER_SHOP + ShopScreen.RARES_PER_SHOP and stocked_rares.size() == ShopScreen.RARES_PER_SHOP
+			and stocked_rares.all(func(u: UpgradeData) -> bool: return not u.is_legendary()), "a shop stocks %d common parts and %d rare one" % [ShopScreen.COMMONS_PER_SHOP, ShopScreen.RARES_PER_SHOP])
+	_check(shop.foil_part() != null and not stocked.has(shop.foil_part()) and not shop.foil_sold(), "... and one foil part, not one of the others (%s)" % shop.foil_part().id)
+	var first_stock := shop._roll(hash(first_shop))
+	_check(first_stock[1] + first_stock[0] == stocked and first_stock[2] == shop.foil_part(), "the same shop seed rolls the same stock")
+	var foil_rarities := {}
+	for i in 300:
+		foil_rarities[shop._roll(i)[2].rarity] = true
+	_check(foil_rarities.size() == 3, "the foil part can be common, rare or legendary")
+	_check(shop.shop_index() == 0 and shop.price(shop.find(&"drill_power")) == 150, "the first shop has base prices")
+	shop.enter(777)
+	var second_price := shop.price(shop.find(&"drill_power"))
+	shop.enter(778)
+	var third_price := shop.price(shop.find(&"drill_power"))
+	shop.enter(hash(first_shop))
+	_check(second_price == 195 and third_price == 255 and shop.price(shop.find(&"drill_power")) == 150, "every new shop is x%s dearer: $150, %d, %d" % [ShopScreen.PRICE_GROWTH, second_price, third_price])
+	_check(shop.stock() == stocked, "coming back to a shop shows the stock it had")
 	Run.spend_money(Run.money)
 	_check(not shop.buy(shop.find(&"drill_power")) and Run.upgrade_level(&"drill_power") == 0, "can't buy parts without money")
 	Run.add_money(5000)
@@ -481,14 +495,51 @@ func _ready() -> void:
 	worm.stalled.disconnect(count_stall)
 	worm.stall_every = 0
 	_check(stalls[0] == 2, "Doom Speakers: the worm skips every 4th turn (%d of 8)" % stalls[0])
-	shop.roll_rares(1)
-	_check(shop.stock().filter(func(u: UpgradeData) -> bool: return u.is_rare()).is_empty(), "fitted rare parts aren't stocked again")
+	var rolled_rare: Array = shop._roll(1)[1]
+	_check(rolled_rare.size() == 1 and not (rolled_rare[0] as UpgradeData).id in [&"long_drill", &"wide_drill", &"pogo_springs", &"doom_speakers"] or rolled_rare.is_empty(), "fitted rare parts aren't stocked again")
+	# Legendary parts.
+	shop.buy(shop.find(&"ejector_seat"))
+	var hull_full := player.max_hull()
+	player.hull = 5.0
+	worm.head = game._player_cell
+	player.die("Eaten by the worm")
+	_check(not player.is_dead and player.hull >= hull_full * 0.5 and player.ejections_left() == 0, "Ejector Seat: survive one death with half the hull")
+	_check(not worm.has_caught(game._player_cell), "... and the worm spits the car out")
+	player.ejections = 0
+	var stone := down + Vector2i.DOWN * 3
+	terrain.set_block(stone, Terrain.Block.STONE)
+	var stone_damage := player.drill_damage(stone)
+	shop.buy(shop.find(&"flamethrower_drill"))
+	_check(is_equal_approx(player.drill_damage(stone), stone_damage + 2.5), "Flamethrower Drill: +25 drill power on rock")
+	var power_now := player.stats.get_value(&"drill_power")
+	shop.buy(shop.find(&"turbo_drill"))
+	_check(player.stats.get_value(&"drill_power") > power_now * 1.9, "Twin-Turbo Drill: double drill power")
+	terrain.set_block(stone, Terrain.Block.DIRT)
+	# Foil.
+	var bit := shop.find(&"drill_power")
+	_check(bit.foil_effect() == [&"drill_power", 1.5, 0.0] and shop.find(&"doom_speakers").foil_effect() == [&"worm_stall", -1.0, 0.0], "foil: +50% of a level by default, or the part's own bonus")
+	var foil := shop.foil_part()
+	var foil_level := Run.upgrade_level(foil.id)
+	for part in rares:
+		player.stats.remove_source(StringName("upgrade_" + part.id))
+		Run.upgrades.erase(part.id)
+	foil_level = Run.upgrade_level(foil.id)
+	var effect := foil.foil_effect()
+	var stat_before := player.stats.get_value(effect[0])
+	var foil_cost := shop.price(foil, true)
+	cash = Run.money
+	_check(foil_cost == roundi(foil.cost(foil_level) * ShopScreen.FOIL_PRICE / 5.0) * 5 and shop.buy(foil, true) and Run.money == cash - foil_cost, "foil parts cost x%s" % ShopScreen.FOIL_PRICE)
+	_check(Run.upgrade_level(foil.id) == foil_level + 1 and Run.foils.get(foil.id, 0) == 1 and player.stats.get_value(effect[0]) != stat_before, "a foil part fits a level and its foil bonus (%s)" % foil.id)
+	_check(shop.foil_sold() and not shop.buy(foil, true) and not shop.buy(bit, true), "the foil part sells once, only in its shop")
+	player.stats.remove_source(StringName("foil_" + foil.id))
+	Run.foils.clear()
 	# Take the rare parts off again for the tests below.
 	for cell in player.drill_cells(down, Vector2i.DOWN):
 		terrain.set_block(cell, -1 if cell == down else Terrain.Block.DIRT)
 	for part in rares:
 		player.stats.remove_source(StringName("upgrade_" + part.id))
 		Run.upgrades.erase(part.id)
+	player.ejections = 0
 	await _frames(10)
 
 	# --- Dev console & cheats (debug builds) ---

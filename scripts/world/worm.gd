@@ -156,6 +156,20 @@ func gap_to(cell: Vector2i) -> int:
 	return maxi(0, maxi(absi(d.x), absi(d.y)) - HEAD_RADIUS - 1)
 
 
+## Spits the car out (Ejector Seat): the head backs up along the way it came
+## until `cell` is at least `gap` free cells away from it (or the remembered
+## path runs out).
+func recoil(cell: Vector2i, gap := 4) -> void:
+	while path.size() > 1 and gap_to(cell) < gap:
+		path.pop_front()
+		head = path[0]
+		_lag = maxf(0.0, _lag - 1.0)
+	body.clear()
+	for i in range(1, mini(path.size(), BODY_LENGTH + 1)):
+		body.append(path[i])
+	queue_redraw()
+
+
 func has_caught(cell: Vector2i) -> bool:
 	var d := cell - head
 	return absi(d.x) <= HEAD_RADIUS and absi(d.y) <= HEAD_RADIUS

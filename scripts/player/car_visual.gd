@@ -25,6 +25,9 @@ var drill_reach := 0
 var drill_width := 0
 var springs := false
 var speakers := false
+var ejector_seats := 0  # Ejector Seat: one rocket seat per ejection left
+var flamethrower := false
+var turbos := false
 
 var _spin := 0.0
 var _time := 0.0
@@ -99,7 +102,13 @@ func _draw() -> void:
 		_draw_springs()
 	if speakers:
 		_draw_speakers()
+	for i in mini(ejector_seats, 2):
+		_draw_ejector_seat(-38.0 - i * 9.0)
+	if turbos:
+		_draw_turbos()
 	_draw_drill()
+	if flamethrower:
+		_draw_flamethrower()
 
 
 ## Serrated drill cone with moving spiral stripes.
@@ -151,6 +160,48 @@ func _draw_springs() -> void:
 		for k in 7:
 			points.append(Vector2(wx + (5.0 if k % 2 else -5.0), 4.0 + k * 1.8 + bounce * k / 6.0))
 		draw_polyline(points, Color(0.3, 1, 0.95), 2.5)
+
+
+## Ejector Seat: a red rocket seat strapped to the back at x, nozzle down.
+func _draw_ejector_seat(x: float) -> void:
+	_poly([Vector2(x, -36), Vector2(x + 6, -36), Vector2(x + 6, -12), Vector2(x, -12)], Color(0.75, 0.12, 0.1))
+	_poly([Vector2(x - 2, -14), Vector2(x + 8, -14), Vector2(x + 8, -10), Vector2(x - 2, -10)], ARMOR_DARK)
+	# Yellow-black pull handle above the headrest.
+	draw_line(_p(x + 1, -36), _p(x + 1, -41), W.HAZARD, 2.0)
+	draw_line(_p(x + 5, -36), _p(x + 5, -41), W.HAZARD, 2.0)
+	draw_line(_p(x + 1, -41), _p(x + 5, -41), W.HAZARD, 2.0)
+	# Rocket nozzle with a pilot flame.
+	_poly([Vector2(x, -10), Vector2(x + 6, -10), Vector2(x + 5, -6), Vector2(x + 1, -6)], W.CHROME.darkened(0.3))
+	var nozzle := _p(x + 3, -6)
+	draw_circle(nozzle + Vector2(0, 2), 1.5 + 0.8 * absf(sin(_time * 17.0 + x)), W.BLAZE)
+
+
+## Twin-Turbo Drill: two turbo snails on the drill housing, spinning.
+func _draw_turbos() -> void:
+	var centers: Array = [Vector2(-8, 26), Vector2(8, 26)] if drill_down else [Vector2(24, -19), Vector2(24, 15)]
+	for c: Vector2 in centers:
+		var p := _p(c.x, c.y)
+		draw_circle(p, 6.5, W.CHROME.darkened(0.15))
+		draw_arc(p, 6.5, 0, TAU, 16, ARMOR_DARK, 1.5)
+		for k in 3:
+			var a := TAU * k / 3.0 + _time * (30.0 if drilling else 6.0)
+			draw_line(p, p + Vector2.from_angle(a) * 5.0, ARMOR_DARK, 1.5)
+		draw_circle(p, 1.6, W.BLAZE)
+
+
+## Flamethrower Drill: a nozzle beside the drill blasting fire along it.
+func _draw_flamethrower() -> void:
+	var length := 30.0 if drilling else 9.0
+	if drill_down:
+		var base := _p(-14, 22)
+		draw_rect(Rect2(base - Vector2(3, 4), Vector2(6, 6)), ARMOR_DARK)
+		draw_set_transform(base, PI, Vector2.ONE)
+	else:
+		var base := _p(31, 12)
+		draw_rect(Rect2(base - Vector2(3, 3), Vector2(6, 6)), ARMOR_DARK)
+		draw_set_transform(base, PI / 2.0 * facing, Vector2.ONE)
+	W.flame(self, Vector2.ZERO, 8.0, length, _time, 2.3)
+	draw_set_transform(Vector2.ZERO)
 
 
 ## Doom Speakers: a speaker stack on the roof blasting sound rings.
