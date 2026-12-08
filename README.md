@@ -27,14 +27,16 @@ Core loop: **pick a machine → dig down → earn money from ores and crystals �
     - **Fuel Injector:** −10% fuel per hit per level.
   - **Rare parts** are drastic one-offs (one level, cyan border), and each changes how the car looks:
     - **Pogo Springs**: no fall damage at all (springs on the wheels);
-    - **Doom Speakers**: `worm_stall` 4 — every 4th worm turn it stops to listen instead of moving (speaker box on the roof, notes over the worm).
+    - **Doom Speakers**: `worm_stall` 4 — every 4th worm turn it stops to listen instead of moving (speaker box on the roof, notes over the worm);
+    - **Repair Drone**: `repair_per_block` 1 — every block you dig repairs 1 hull (`Player.repair_for_block`); a little quadcopter circles the car and beams green when it repairs.
   - **Legendary parts** (gold, foiled, wild slot only), also drawn on the car:
     - **Long Drill**: `drill_reach` +1 — every hit also drills the block behind the one in front (longer drill tip);
     - **Wide Drill**: `drill_width` +1 — every hit also drills one block to each side (`Player.drill_cells`; side cutters); with Long Drill a hit drills a 3×2 area;
     - **Ejector Seat**: `extra_life` 1 — the first time the car would die (worm, fall, empty tank) it survives with half its hull and fuel, and the worm spits it out (`Worm.recoil`, "EJECTED!"); red rocket seat on the back, one per ejection left. The Die cheat ignores it;
     - **Flamethrower Drill**: `dig_rock` +25 — stone, granite, basalt and obsidian go down in far fewer hits (flame nozzle under the drill);
     - **Twin-Turbo Drill**: `drill_power` ×2 (two spinning turbos on the drill housing);
-    - **Helicopter Wings**: `fly_speed` 420 — hold `fly_up` to climb up shafts and over gaps (+2 fuel/s while flying, `Player.FLY_FUEL_USE`; a flight never counts as a fall, the drop after letting go does). Rotor on a roof mast (spinning fast with a blur while flying) and a stub wing.
+    - **Helicopter Wings**: `fly_speed` 420 — hold `fly_up` to climb up shafts and over gaps (+2 fuel/s while flying, `Player.FLY_FUEL_USE`; a flight never counts as a fall, the drop after letting go does). Rotor on a roof mast (spinning fast with a blur while flying) and a stub wing;
+    - **Roof Drill**: `roof_drill` 1 — holding `fly_up` right under a ceiling (within `Player.ROOF_REACH`) drills the block above, standing or flying; Long / Wide Drill apply to it too. With Helicopter Wings you can dig your way up. Drill cone on the bonnet pointing up.
 - **Artifacts:** golden relic blocks scattered through the ground: the first is 4 m right below the spawn; after that each 16×16 chunk holds one at a random cell with a 50% chance (`Terrain.ARTIFACT_*`), never in a fuel column or a shop cave — roughly one every 10 m in a 48-column stretch. Each block holds a specific artifact from the moment it exists and is **drawn in the world as a block of earth with that artifact faintly showing through** (same art as the reveal and HUD, mostly buried, with an occasional glint of its rarity colour; `RelicBlocks`). Digging it grants exactly that one and reveals it (game paused, `ArtifactScreen`); several at once are revealed in turn.
 - **Unique artifacts** (`scripts/artifacts/`: `Artifacts.all()` is the set, `ArtifactManager` holds a run's, `ArtifactIcon` draws them): each is found **at most once per run**, has **its own drawn look** and a rarity, and its bonus lasts for the run. A block rolls its artifact weighted by rarity (common 10 : rare 3 : legendary 1) among all artifacts not owned yet (any depth), preferring ones no other block shows. Collecting one re-rolls any other block showing it; a block eaten by the worm or pruned gives its artifact back. Only once every artifact is owned do blocks become plain relics that sell for $100 scrap.
   - **Common** (14): one per ore and crystal, **that item sells for double** (+100% on `value_<item>`): wasteland junk-relics - Quartz Spark Plug, Topaz Hood Ornament, Amethyst Gas Mask, Emerald Goggles, Ruby Steering Wheel, Sapphire Piston, Diamond Saw Blade, Black Opal Hubcap, Coal Burning Skull, Copper Wire Crown, Iron Flail, Silver Lighter, Gold Spiked Helmet, Platinum Turbo.
@@ -93,7 +95,7 @@ Cheat builds only: debug builds, or exports with the custom `cheats` feature tag
 | Move / dig left | — | A / ← |
 | Move / dig right | — | D / → |
 | Dig down | — | S / ↓ |
-| Fly up (Helicopter Wings only) | — | W / ↑ / Space |
+| Fly up (Helicopter Wings) / drill up (Roof Drill) | — | W / ↑ / Space |
 
 Driving into a block digs it; harder blocks (clay, stone) take longer, bedrock can't be dug.
 

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"roof_drill"
+display_name = "Roof Drill"
+description = "A second drill on top: hold UP under a ceiling to drill it. With Helicopter Wings, dig your way up."
+order = 24
+color = Color(1, 0.72, 0.15, 1)
+rarity = 2
+stat = &"roof_drill"
+add = 1.0
+mult = 0.0

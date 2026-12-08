@@ -29,6 +29,10 @@ var ejector_seats := 0  # Ejector Seat: one rocket seat per ejection left
 var flamethrower := false
 var turbos := false
 var rotor := false   # Helicopter Wings
+var roof_drill := false
+var drill_up := false  # the roof drill is drilling
+var drone := false     # Repair Drone
+var repair_flash := 0.0  # seconds left of the drone's repair beam
 var flying := false
 var _rotor_angle := 0.0
 
@@ -38,6 +42,7 @@ var _time := 0.0
 
 func _process(delta: float) -> void:
 	_time += delta
+	repair_flash = maxf(0.0, repair_flash - delta)
 	if rotor:
 		_rotor_angle = fmod(_rotor_angle + delta * (40.0 if flying else 6.0), TAU)
 	if drilling:
@@ -116,6 +121,10 @@ func _draw() -> void:
 	_draw_drill()
 	if flamethrower:
 		_draw_flamethrower()
+	if roof_drill:
+		_draw_roof_drill()
+	if drone:
+		_draw_drone()
 
 
 ## Serrated drill cone with moving spiral stripes.
@@ -201,6 +210,37 @@ func _draw_rotor() -> void:
 	# Stub wing along the hull with a hazard tip.
 	_poly([Vector2(-20, -4), Vector2(-46, 2), Vector2(-46, 6), Vector2(-20, 2)], ARMOR)
 	_poly([Vector2(-46, 2), Vector2(-40, 0.7), Vector2(-40, 4.6), Vector2(-46, 6)], W.HAZARD)
+
+
+## Roof Drill: a drill cone on the bonnet pointing up (longer with Long
+## Drill), spinning while it drills the ceiling.
+func _draw_roof_drill() -> void:
+	var spin := _spin if drill_up else 0.0
+	var base_a := _p(4, -14)
+	var base_b := _p(18, -14)
+	var tip := _p(11, -40 - 20 * drill_reach)
+	draw_rect(Rect2(Vector2(minf(base_a.x, base_b.x) - 2, -17), Vector2(18, 4)), ARMOR_DARK)
+	draw_colored_polygon(PackedVector2Array([base_a, base_b, tip]), DRILL)
+	for i in 3:
+		var t := (i + spin) / 3.0
+		draw_line(base_a.lerp(tip, t), base_b.lerp(tip, t), DRILL.darkened(0.45), 2.0)
+
+
+## Repair Drone: a little quadcopter circling the car with a blinking light;
+## a green beam to the car while it repairs.
+func _draw_drone() -> void:
+	var a := _time * 2.4
+	var at := Vector2(cos(a) * 50.0, -18.0 + sin(a) * 14.0 - 30.0)
+	if repair_flash > 0.0:
+		draw_line(at, Vector2(0, -4), Color(0.4, 1, 0.5, repair_flash * 4.0), 3.0)
+		draw_circle(Vector2(0, -4), 10.0 * repair_flash * 4.0, Color(0.4, 1, 0.5, 0.35))
+	for side: float in [-1.0, 1.0]:
+		var arm := at + Vector2(side * 9.0, -3.0)
+		draw_line(at, arm, ARMOR_DARK, 2.0)
+		var blade := 6.0 * absf(sin(_time * 50.0 + side))
+		draw_line(arm - Vector2(blade, 0), arm + Vector2(blade, 0), W.CHROME, 1.5)
+	draw_circle(at, 5.0, W.RUST)
+	draw_circle(at + Vector2(0, 1), 2.0, Color(0.4, 1, 0.5) if fmod(_time, 0.8) < 0.4 else ARMOR_DARK)
 
 
 ## Twin-Turbo Drill: two turbo snails on the drill housing, spinning.

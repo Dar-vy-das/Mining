@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"repair_drone"
+display_name = "Repair Drone"
+description = "A little drone circles the car and repairs 1 hull for every block you dig."
+order = 14
+color = Color(0.3, 1, 0.95, 1)
+rarity = 1
+stat = &"repair_per_block"
+add = 1.0
+mult = 0.0

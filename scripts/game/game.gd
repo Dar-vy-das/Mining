@@ -154,6 +154,7 @@ func _on_block_dug(payload: Dictionary) -> void:
 	var stats := _player.stats
 	var at := _terrain.cell_center(payload.cell)
 	var fuel: float = stats.get_value(StringName("fuel_per_" + data.material))
+	_player.repair_for_block()
 	if payload.block == Terrain.Block.FUEL:
 		fuel += _terrain.fuel_amount(payload.cell.y) * stats.get_value(&"fuel_gain") + stats.get_value(&"fuel_pickup")
 		var cash := roundi(stats.get_value(&"fuel_money"))

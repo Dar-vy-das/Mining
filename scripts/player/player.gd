@@ -16,6 +16,8 @@ const NO_TARGET := Vector2i(1 << 30, 1 << 30)
 ## the extra fuel per second it burns while flying.
 const FLY_ACCELERATION := 3200.0
 const FLY_FUEL_USE := 2.0
+## Roof Drill: reaches a ceiling at most this far above the car's top (px).
+const ROOF_REACH := 30.0
 ## Landing faster than this (units/s) damages the hull.
 const SAFE_LANDING_SPEED := 1000.0
 const FALL_DAMAGE_PER_SPEED := 0.06
@@ -45,6 +47,8 @@ var stats := StatBlock.new({
 	&"drill_width": 0.0,   # extra blocks drilled on each side of the target (Wide Drill part)
 	&"worm_stall": 0.0,    # the worm skips every Nth turn, 0 = never (Doom Speakers part)
 	&"extra_life": 0.0,    # deaths the car survives once each (Ejector Seat part)
+	&"roof_drill": 0.0,    # 1+: holding fly_up under a ceiling drills it (Roof Drill part)
+	&"repair_per_block": 0.0, # hull repaired per block dug (Repair Drone part)
 	&"fly_speed": 0.0,     # climb speed while holding fly_up, 0 = can't fly (Helicopter Wings part)
 	&"fuel_pickup": 0.0,   # extra fuel from every fuel can (shop upgrade)
 	&"fuel_gain": 0.5,     # share of a fuel cache's amount a can gives (Twin Tanks relic: x2 = all of it)
@@ -160,6 +164,15 @@ func ejections_left() -> int:
 	return maxi(0, int(stats.get_value(&"extra_life")) - ejections)
 
 
+## Repair Drone: repairs repair_per_block hull for a block dug (with a beam).
+func repair_for_block() -> void:
+	var amount := stats.get_value(&"repair_per_block")
+	if amount <= 0.0 or is_dead or hull >= max_hull():
+		return
+	heal(amount)
+	_visual.repair_flash = 0.25
+
+
 func heal(amount: float) -> void:
 	if is_dead:
 		return
@@ -201,11 +214,12 @@ func _physics_process(delta: float) -> void:
 	var dir := int(signf(Input.get_axis(&"move_left", &"move_right")))
 	var dig_down := Input.is_action_pressed(&"dig_down")
 	var fly_speed := stats.get_value(&"fly_speed")
-	_flying = fly_speed > 0.0 and Input.is_action_pressed(&"fly_up") and not dig_down
+	var up := Input.is_action_pressed(&"fly_up") and not dig_down
+	_flying = fly_speed > 0.0 and up
 	if dir != 0:
 		facing = dir
 
-	var target := _find_dig_target(dir, dig_down)
+	var target := _find_dig_target(dir, dig_down, up)
 	if target != NO_TARGET:
 		_dig(target, delta)
 	else:
@@ -247,6 +261,9 @@ func _physics_process(delta: float) -> void:
 	_visual.flamethrower = Run.upgrade_level(&"flamethrower_drill") > 0
 	_visual.turbos = Run.upgrade_level(&"turbo_drill") > 0
 	_visual.rotor = fly_speed > 0.0
+	_visual.roof_drill = stats.get_value(&"roof_drill") > 0.0
+	_visual.drill_up = _is_digging and _dig_cell.y < _current_cell().y
+	_visual.drone = stats.get_value(&"repair_per_block") > 0.0
 	_visual.flying = _flying
 
 
@@ -296,10 +313,17 @@ func _current_cell() -> Vector2i:
 	return terrain.cell_at(global_position)
 
 
-func _find_dig_target(dir: int, dig_down: bool) -> Vector2i:
+func _find_dig_target(dir: int, dig_down: bool, up := false) -> Vector2i:
+	var cell := _current_cell()
+	# Roof Drill: holding up right under a ceiling drills it (on the floor or
+	# flying into it with Helicopter Wings).
+	if up and stats.get_value(&"roof_drill") > 0.0:
+		var above := cell + Vector2i.UP
+		var ceiling := terrain.cell_center(above).y + Terrain.BLOCK_SIZE / 2.0
+		if terrain.is_diggable(above) and top_y() - ceiling < ROOF_REACH:
+			return above
 	if not is_on_floor():
 		return NO_TARGET
-	var cell := _current_cell()
 	if dig_down:
 		var below := cell + Vector2i.DOWN
 		return below if terrain.is_diggable(below) else NO_TARGET
