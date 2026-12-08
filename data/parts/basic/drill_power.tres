@@ -13,4 +13,3 @@ stat = &"drill_power"
 add = 3.0
 mult = 0.0
 costs = PackedInt32Array(150, 300, 550, 950, 1600)
-needs_fuel = false

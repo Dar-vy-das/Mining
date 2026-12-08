@@ -71,6 +71,8 @@ func _ready() -> void:
 	# After the worm's starting tunnel, so carving it throws no debris.
 	_break_fx.setup(_terrain)
 	_shop.player = _player
+	_worm.stalled.connect(func() -> void:
+		Fx.float_text(self, _terrain.cell_center(_worm.head), "♪ ♫ ♪", Color(1, 0.25, 0.6), 40))
 	_hud.bind(_player, _worm, _artifacts)
 
 	_camera.limit_top = int(_terrain.top_y())
@@ -107,6 +109,7 @@ func _physics_process(_delta: float) -> void:
 			cell.x = _player_cell.x
 	if cell != _player_cell:
 		if _worm.active:
+			_worm.stall_every = int(_player.stats.get_value(&"worm_stall"))
 			_worm.on_player_moved(_player_cell, cell)
 		_player_cell = cell
 	_terrain.prune_above(mini(cell.y, _worm.head.y) - ceili(KEEP_BEHIND * view_scale))
@@ -134,7 +137,7 @@ func _check_shop(cell: Vector2i) -> void:
 		_in_shop = NO_SHOP
 	elif _terrain.shops[shop] != _in_shop and _player.is_on_floor() and not get_tree().paused:
 		_in_shop = _terrain.shops[shop]
-		_shop.open()
+		_shop.open(hash(_in_shop))
 
 
 func _on_block_dug(payload: Dictionary) -> void:

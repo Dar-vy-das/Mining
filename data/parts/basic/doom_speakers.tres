@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"doom_speakers"
+display_name = "Doom Speakers"
+description = "Ear-splitting war music: the worm stops to listen every 4th turn."
+order = 13
+color = Color(0.3, 1, 0.95, 1)
+rarity = 1
+stat = &"worm_stall"
+add = 4.0
+mult = 0.0
+costs = PackedInt32Array(1200)

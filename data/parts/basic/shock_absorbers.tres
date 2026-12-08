@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"shock_absorbers"
+display_name = "Shock Absorbers"
+description = "-15% fall damage per level."
+order = 4
+color = Color(0.6, 0.6, 0.95, 1)
+rarity = 0
+stat = &"fall_damage"
+add = 0.0
+mult = -0.15
+costs = PackedInt32Array(100, 200, 380, 700)

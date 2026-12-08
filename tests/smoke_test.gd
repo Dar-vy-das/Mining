@@ -397,13 +397,24 @@ func _ready() -> void:
 			shallowest = rect
 	_check(shallowest.position.y >= 30, "no shop before 30 m (first at %d m)" % shallowest.position.y)
 	_check(shops_ok, "a shop cave every %d m in every %d columns, on fuel columns, open inside with a diggable floor (%d in 48 x 720 m)" % [Terrain.SHOP_SPACING, Terrain.SHOP_SEGMENT, in_strip.size()])
-	var parts := UpgradeData.load_all().map(func(u: UpgradeData) -> StringName: return u.id)
-	_check(parts == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup"], "shop sells drill power, hull, fuel tank and fuel pickup %s" % str(parts))
+	var basic_parts := UpgradeData.load_for(&"basic")
+	var commons := basic_parts.filter(func(u: UpgradeData) -> bool: return not u.is_rare())
+	var rares := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_rare())
+	var common_ids := commons.map(func(u: UpgradeData) -> StringName: return u.id)
+	_check(common_ids == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup", &"shock_absorbers", &"engine_tune", &"fuel_injector"], "Basic's common parts: %s" % str(common_ids))
+	_check(rares.size() == 4 and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1), "Basic has 4 rare one-off parts")
+	_check(UpgradeData.load_for(&"no_such_machine").is_empty(), "parts are per machine (a machine without a parts folder has none)")
 	var first_shop := shallowest
 	player.global_position = terrain.cell_center(Vector2i(first_shop.position.x + Terrain.SHOP_HALF_WIDTH, first_shop.end.y - 1))
 	player.velocity = Vector2.ZERO
 	await _frames(10)
 	_check(shop.is_open() and get_tree().paused, "landing in a shop cave opens the shop and pauses")
+	var stocked := shop.stock()
+	var stocked_rares := stocked.filter(func(u: UpgradeData) -> bool: return u.is_rare())
+	_check(stocked.size() == commons.size() + ShopScreen.RARES_PER_SHOP and stocked_rares.size() == ShopScreen.RARES_PER_SHOP, "a shop stocks every common part and %d rare ones" % ShopScreen.RARES_PER_SHOP)
+	var first_rares := stocked_rares.map(func(u: UpgradeData) -> StringName: return u.id)
+	shop.roll_rares(hash(first_shop))
+	_check(shop.stock().filter(func(u: UpgradeData) -> bool: return u.is_rare()).map(func(u: UpgradeData) -> StringName: return u.id) == first_rares, "the same shop always stocks the same rare parts %s" % str(first_rares))
 	Run.spend_money(Run.money)
 	_check(not shop.buy(shop.find(&"drill_power")) and Run.upgrade_level(&"drill_power") == 0, "can't buy parts without money")
 	Run.add_money(5000)
@@ -438,11 +449,46 @@ func _ready() -> void:
 	await _frames(3)
 	_check(shop.is_open(), "coming back into the cave reopens the shop")
 	shop.close()
-	var electric_shop := MachineData.new()
-	electric_shop.uses_fuel = false
-	player.machine = electric_shop
-	_check(not shop.upgrades().any(func(u: UpgradeData) -> bool: return u.id == &"fuel_tank"), "no fuel tank for machines without fuel")
+	var other_machine := MachineData.new()
+	other_machine.id = &"other"
+	player.machine = other_machine
+	_check(shop.upgrades().is_empty(), "another machine doesn't get Basic's parts")
 	player.machine = MachineData.find(&"basic")
+
+	# Rare parts.
+	Run.add_money(100000)
+	var down := terrain.cell_at(player.global_position) + Vector2i.DOWN
+	_check(player.drill_cells(down, Vector2i.DOWN) == [down], "the plain drill hits one block")
+	_check(shop.buy(shop.find(&"long_drill")) and not shop.buy(shop.find(&"long_drill")), "rare parts are one-offs")
+	_check(player.drill_cells(down, Vector2i.DOWN) == [down, down + Vector2i.DOWN], "Long Drill: every hit also drills the block behind")
+	shop.buy(shop.find(&"wide_drill"))
+	_check(player.drill_cells(down, Vector2i.DOWN).size() == 6 and player.drill_cells(down + Vector2i.RIGHT, Vector2i.RIGHT).has(down + Vector2i(2, 1)), "Wide Drill: also the blocks on each side (3 wide)")
+	for cell in player.drill_cells(down, Vector2i.DOWN):
+		terrain.set_block(cell, Terrain.Block.STONE)
+	player._hit(down)
+	var all_hit := player.drill_cells(down, Vector2i.DOWN).all(func(cell: Vector2i) -> bool: return terrain.damage_at(cell) > 0.0)
+	_check(all_hit, "one drill hit damages all 6 blocks")
+	shop.buy(shop.find(&"pogo_springs"))
+	_check(player.stats.get_value(&"fall_damage") <= 0.0, "Pogo Springs: no fall damage")
+	shop.buy(shop.find(&"doom_speakers"))
+	var stalls := [0]
+	var count_stall := func() -> void: stalls[0] += 1
+	worm.stalled.connect(count_stall)
+	worm.stall_every = int(player.stats.get_value(&"worm_stall"))
+	var worm_head := worm.head
+	for i in 8:
+		worm.step_toward(worm_head + Vector2i(40, 40))
+	worm.stalled.disconnect(count_stall)
+	worm.stall_every = 0
+	_check(stalls[0] == 2, "Doom Speakers: the worm skips every 4th turn (%d of 8)" % stalls[0])
+	shop.roll_rares(1)
+	_check(shop.stock().filter(func(u: UpgradeData) -> bool: return u.is_rare()).is_empty(), "fitted rare parts aren't stocked again")
+	# Take the rare parts off again for the tests below.
+	for cell in player.drill_cells(down, Vector2i.DOWN):
+		terrain.set_block(cell, -1 if cell == down else Terrain.Block.DIRT)
+	for part in rares:
+		player.stats.remove_source(StringName("upgrade_" + part.id))
+		Run.upgrades.erase(part.id)
 	await _frames(10)
 
 	# --- Dev console & cheats (debug builds) ---

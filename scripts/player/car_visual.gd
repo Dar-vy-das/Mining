@@ -5,6 +5,8 @@ extends Node2D
 ## a slit-windowed cab behind a roll cage, twin exhaust stacks spitting fire,
 ## a spiked ram and spiked wheels, and a serrated drill.
 ## Fits the 64x56 collision box; the drill pokes out on the facing side.
+## Rare shop parts show: a longer drill (drill_reach), side drills
+## (drill_width), pogo springs on the wheels, speakers on the roof.
 
 const W := preload("res://scripts/ui/wasteland.gd")
 const ARMOR := Color(0.3, 0.27, 0.24)
@@ -18,6 +20,11 @@ var drill_down := false
 var drilling := false
 ## Accent colour (set from the machine).
 var body_color := Color(0.96, 0.72, 0.15)
+## Rare parts fitted (set by the player each frame).
+var drill_reach := 0
+var drill_width := 0
+var springs := false
+var speakers := false
 
 var _spin := 0.0
 var _time := 0.0
@@ -88,6 +95,10 @@ func _draw() -> void:
 			var a := TAU * k / 4.0 + _time * 0.0
 			draw_colored_polygon(PackedVector2Array([c + Vector2.from_angle(a - 0.4) * 4.0,
 					c + Vector2.from_angle(a + 0.4) * 4.0, c + Vector2.from_angle(a) * 8.0]), W.CHROME)
+	if springs:
+		_draw_springs()
+	if speakers:
+		_draw_speakers()
 	_draw_drill()
 
 
@@ -100,13 +111,24 @@ func _draw_drill() -> void:
 	if drill_down:
 		base_a = Vector2(-12, 22)
 		base_b = Vector2(12, 22)
-		tip = Vector2(0, 48)
+		tip = Vector2(0, 48 + 20 * drill_reach)
 	else:
 		base_a = Vector2(31 * f, -14)
 		base_b = Vector2(31 * f, 10)
-		tip = Vector2(52 * f, -2)
+		tip = Vector2((52 + 20 * drill_reach) * f, -2)
 	draw_rect(Rect2(Vector2(minf(base_a.x, base_b.x) - (2 if not drill_down else 0), minf(base_a.y, base_b.y) - 2),
 			(base_b - base_a).abs() + Vector2(4, 4)), ARMOR_DARK)
+	# Wide Drill: a smaller cone on each side of the main one.
+	if drill_width > 0:
+		var across := Vector2(1, 0) if drill_down else Vector2(0, 1)
+		var mid := (base_a + base_b) / 2.0
+		for side: float in [-1.0, 1.0]:
+			var base := mid + across * side * 26.0
+			var out := (tip - mid).normalized() * (tip - mid).length() * 0.7
+			draw_line(mid + across * side * 8.0, base, ARMOR_DARK, 5.0)
+			draw_colored_polygon(PackedVector2Array([base - across * 7.0, base + across * 7.0, base + out]), DRILL.darkened(0.1))
+			var t := fmod(_spin, 1.0)
+			draw_line(base.lerp(base + out, t) - across * 6.0 * (1.0 - t), base.lerp(base + out, t) + across * 6.0 * (1.0 - t), DRILL.darkened(0.45), 2.0)
 	draw_colored_polygon(PackedVector2Array([base_a, base_b, tip]), DRILL)
 	# Teeth along both edges.
 	for edge: Vector2 in [base_a, base_b]:
@@ -119,3 +141,26 @@ func _draw_drill() -> void:
 	for i in 3:
 		var t := (i + _spin) / 3.0
 		draw_line(base_a.lerp(tip, t), base_b.lerp(tip, t), DRILL.darkened(0.45), 2.0)
+
+
+## Pogo Springs: coils between the hull and each wheel, bouncing.
+func _draw_springs() -> void:
+	var bounce := sin(_time * 10.0) * 1.5
+	for wx: float in [-18.0, 18.0]:
+		var points := PackedVector2Array()
+		for k in 7:
+			points.append(Vector2(wx + (5.0 if k % 2 else -5.0), 4.0 + k * 1.8 + bounce * k / 6.0))
+		draw_polyline(points, Color(0.3, 1, 0.95), 2.5)
+
+
+## Doom Speakers: a speaker stack on the roof blasting sound rings.
+func _draw_speakers() -> void:
+	var box := Rect2(_p(-2, 0).x - (14 if facing > 0 else 0), -50, 14, 16)
+	draw_rect(box, ARMOR_DARK)
+	var c := box.get_center()
+	var thump := 1.0 + 0.15 * absf(sin(_time * 12.0))
+	draw_circle(c, 5.0 * thump, W.CHROME.darkened(0.3))
+	draw_circle(c, 2.0, ARMOR_DARK)
+	for i in 3:
+		var r := fposmod(_time * 40.0 + i * 10.0, 30.0)
+		draw_arc(c, 8.0 + r, -PI * 0.75, -PI * 0.25, 10, Color(W.NEON, 1.0 - r / 30.0), 2.0)

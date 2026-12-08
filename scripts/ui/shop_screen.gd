@@ -1,14 +1,18 @@
 class_name ShopScreen
 extends CanvasLayer
 ## The Crazy Shop: opens when the car enters a shop cave, pauses the game and
-## sells machine parts (UpgradeData) for run money. Each part has levels with
-## rising prices; what you buy lasts for the run only. Wasteland styled: a
+## sells the car's own parts (UpgradeData, per machine) for run money. Common
+## parts (stat upgrades with levels) are always in stock; each shop also
+## stocks RARES_PER_SHOP rare one-off parts, rolled from the shop's seed, so
+## the same shop always has the same ones. What you buy lasts for the run only. Wasteland styled: a
 ## wobbling title, a shouted trader line, hazard stripes and scrap panels.
 
 signal closed
 
 ## Ignore taps for this long after opening, so held controls don't buy by accident.
 const INPUT_DELAY := 0.4
+## Rare parts each shop stocks (picked from the ones not fitted yet).
+const RARES_PER_SHOP := 2
 const W := preload("res://scripts/ui/wasteland.gd")
 ## What the trader shouts when you roll in (one at random).
 const SLOGANS: Array[String] = [
@@ -25,6 +29,8 @@ const SLOGANS: Array[String] = [
 var player: Player
 
 var _upgrades: Array[UpgradeData] = []
+var _upgrades_for: StringName = &"-"  # machine id _upgrades were loaded for
+var _rares: Array[UpgradeData] = []    # this shop's rare stock
 var _rows: VBoxContainer
 var _money: Label
 var _leave: Button
@@ -38,7 +44,6 @@ func _ready() -> void:
 	layer = 10
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
-	_upgrades = UpgradeData.load_all()
 	_build()
 	Run.money_changed.connect(_on_money_changed)
 
@@ -52,14 +57,37 @@ func is_open() -> bool:
 	return visible
 
 
-## Parts sold for the current machine.
+## Every part of the current machine.
 func upgrades() -> Array[UpgradeData]:
-	return _upgrades.filter(func(u: UpgradeData) -> bool: return u.is_for(player.machine if player else null))
+	var machine_id: StringName = player.machine.id if player and player.machine else &""
+	if machine_id != _upgrades_for:
+		_upgrades = UpgradeData.load_for(machine_id)
+		_upgrades_for = machine_id
+	return _upgrades
 
 
-func open() -> void:
+## What this shop sells: its rare stock first, then every common part.
+func stock() -> Array[UpgradeData]:
+	var result: Array[UpgradeData] = _rares.duplicate()
+	result.append_array(upgrades().filter(func(u: UpgradeData) -> bool: return not u.is_rare()))
+	return result
+
+
+## Rolls the shop's rare stock from `stock_seed`: RARES_PER_SHOP rare parts
+## not fitted yet.
+func roll_rares(stock_seed: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = stock_seed
+	var pool := upgrades().filter(func(u: UpgradeData) -> bool: return u.is_rare() and Run.upgrade_level(u.id) == 0)
+	_rares.clear()
+	while _rares.size() < RARES_PER_SHOP and not pool.is_empty():
+		_rares.append(pool.pop_at(rng.randi_range(0, pool.size() - 1)))
+
+
+func open(stock_seed: int = randi()) -> void:
 	if visible or Run.is_over:
 		return
+	roll_rares(stock_seed)
 	visible = true
 	get_tree().paused = true
 	_slogan.text = SLOGANS[randi() % SLOGANS.size()]
@@ -78,7 +106,8 @@ func close() -> void:
 	closed.emit()
 
 
-## Buys the next level of an upgrade. Returns false if maxed or too expensive.
+## Buys the next level of a part (any of the car's parts, stocked here or
+## not). Returns false if maxed or too expensive.
 func buy(data: UpgradeData) -> bool:
 	var level := Run.upgrade_level(data.id)
 	var price := data.cost(level)
@@ -92,7 +121,7 @@ func buy(data: UpgradeData) -> bool:
 
 
 func find(id: StringName) -> UpgradeData:
-	for data in _upgrades:
+	for data in upgrades():
 		if data.id == id:
 			return data
 	return null
@@ -103,7 +132,15 @@ func _refresh() -> void:
 	for child in _rows.get_children():
 		_rows.remove_child(child)
 		child.queue_free()
-	for data in upgrades():
+	var section := -1
+	for data in stock():
+		var rare := 1 if data.is_rare() else 0
+		if rare != section:
+			section = rare
+			var header := Label.new()
+			header.text = "~ SPECIAL STOCK ~" if rare else "~ PARTS ~"
+			header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_rows.add_child(W.title(header, 36, W.NEON_CYAN if rare else W.SAND))
 		_rows.add_child(_make_row(data))
 	_set_enabled(true)
 
@@ -111,6 +148,8 @@ func _refresh() -> void:
 func _set_enabled(enabled: bool) -> void:
 	_leave.disabled = not enabled
 	for row in _rows.get_children():
+		if not row.has_meta(&"buy"):
+			continue
 		var button: Button = row.get_meta(&"buy")
 		button.disabled = not enabled or not row.get_meta(&"affordable")
 
@@ -119,7 +158,8 @@ func _make_row(data: UpgradeData) -> PanelContainer:
 	var level := Run.upgrade_level(data.id)
 	var price := data.cost(level)
 	var row := PanelContainer.new()
-	row.add_theme_stylebox_override(&"panel", W.panel(data.color.darkened(0.25), W.OIL.lightened(0.04)))
+	var border := W.NEON_CYAN if data.is_rare() else data.color.darkened(0.25)
+	row.add_theme_stylebox_override(&"panel", W.panel(border, W.OIL.lightened(0.04) if not data.is_rare() else Color(0.04, 0.12, 0.13)))
 
 	var hbox := HBoxContainer.new()
 	hbox.add_theme_constant_override(&"separation", 16)
@@ -132,7 +172,10 @@ func _make_row(data: UpgradeData) -> PanelContainer:
 	title.text = data.display_name.to_upper()
 	info.add_child(W.title(title, 34, data.color.lightened(0.2)))
 	var pips := Label.new()
-	pips.text = "LV %d/%d    %s" % [level, data.max_level(), _effect_text(data, level)]
+	if data.is_rare():
+		pips.text = "RARE PART · FITTED" if level > 0 else "RARE PART · ONE-OFF"
+	else:
+		pips.text = "LV %d/%d    %s" % [level, data.max_level(), _effect_text(data, level)]
 	info.add_child(W.text(pips, 24, data.color))
 	var desc := Label.new()
 	desc.text = data.description
@@ -143,8 +186,8 @@ func _make_row(data: UpgradeData) -> PanelContainer:
 	var button := Button.new()
 	button.custom_minimum_size = Vector2(150, 90)
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	button.text = "MAX" if price < 0 else "$%d" % price
-	W.button(button, Color(0.3, 0.5, 0.15), 32)
+	button.text = ("FITTED" if data.is_rare() else "MAX") if price < 0 else "$%d" % price
+	W.button(button, Color(0.15, 0.45, 0.5) if data.is_rare() else Color(0.3, 0.5, 0.15), 28 if price < 0 and data.is_rare() else 32)
 	button.pressed.connect(func() -> void: buy(data))
 	hbox.add_child(button)
 	row.set_meta(&"buy", button)
@@ -191,7 +234,7 @@ func _build() -> void:
 	var anchor := ScreenAnchor.new()
 	anchor.corner = ScreenAnchor.Corner.CENTER
 	anchor.margin = Vector2.ZERO
-	anchor.size = Vector2(660, 1150)
+	anchor.size = Vector2(660, 1420)
 	add_child(anchor)
 
 	var box := VBoxContainer.new()
@@ -215,9 +258,15 @@ func _build() -> void:
 	_money.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(W.title(_money, 48, Color(0.6, 1, 0.45)))
 
+	# Parts scroll (drag) when they don't fit.
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(scroll)
 	_rows = VBoxContainer.new()
-	_rows.add_theme_constant_override(&"separation", 16)
-	box.add_child(_rows)
+	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_rows.add_theme_constant_override(&"separation", 14)
+	scroll.add_child(_rows)
 
 	_leave = Button.new()
 	_leave.text = "GET OUT"

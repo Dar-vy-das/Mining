@@ -35,6 +35,9 @@ var stats := StatBlock.new({
 	&"dig_ore": 0.0,
 	&"fuel_saving": 0.0,   # fuel per second saved on idle/drive/dig use
 	&"fall_damage": 1.0,   # fall damage multiplier
+	&"drill_reach": 0.0,   # extra blocks drilled behind the target (Long Drill part)
+	&"drill_width": 0.0,   # extra blocks drilled on each side of the target (Wide Drill part)
+	&"worm_stall": 0.0,    # the worm skips every Nth turn, 0 = never (Doom Speakers part)
 	&"fuel_pickup": 0.0,   # extra fuel from every fuel can (shop upgrade)
 	&"fuel_gain": 0.5,     # share of a fuel cache's amount a can gives (Twin Tanks relic: x2 = all of it)
 	&"fuel_money": 0.0,    # money paid for every fuel can (Golden Nozzle relic)
@@ -199,6 +202,10 @@ func _physics_process(delta: float) -> void:
 	_visual.facing = facing
 	_visual.drilling = _is_digging
 	_visual.drill_down = digging_down
+	_visual.drill_reach = int(stats.get_value(&"drill_reach"))
+	_visual.drill_width = int(stats.get_value(&"drill_width"))
+	_visual.springs = stats.get_value(&"fall_damage") <= 0.0
+	_visual.speakers = stats.get_value(&"worm_stall") > 0.0
 
 
 func _on_stat_changed(stat: StringName) -> void:
@@ -287,7 +294,23 @@ func _hit(cell: Vector2i) -> void:
 	if terrain.health(cell) - terrain.damage_at(cell) <= drill_damage(cell) + 0.001:
 		_is_digging = false
 		_dig_cell = NO_TARGET
-	terrain.damage_block(cell, drill_damage(cell), &"drill", direction)
+	for target in drill_cells(cell, direction):
+		if target == cell or terrain.is_diggable(target):
+			terrain.damage_block(target, drill_damage(target), &"drill", direction)
+
+
+## Every cell one drill hit on `cell` reaches: the target, `drill_reach` more
+## behind it (along `direction`) and `drill_width` more on each side of each.
+func drill_cells(cell: Vector2i, direction: Vector2i) -> Array[Vector2i]:
+	var reach := int(stats.get_value(&"drill_reach"))
+	var width := int(stats.get_value(&"drill_width"))
+	var side := Vector2i(absi(direction.y), absi(direction.x))
+	var cells: Array[Vector2i] = []
+	for r in reach + 1:
+		var center := cell + direction * r
+		for w in range(-width, width + 1):
+			cells.append(center + side * w)
+	return cells
 
 
 ## Damage per drill hit on the block at cell: (drill power + material bonus) / 10.

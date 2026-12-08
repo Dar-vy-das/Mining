@@ -4,13 +4,12 @@
 
 [resource]
 script = ExtResource("1_upgrade")
-id = &"fuel_pickup"
-display_name = "Fuel Pump"
-description = "Fuel cans give +20 fuel each per level."
-order = 3
-color = Color(1, 0.75, 0.2, 1)
-stat = &"fuel_pickup"
-add = 20.0
+id = &"hull"
+display_name = "Armor Plating"
+description = "+40 max hull per level (repairs the added amount)."
+order = 1
+color = Color(0.45, 0.9, 0.45, 1)
+stat = &"max_hull"
+add = 40.0
 mult = 0.0
 costs = PackedInt32Array(100, 200, 380, 700, 1200)
-needs_fuel = true
