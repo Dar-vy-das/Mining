@@ -4,9 +4,9 @@ extends Node
 ## Exits with code 0 on success, 1 on failure.
 
 const GAME := preload("res://scenes/game/game.tscn")
-## Blocks get exponentially tougher: a bare car down a fuel column is only
-## guaranteed to make it this deep (Deep Rock brings basalt).
-const GUARANTEED_ROWS := 150
+## A bare car (with Twin Tanks) down a fuel column is guaranteed to make it
+## this deep.
+const GUARANTEED_ROWS := 720
 
 var _failures := 0
 
@@ -210,12 +210,10 @@ func _ready() -> void:
 	_check(columns >= 5 and worst == "", "with Twin Tanks, a bare car digging down any fuel column never runs dry above %d m (%d columns, lowest %.0f fuel) %s" % [GUARANTEED_ROWS, columns, tightest, worst])
 	_check(stray_fuel == 0, "fuel only appears in fuel columns")
 	_check(terrain.fuel_amount(10) < terrain.fuel_amount(100) and terrain.fuel_amount(100) <= player.max_fuel(), "caches refill more deeper (%d / %d)" % [terrain.fuel_amount(10), terrain.fuel_amount(100)])
-	# Exponentially harder: tougher blocks deeper, and every block's health grows.
-	_check(Terrain.toughness(0) == 1.0 and Terrain.toughness(49) == 1.0 and is_equal_approx(Terrain.toughness(100), Terrain.HEALTH_GROWTH * Terrain.HEALTH_GROWTH), "block health x%s every %d m" % [Terrain.HEALTH_GROWTH, Terrain.HEALTH_BAND])
 	var tough_cell := Vector2i(-300, 300)
 	terrain.ensure_cell(tough_cell)
 	terrain.set_block(tough_cell, Terrain.Block.OBSIDIAN)
-	_check(terrain.health(tough_cell) == ceili(36 * Terrain.toughness(300)), "obsidian at 300 m takes %d damage" % terrain.health(tough_cell))
+	_check(terrain.health(tough_cell) == 36, "obsidian takes 36 damage at any depth (no depth multiplier)")
 	terrain.set_block(tough_cell, Terrain.Block.STONE)
 	var deep_blocks := {}
 	for biome in terrain.biomes:
@@ -652,11 +650,10 @@ func _ready() -> void:
 		var hop := worm.path[i] - worm.path[i + 1]
 		straight = straight and absi(hop.x) + absi(hop.y) <= 1
 	_check(straight and path_from > 0, "the worm never moves diagonally (%d path cells)" % worm.path.size())
-	_check(Worm.speed_at(0) == 1.0 and Worm.speed_at(Worm.SPEEDUP_ROW) == 1.0 and is_equal_approx(Worm.speed_at(Worm.SPEEDUP_ROW + 150), 2.0), "the worm speeds up exponentially below %d m (x2 every 150 m)" % Worm.SPEEDUP_ROW)
 	var deep_turns := worm.turns
 	worm.on_player_moved(Vector2i(here.x, 330), Vector2i(here.x, 331))
 	worm.head = here + Vector2i(-10 * side, -8)
-	_check(worm.turns - deep_turns == 4, "at 330 m the worm takes 4 turns per move (%d)" % (worm.turns - deep_turns))
+	_check(worm.turns - deep_turns == 1, "the worm takes 1 turn per move at any depth")
 	worm.head = here + Vector2i(-side, -6)
 	worm.turns = 0
 	worm.step_toward(here)

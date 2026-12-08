@@ -73,12 +73,6 @@ const SHOP_SEGMENT := 24
 const SHOP_HALF_WIDTH := 1
 const SHOP_HEIGHT := 2
 
-## Blocks get exponentially tougher with depth: health x HEALTH_GROWTH for
-## every HEALTH_BAND rows (the first band x1). Drill upgrades only add
-## linearly, so deep down the car slows to a crawl (fuel caches scale too).
-const HEALTH_GROWTH := 1.15
-const HEALTH_BAND := 50
-
 ## Per-block data, keyed by Block.
 ##   health: drill hits (of 1 damage) to break it; each hit costs fuel. <= 0: unbreakable.  material: soil / rock / crystal / ore (per-material stats).
 ##   item: valuable resource paid out when mined (see Items).  gem / ore: placeholder art colour.
@@ -299,16 +293,10 @@ func is_diggable(cell: Vector2i) -> bool:
 	return health(cell) > 0
 
 
-## Health of the block at cell: damage needed to break it (0 if not
-## diggable), its base health times toughness() at its row.
+## Health of the block at cell: damage needed to break it (0 if not diggable).
 func health(cell: Vector2i) -> int:
 	var block := get_block(cell)
-	return 0 if block == -1 else ceili(BLOCK_DATA[block].health * toughness(cell.y))
-
-
-## Block health multiplier at a row (exponential in depth, see HEALTH_GROWTH).
-static func toughness(row: int) -> float:
-	return pow(HEALTH_GROWTH, floori(maxi(row, 0) / float(HEALTH_BAND)))
+	return 0 if block == -1 else BLOCK_DATA[block].health
 
 
 ## Depth in metres (blocks below the surface) at a world position.
@@ -567,7 +555,7 @@ func is_fuel_cache(cell: Vector2i) -> bool:
 ## Fuel given by the cache at `row`: enough to dig FUEL_MAX_GAP blocks of the
 ## hardest rock that can appear before the next cache, plus FUEL_MARGIN.
 func fuel_amount(row: int) -> float:
-	var hardest := _hardest_block(row, row + FUEL_MAX_GAP) * toughness(row + FUEL_MAX_GAP)
+	var hardest := _hardest_block(row, row + FUEL_MAX_GAP)
 	return maxf(30.0, ceilf(FUEL_MAX_GAP * hardest * FUEL_MARGIN / 5.0) * 5.0)
 
 
