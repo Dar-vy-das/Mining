@@ -4,12 +4,12 @@
 
 [resource]
 script = ExtResource("1_upgrade")
-id = &"repair_drone"
-display_name = "Repair Drone"
-description = "A little drone circles the car and repairs 1 hull for every block you dig."
+id = &"chainsaw_wheels"
+display_name = "Chainsaw Wheels"
+description = "Saw-toothed tyres: driving along the floor cuts the blocks under the wheels (drill damage, no fuel)."
 order = 14
 color = Color(0.3, 1, 0.95, 1)
 rarity = 1
-stat = &"repair_per_block"
+stat = &"wheel_saw"
 add = 1.0
 mult = 0.0

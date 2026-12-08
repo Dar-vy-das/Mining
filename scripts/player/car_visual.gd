@@ -31,8 +31,9 @@ var turbos := false
 var rotor := false   # Helicopter Wings
 var roof_drill := false
 var drill_up := false  # the roof drill is drilling
-var drone := false     # Repair Drone
-var repair_flash := 0.0  # seconds left of the drone's repair beam
+var chainsaw := false  # Chainsaw Wheels
+var driving := false   # rolling along the floor
+var _wheel_turn := 0.0
 var flying := false
 var _rotor_angle := 0.0
 
@@ -42,7 +43,8 @@ var _time := 0.0
 
 func _process(delta: float) -> void:
 	_time += delta
-	repair_flash = maxf(0.0, repair_flash - delta)
+	if driving or drilling:
+		_wheel_turn = fmod(_wheel_turn + delta * (14.0 if chainsaw and driving else 4.0) * facing, TAU)
 	if rotor:
 		_rotor_angle = fmod(_rotor_angle + delta * (40.0 if flying else 6.0), TAU)
 	if drilling:
@@ -101,8 +103,16 @@ func _draw() -> void:
 		var c := Vector2(wx, 16)
 		draw_circle(c, 12, TIRE)
 		for k in 8:
-			var a := TAU * k / 8.0 + (_time * 4.0 if drilling else 0.0)
+			var a := TAU * k / 8.0 + _wheel_turn
 			draw_line(c + Vector2.from_angle(a) * 9.0, c + Vector2.from_angle(a) * 12.0, Color(0.2, 0.2, 0.2), 2.0)
+		if chainsaw:
+			# Chainsaw Wheels: a ring of saw teeth around the tyre.
+			for k in 12:
+				var a := TAU * k / 12.0 + _wheel_turn
+				var out := Vector2.from_angle(a)
+				var side := Vector2.from_angle(a + PI / 2.0)
+				draw_colored_polygon(PackedVector2Array([c + out * 11.0 - side * 2.5, c + out * 11.0 + side * 2.5,
+						c + out * 16.0 + side * 3.5 * facing]), W.CHROME)
 		draw_circle(c, 5, W.CHROME.darkened(0.3))
 		for k in 4:
 			var a := TAU * k / 4.0 + _time * 0.0
@@ -123,8 +133,6 @@ func _draw() -> void:
 		_draw_flamethrower()
 	if roof_drill:
 		_draw_roof_drill()
-	if drone:
-		_draw_drone()
 
 
 ## Serrated drill cone with moving spiral stripes.
@@ -224,23 +232,6 @@ func _draw_roof_drill() -> void:
 	for i in 3:
 		var t := (i + spin) / 3.0
 		draw_line(base_a.lerp(tip, t), base_b.lerp(tip, t), DRILL.darkened(0.45), 2.0)
-
-
-## Repair Drone: a little quadcopter circling the car with a blinking light;
-## a green beam to the car while it repairs.
-func _draw_drone() -> void:
-	var a := _time * 2.4
-	var at := Vector2(cos(a) * 50.0, -18.0 + sin(a) * 14.0 - 30.0)
-	if repair_flash > 0.0:
-		draw_line(at, Vector2(0, -4), Color(0.4, 1, 0.5, repair_flash * 4.0), 3.0)
-		draw_circle(Vector2(0, -4), 10.0 * repair_flash * 4.0, Color(0.4, 1, 0.5, 0.35))
-	for side: float in [-1.0, 1.0]:
-		var arm := at + Vector2(side * 9.0, -3.0)
-		draw_line(at, arm, ARMOR_DARK, 2.0)
-		var blade := 6.0 * absf(sin(_time * 50.0 + side))
-		draw_line(arm - Vector2(blade, 0), arm + Vector2(blade, 0), W.CHROME, 1.5)
-	draw_circle(at, 5.0, W.RUST)
-	draw_circle(at + Vector2(0, 1), 2.0, Color(0.4, 1, 0.5) if fmod(_time, 0.8) < 0.4 else ARMOR_DARK)
 
 
 ## Twin-Turbo Drill: two turbo snails on the drill housing, spinning.

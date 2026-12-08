@@ -92,6 +92,7 @@ func _draw_artifact() -> void:
 		F.GOLDEN_NOZZLE: _golden_nozzle(c)
 		F.GRAVEDIGGER_SHOVEL: _gravedigger_shovel(c)
 		F.ROCK_CRUSHER: _rock_crusher(c)
+		F.LUCKY_DICE: _lucky_dice(c)
 
 
 ## A block of packed earth with the relic stuck in it at an angle, mostly
@@ -730,6 +731,44 @@ func _gravedigger_shovel(c: Color) -> void:
 
 
 ## Steel crusher jaws biting a rock to bits, chips and coins spitting out.
+## A cracked rear-view mirror with a pair of spiked dice swinging under it
+## on a chain, flashing gold.
+func _lucky_dice(c: Color) -> void:
+	# Mirror: rusty arm and a cracked glass.
+	draw_line(Vector2(-46, -40), Vector2(-20, -34), OUTLINE, 7)
+	draw_line(Vector2(-46, -40), Vector2(-20, -34), STEEL.darkened(0.2), 4)
+	_poly([Vector2(-20, -46), Vector2(36, -46), Vector2(40, -26), Vector2(-16, -26)], STEEL.darkened(0.35))
+	_poly([Vector2(-15, -42), Vector2(32, -42), Vector2(35, -30), Vector2(-12, -30)], Color(0.45, 0.6, 0.7))
+	_bolt(Vector2(4, -42), Vector2(14, -30), Color(0.9, 0.95, 1.0, 0.8), 1.5, 3)
+	W.rivet(self, Vector2(-20, -34), 2.6)
+	# Two dice on chains, swinging out of step.
+	for i in 2:
+		var swing := sin(_time * 2.6 + i * 1.3) * 0.35
+		var top := Vector2(-2 + i * 22, -26)
+		var hang := top + Vector2.from_angle(PI / 2.0 + swing) * (28.0 + i * 10.0)
+		for k in 4:
+			draw_circle(top.lerp(hang, k / 4.0), 1.6, W.CHROME.darkened(0.2))
+		var turn := swing * 1.4 + i * 0.4
+		var corners: Array = []
+		for k in 4:
+			corners.append(hang + Vector2.from_angle(turn + PI / 4.0 + k * PI / 2.0) * 17.0)
+		_poly(corners, c if i == 0 else W.BLOOD)
+		# Corner spikes.
+		for k in 4:
+			var out := Vector2.from_angle(turn + PI / 4.0 + k * PI / 2.0)
+			_spike(hang + out * 15.0, out, 7, 3, W.CHROME)
+		# Pips: a five and a three.
+		var pip := (OUTLINE if i == 0 else c)
+		var pips: Array = [Vector2(-6, -6), Vector2(6, -6), Vector2(0, 0), Vector2(-6, 6), Vector2(6, 6)] if i == 0 else [Vector2(-6, -6), Vector2(0, 0), Vector2(6, 6)]
+		for p: Vector2 in pips:
+			draw_circle(hang + p.rotated(turn), 2.4, pip)
+	# A gold flash now and then: the jackpot.
+	var flash := maxf(0.0, sin(_time * 1.7)) ** 8
+	if flash > 0.05:
+		_spikes(Vector2(30, 20), 6.0, 20.0 * flash + 6.0, 8, Color(GOLD, flash), _time)
+		_coin(Vector2(30, 20), 7.0 * absf(cos(_time * 6.0)) + 1.0, 7.0, GOLD)
+
+
 func _rock_crusher(c: Color) -> void:
 	var bite := (0.5 + 0.5 * sin(_time * 5.0)) * 8.0
 	# The rock being crushed.

@@ -247,7 +247,7 @@ func _ready() -> void:
 	_check(Run.money == money_plain, "without relics dirt, clay, stone and granite pay nothing")
 	_check(not "level" in Run and not "xp" in Run, "no XP or levels in a run")
 	var all_artifacts := Artifacts.all()
-	_check(all_artifacts.size() == Items.DATA.size() + 7, "one artifact per ore and crystal, 2 price rares, 1 legendary, 2 fuel and 2 digging relics (%d)" % all_artifacts.size())
+	_check(all_artifacts.size() == Items.DATA.size() + 8, "one artifact per ore and crystal, 2 price rares, 1 legendary, 2 fuel and 3 digging relics (%d)" % all_artifacts.size())
 	_check(is_equal_approx(player.stats.get_value(&"fuel_gain"), 0.5), "without Twin Tanks fuel cans give half their fuel")
 	var ids := {}
 	var forms := {}
@@ -259,8 +259,8 @@ func _ready() -> void:
 		per_rarity[data.rarity] = per_rarity.get(data.rarity, 0) + 1
 		match data.rarity:
 			ArtifactData.Rarity.COMMON:
-				if data.id in [&"golden_nozzle", &"gravedigger_shovel"]:
-					rarity_ok = rarity_ok and data.stat in [&"fuel_money", &"money_per_soil"] and data.add > 0.0
+				if data.id in [&"golden_nozzle", &"gravedigger_shovel", &"lucky_dice"]:
+					rarity_ok = rarity_ok and data.stat in [&"fuel_money", &"money_per_soil", &"lucky_chance"] and data.add > 0.0
 				else:
 					rarity_ok = rarity_ok and Items.DATA.has(data.item) and data.stat == StringName("value_" + data.item) and is_equal_approx(data.mult, 1.0)
 			ArtifactData.Rarity.RARE:
@@ -356,6 +356,14 @@ func _ready() -> void:
 	_check(cheat_labels.has("Relic showcase (restart)") and showcase_ok, "relic showcase stacks all %d artifacts straight down under the spawn" % shown_ids.size())
 
 	# --- Money from mining (every artifact owned) ---
+	# Lucky Dice: a sure win, then no luck at all so the sums below are exact.
+	player.stats.add_modifier(&"lucky_chance", 1.0, 0.0, &"test_luck")
+	terrain.set_block(probe, Terrain.Block.DIRT)
+	money_before = Run.money
+	terrain.remove_block(probe, &"skill")
+	_check(Run.money - money_before == Artifacts.LUCKY_MONEY + roundi(Artifacts.SOIL_MONEY), "Lucky Dice: a lucky block pays $%d (+ the shovel's $%d)" % [Artifacts.LUCKY_MONEY, Artifacts.SOIL_MONEY])
+	player.stats.remove_source(&"test_luck")
+	player.stats.add_modifier(&"lucky_chance", -1.0, 0.0, &"test_luck")
 	terrain.set_block(probe, Terrain.Block.RUBY)
 	money_before = Run.money
 	terrain.remove_block(probe, &"skill")
@@ -369,6 +377,7 @@ func _ready() -> void:
 		terrain.set_block(probe, b)
 		terrain.remove_block(probe, &"skill")
 	_check(Run.money == money_before + 2 * roundi(Artifacts.SOIL_MONEY) + 2 * roundi(Artifacts.ROCK_MONEY), "with Gravedigger Shovel and Rock Crusher, dirt and clay pay $%d, stone and granite $%d" % [Artifacts.SOIL_MONEY, Artifacts.ROCK_MONEY])
+	player.stats.remove_source(&"test_luck")
 	terrain.set_block(probe, Terrain.Block.STONE)
 	var rock_before := player.drill_damage(probe)
 	player.stats.add_modifier(&"dig_rock", 5.0, 0.0, &"test")
@@ -417,7 +426,7 @@ func _ready() -> void:
 	var common_ids := commons.map(func(u: UpgradeData) -> StringName: return u.id)
 	_check(common_ids == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup", &"shock_absorbers", &"engine_tune", &"fuel_injector"], "Basic's common parts: %s" % str(common_ids))
 	var legendary_ids := legendaries.map(func(u: UpgradeData) -> StringName: return u.id)
-	_check(rares.size() == 10 and legendary_ids == [&"long_drill", &"wide_drill", &"ejector_seat", &"flamethrower_drill", &"turbo_drill", &"helicopter_wings", &"roof_drill"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1),
+	_check(rares.filter(func(u: UpgradeData) -> bool: return not u.is_legendary()).map(func(u: UpgradeData) -> StringName: return u.id) == [&"pogo_springs", &"doom_speakers", &"chainsaw_wheels"] and rares.size() == 10 and legendary_ids == [&"long_drill", &"wide_drill", &"ejector_seat", &"flamethrower_drill", &"turbo_drill", &"helicopter_wings", &"roof_drill"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1),
 			"Basic has 3 rare and 7 legendary one-off parts (Long and Wide Drill legendary)")
 	_check(UpgradeData.load_for(&"no_such_machine").is_empty(), "parts are per machine (a machine without a parts folder has none)")
 	var first_shop := shallowest
@@ -555,18 +564,39 @@ func _ready() -> void:
 	await _frames(90)
 	Input.action_release(&"fly_up")
 	_check(untouched and not terrain.has_block(roof), "Roof Drill: holding up under a ceiling drills it (not without the part)")
-	# Repair Drone: +1 hull per block dug.
-	player.take_damage(20.0)
-	var hull_hurt := player.hull
-	var spare := terrain.cell_at(player.global_position) + Vector2i(0, 5)
-	terrain.set_block(spare, Terrain.Block.DIRT)
-	terrain.remove_block(spare)
-	var no_drone_repair := is_equal_approx(player.hull, hull_hurt)
-	shop.buy(shop.find(&"repair_drone"))
-	terrain.set_block(spare, Terrain.Block.DIRT)
-	terrain.remove_block(spare)
-	_check(no_drone_repair and is_equal_approx(player.hull, hull_hurt + 1.0), "Repair Drone: +1 hull for every block dug")
-	terrain.set_block(spare, Terrain.Block.DIRT)
+	# Chainsaw Wheels: driving cuts the floor under the wheels.
+	var floor_row := terrain.cell_at(player.global_position).y + 1
+	var floor_x := terrain.cell_at(player.global_position).x
+	var reset_floor := func() -> void:
+		for x in range(floor_x - 3, floor_x + 4):
+			terrain.set_block(Vector2i(x, floor_row), Terrain.Block.STONE)
+	var floor_cut := func() -> bool:
+		for x in range(floor_x - 3, floor_x + 4):
+			var cell := Vector2i(x, floor_row)
+			if terrain.damage_at(cell) > 0.0 or not terrain.has_block(cell):
+				return true
+		return false
+	reset_floor.call()
+	await _frames(3)
+	Input.action_press(&"move_right")
+	await _frames(12)
+	Input.action_release(&"move_right")
+	var plain_wheels: bool = not floor_cut.call()
+	Input.action_press(&"move_left")
+	await _frames(12)
+	Input.action_release(&"move_left")
+	shop.buy(shop.find(&"chainsaw_wheels"))
+	_check(player.wheel_cells().size() >= 1 and player.wheel_cells().all(func(c: Vector2i) -> bool: return c.y == floor_row), "the wheels sit on the floor row")
+	Input.action_press(&"move_right")
+	await _frames(12)
+	Input.action_release(&"move_right")
+	_check(plain_wheels and floor_cut.call(), "Chainsaw Wheels: driving cuts the blocks under the wheels (plain wheels don't)")
+	player.stats.remove_source(&"upgrade_chainsaw_wheels")
+	Input.action_press(&"move_left")
+	await _frames(12)
+	Input.action_release(&"move_left")
+	reset_floor.call()
+	await _frames(20)
 	# Helicopter Wings: hold fly_up to climb.
 	var ground_y := player.global_position.y
 	Input.action_press(&"fly_up")

@@ -8,7 +8,8 @@ extends RefCounted
 ## - Fuel: Twin Tanks (RARE) doubles the fuel from fuel cans (they give half
 ##   without it); Golden Nozzle (COMMON) pays money for every fuel can.
 ## - Digging: Gravedigger Shovel (COMMON) pays for dirt / clay, Rock Crusher
-##   (RARE) for stone / granite.
+##   (RARE) for stone / granite, Lucky Dice (COMMON) gives every block dug a
+##   LUCKY_CHANCE to pay LUCKY_MONEY.
 
 const F := ArtifactData.Form
 const R := ArtifactData.Rarity
@@ -23,6 +24,9 @@ const FUEL_MONEY := 30.0
 ## Money per plain block dug: soil (dirt, clay) and rock (stone, granite).
 const SOIL_MONEY := 1.0
 const ROCK_MONEY := 2.0
+## Lucky Dice: chance per block dug to pay LUCKY_MONEY.
+const LUCKY_CHANCE := 0.05
+const LUCKY_MONEY := 10
 
 ## Each item's artifact: its form and the word in its name.
 const ITEM_FORMS := {
@@ -70,6 +74,10 @@ static func all() -> Array[ArtifactData]:
 				R.RARE, F.ROCK_CRUSHER, Color(0.45, 0.45, 0.48), &"money_per_rock", 0.0)
 		crusher.add = ROCK_MONEY
 		_all.append(crusher)
+		var dice := ArtifactData.new(&"lucky_dice", "Lucky Dice", "Every block you dig has a %d%% chance to pay $%d." % [roundi(LUCKY_CHANCE * 100.0), LUCKY_MONEY],
+				R.COMMON, F.LUCKY_DICE, Color(0.95, 0.92, 0.85), &"lucky_chance", 0.0)
+		dice.add = LUCKY_CHANCE
+		_all.append(dice)
 	return _all
 
 

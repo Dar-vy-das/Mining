@@ -16,6 +16,8 @@ const NO_TARGET := Vector2i(1 << 30, 1 << 30)
 ## the extra fuel per second it burns while flying.
 const FLY_ACCELERATION := 3200.0
 const FLY_FUEL_USE := 2.0
+## Wheel centres from the car's centre (x), for Chainsaw Wheels.
+const WHEEL_X := 18.0
 ## Roof Drill: reaches a ceiling at most this far above the car's top (px).
 const ROOF_REACH := 30.0
 ## Landing faster than this (units/s) damages the hull.
@@ -48,13 +50,14 @@ var stats := StatBlock.new({
 	&"worm_stall": 0.0,    # the worm skips every Nth turn, 0 = never (Doom Speakers part)
 	&"extra_life": 0.0,    # deaths the car survives once each (Ejector Seat part)
 	&"roof_drill": 0.0,    # 1+: holding fly_up under a ceiling drills it (Roof Drill part)
-	&"repair_per_block": 0.0, # hull repaired per block dug (Repair Drone part)
+	&"wheel_saw": 0.0,     # share of drill damage the wheels deal to the floor while driving (Chainsaw Wheels part)
 	&"fly_speed": 0.0,     # climb speed while holding fly_up, 0 = can't fly (Helicopter Wings part)
 	&"fuel_pickup": 0.0,   # extra fuel from every fuel can (shop upgrade)
 	&"fuel_gain": 0.5,     # share of a fuel cache's amount a can gives (Twin Tanks relic: x2 = all of it)
 	&"fuel_money": 0.0,    # money paid for every fuel can (Golden Nozzle relic)
 	&"money_per_soil": 0.0, # money per plain block dug: dirt / clay (Gravedigger Shovel relic)
 	&"money_per_rock": 0.0, # stone / granite (Rock Crusher relic)
+	&"lucky_chance": 0.0,  # chance per block dug to pay Artifacts.LUCKY_MONEY (Lucky Dice relic)
 	&"fuel_per_soil": 0.0, # fuel gained per block of a material
 	&"fuel_per_rock": 0.0,
 	&"fuel_per_crystal": 0.0,
@@ -73,6 +76,7 @@ var hull := 0.0
 ## Deaths the Ejector Seat has already saved the car from.
 var ejections := 0
 var _flying := false
+var _saw_timer := 0.0
 var fuel := 0.0
 var terrain: Terrain
 var facing := 1
@@ -164,15 +168,6 @@ func ejections_left() -> int:
 	return maxi(0, int(stats.get_value(&"extra_life")) - ejections)
 
 
-## Repair Drone: repairs repair_per_block hull for a block dug (with a beam).
-func repair_for_block() -> void:
-	var amount := stats.get_value(&"repair_per_block")
-	if amount <= 0.0 or is_dead or hull >= max_hull():
-		return
-	heal(amount)
-	_visual.repair_flash = 0.25
-
-
 func heal(amount: float) -> void:
 	if is_dead:
 		return
@@ -249,6 +244,7 @@ func _physics_process(delta: float) -> void:
 	elif not was_on_floor:
 		_on_landed(impact_speed)
 
+	_saw_floor(delta)
 	_use_fuel(delta, dir)
 	_visual.facing = facing
 	_visual.drilling = _is_digging
@@ -263,7 +259,8 @@ func _physics_process(delta: float) -> void:
 	_visual.rotor = fly_speed > 0.0
 	_visual.roof_drill = stats.get_value(&"roof_drill") > 0.0
 	_visual.drill_up = _is_digging and _dig_cell.y < _current_cell().y
-	_visual.drone = stats.get_value(&"repair_per_block") > 0.0
+	_visual.chainsaw = stats.get_value(&"wheel_saw") > 0.0
+	_visual.driving = is_on_floor() and absf(velocity.x) > 20.0
 	_visual.flying = _flying
 
 
@@ -365,6 +362,32 @@ func _hit(cell: Vector2i) -> void:
 	for target in drill_cells(cell, direction):
 		if target == cell or terrain.is_diggable(target):
 			terrain.damage_block(target, drill_damage(target), &"drill", direction)
+
+
+## Chainsaw Wheels: while driving along the floor, every DRILL_TICK the
+## blocks under the wheels take wheel_saw x drill damage (no fuel), so the
+## car cuts into the floor as it goes.
+func _saw_floor(delta: float) -> void:
+	var share := stats.get_value(&"wheel_saw")
+	if share <= 0.0 or not is_on_floor() or _is_digging or absf(velocity.x) < 20.0:
+		_saw_timer = 0.0
+		return
+	_saw_timer += delta
+	while _saw_timer >= DRILL_TICK:
+		_saw_timer -= DRILL_TICK
+		for cell in wheel_cells():
+			if terrain.is_diggable(cell):
+				terrain.damage_block(cell, drill_damage(cell) * share, &"drill", Vector2i.DOWN)
+
+
+## The floor cells under the car's two wheels (one if both are on it).
+func wheel_cells() -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	for x: float in [-WHEEL_X, WHEEL_X]:
+		var cell := terrain.cell_at(global_position + Vector2(x, _half_size.y + 4.0))
+		if not cells.has(cell):
+			cells.append(cell)
+	return cells
 
 
 ## Every cell one drill hit on `cell` reaches: the target, `drill_reach` more

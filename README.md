@@ -28,7 +28,7 @@ Core loop: **pick a machine → dig down → earn money from ores and crystals �
   - **Rare parts** are drastic one-offs (one level, cyan border), and each changes how the car looks:
     - **Pogo Springs**: no fall damage at all (springs on the wheels);
     - **Doom Speakers**: `worm_stall` 4 — every 4th worm turn it stops to listen instead of moving (speaker box on the roof, notes over the worm);
-    - **Repair Drone**: `repair_per_block` 1 — every block you dig repairs 1 hull (`Player.repair_for_block`); a little quadcopter circles the car and beams green when it repairs.
+    - **Chainsaw Wheels**: `wheel_saw` 1 — while driving along the floor, every drill tick the blocks under the wheels take drill damage (no fuel), so the car cuts into the floor as it goes (`Player.wheel_cells`); saw teeth ring the tyres and spin fast.
   - **Legendary parts** (gold, foiled, wild slot only), also drawn on the car:
     - **Long Drill**: `drill_reach` +1 — every hit also drills the block behind the one in front (longer drill tip);
     - **Wide Drill**: `drill_width` +1 — every hit also drills one block to each side (`Player.drill_cells`; side cutters); with Long Drill a hit drills a 3×2 area;
@@ -43,7 +43,7 @@ Core loop: **pick a machine → dig down → earn money from ores and crystals �
   - **Rare** (2): Junk Totem **all ores +50%**, Crystal Fuel Can **all crystals +50%**.
   - **Legendary** (1): Molten Blower **ores and crystals +50%**.
   - **Fuel:** Twin Tanks (rare) **fuel cans give double fuel**; Golden Nozzle (common) **+$30 for every fuel can**.
-  - **Digging:** Gravedigger Shovel (common) **+$1 for every dirt or clay block**; Rock Crusher (rare) **+$2 for every stone or granite block** (`money_per_soil` / `money_per_rock`; fuel cans, ores, crystals and relic blocks don't count).
+  - **Digging:** Gravedigger Shovel (common) **+$1 for every dirt or clay block**; Rock Crusher (rare) **+$2 for every stone or granite block** (`money_per_soil` / `money_per_rock`; fuel cans, ores, crystals and relic blocks don't count). Lucky Dice (common): every block you dig has a **5% chance to pay $10** (`lucky_chance`, `Artifacts.LUCKY_CHANCE` / `LUCKY_MONEY`, "LUCKY!").
   - The set is **the same for every machine** (a machine without fuel just gets nothing from the fuel relics' fuel; Golden Nozzle still pays).
   - Shown in the HUD on a shelf under the bars (in the order found, framed in their rarity colour) and on the game over screen. Bonuses add up per stat and multiply across stats.
 - **Payout** = base × item multiplier (`value_<item>`: machine, e.g. Basic gold ×2, × item artifact) × ore/crystal % × everything % × `machine_value`.
