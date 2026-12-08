@@ -45,6 +45,9 @@ const BLOCK_SIZE := 80
 ## Looks per block type (subtle: tint, speckles, a pebble / root / crack /
 ## vein detail, mirrored ore and gems), so the ground doesn't tile visibly.
 const TILE_VARIANTS := 4
+## The blocks that fill most of the ground get more looks.
+const COMMON_TILE_VARIANTS := 8
+const COMMON_TILES: Array[int] = [Block.DIRT, Block.CLAY, Block.STONE, Block.GRANITE, Block.BASALT]
 ## "No cell" marker (e.g. a chunk without an artifact).
 const NO_CELL := Vector2i(1 << 30, 1 << 30)
 const BIOME_DIR := "res://data/biomes/"
@@ -238,8 +241,16 @@ func set_block(cell: Vector2i, block: int) -> void:
 ## TILE_VARIANTS looks picked from the cell's position (stable, so the world
 ## looks the same every time it generates).
 static func tile_of(cell: Vector2i, block: int) -> Vector2i:
-	var h := (cell.x * 73856093) ^ (cell.y * 19349663)
-	return Vector2i(block, posmod(h ^ (h >> 7), TILE_VARIANTS))
+	# Integer hash mix, so neighbours (also above / below) don't correlate.
+	var h := (cell.x * 374761393 + cell.y * 668265263) & 0xFFFFFFFF
+	h = ((h ^ (h >> 13)) * 1274126177) & 0xFFFFFFFF
+	h ^= h >> 16
+	return Vector2i(block, h % variants_of(block))
+
+
+## How many looks a block type has.
+static func variants_of(block: int) -> int:
+	return COMMON_TILE_VARIANTS if COMMON_TILES.has(block) else TILE_VARIANTS
 
 
 ## Material of the block at cell (&"soil", &"rock", &"crystal"), or &"" if empty.
@@ -627,12 +638,13 @@ func _build_placeholder_tileset() -> TileSet:
 	ts.tile_size = Vector2i(BLOCK_SIZE, BLOCK_SIZE)
 	ts.add_physics_layer()
 
-	var image := Image.create(BLOCK_SIZE * BLOCK_DATA.size(), BLOCK_SIZE * TILE_VARIANTS, false, Image.FORMAT_RGBA8)
+	var image := Image.create(BLOCK_SIZE * BLOCK_DATA.size(), BLOCK_SIZE * COMMON_TILE_VARIANTS, false, Image.FORMAT_RGBA8)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1
-	for variant in TILE_VARIANTS:
+	for variant in COMMON_TILE_VARIANTS:
 		for block: int in BLOCK_DATA:
-			_draw_tile(image, block, variant, rng)
+			if variant < variants_of(block):
+				_draw_tile(image, block, variant, rng)
 
 	var source := TileSetAtlasSource.new()
 	source.texture = ImageTexture.create_from_image(image)
@@ -641,8 +653,10 @@ func _build_placeholder_tileset() -> TileSet:
 
 	var h := BLOCK_SIZE / 2.0
 	var square := PackedVector2Array([Vector2(-h, -h), Vector2(h, -h), Vector2(h, h), Vector2(-h, h)])
-	for variant in TILE_VARIANTS:
+	for variant in COMMON_TILE_VARIANTS:
 		for block: int in BLOCK_DATA:
+			if variant >= variants_of(block):
+				continue
 			var coords := Vector2i(block, variant)
 			source.create_tile(coords)
 			var data := source.get_tile_data(coords, 0)
@@ -668,7 +682,8 @@ func _draw_tile(image: Image, block: int, variant: int, rng: RandomNumberGenerat
 	var base: Color = data.color
 	if block == Block.GRASS:
 		base = BLOCK_DATA[Block.DIRT].color
-	base = [base, base.lightened(0.04), base.darkened(0.05), base.lightened(0.02)][variant]
+	base = [base, base.lightened(0.04), base.darkened(0.05), base.lightened(0.02),
+			base.lightened(0.06), base.darkened(0.03), base.lightened(0.01), base.darkened(0.07)][variant]
 	fill.call(0, 0, BLOCK_SIZE, BLOCK_SIZE, base.darkened(0.35))
 	fill.call(3, 3, BLOCK_SIZE - 6, BLOCK_SIZE - 6, base)
 	for i in 14:
@@ -691,6 +706,38 @@ func _draw_tile(image: Image, block: int, variant: int, rng: RandomNumberGenerat
 			2:  # a pale mineral vein
 				for k in 9:
 					fill.call(10 + k * 6, 60 - k * 2 - (k % 2) * 2, 6, 3, base.lightened(0.22))
+			# Extra looks of the common blocks (COMMON_TILES).
+			4 when not rock:  # a small bone
+				fill.call(46, 54, 16, 4, Color(0.86, 0.82, 0.7))
+				for e: Vector2i in [Vector2i(44, 52), Vector2i(44, 56), Vector2i(60, 52), Vector2i(60, 56)]:
+					fill.call(e.x, e.y, 4, 4, Color(0.86, 0.82, 0.7))
+			5 when not rock:  # a darker clump
+				fill.call(14, 16, 18, 12, base.darkened(0.12))
+				fill.call(18, 12, 10, 20, base.darkened(0.12))
+				fill.call(20, 16, 4, 4, base.lightened(0.1))
+			6 when not rock:  # a worm hole
+				fill.call(50, 46, 12, 12, base.darkened(0.3))
+				fill.call(53, 49, 6, 6, base.darkened(0.55))
+			7 when not rock:  # pebbles and a root
+				fill.call(56, 14, 7, 5, Color(0.5, 0.48, 0.45))
+				for k in 5:
+					fill.call(10 + k * 4, 48 + k * 3, 5, 3, base.darkened(0.4))
+			4:  # two cracks from a corner
+				for k in 5:
+					fill.call(8 + k * 4, 8 + k * 3, 3, 3, base.darkened(0.45))
+					fill.call(8 + k * 2, 10 + k * 5, 3, 3, base.darkened(0.45))
+			5:  # a pale chipped patch
+				fill.call(44, 44, 20, 14, base.lightened(0.12))
+				fill.call(48, 40, 10, 6, base.lightened(0.12))
+				fill.call(50, 48, 4, 4, base.darkened(0.2))
+			6:  # a dark stain
+				fill.call(16, 40, 22, 18, base.darkened(0.1))
+				fill.call(20, 36, 12, 26, base.darkened(0.1))
+			7:  # a vein crossed by a crack
+				for k in 8:
+					fill.call(12 + k * 7, 26 + (k % 2) * 2, 7, 3, base.lightened(0.2))
+				for k in 5:
+					fill.call(40 + k * 2, 14 + k * 5, 3, 4, base.darkened(0.45))
 	if data.has("gem"):
 		var gem: Color = data.gem
 		var spots: Array = [[28, 30, 14, 9], [52, 50, 11, 7], [30, 60, 7, 0]] if variant < 2 else [[50, 26, 12, 8], [24, 46, 13, 8], [54, 62, 6, 0]]
