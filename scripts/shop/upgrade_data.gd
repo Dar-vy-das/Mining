@@ -5,17 +5,14 @@ extends Resource
 ## (sorted by `order`). Each level bought adds `add` and `mult` to `stat` on
 ## the car (see StatBlock). Parts last for the run only.
 ## COMMON parts are basic stat upgrades with several levels. RARE parts are
-## drastic one-offs (one level). LEGENDARY parts are wilder one-offs that only
-## turn up in a shop's foil slot. See ShopScreen for what each shop stocks.
-## A FOIL copy of a part also fits its foil bonus (foil_effect()).
+## drastic one-offs (one level). LEGENDARY parts are the wildest one-offs,
+## always shown foiled (looks only) and only in a shop's wild slot. Upgrades
+## are linear: every level adds the same. See ShopScreen for stock and prices.
 
 enum Rarity { COMMON, RARE, LEGENDARY }
 
 const RARITY_NAME: Array[String] = ["COMMON", "RARE", "LEGENDARY"]
 const RARITY_COLOR: Array[Color] = [Color(0.85, 0.8, 0.7), Color(0.3, 1, 0.95), Color(1, 0.72, 0.15)]
-## Share of one level's effect a foil copy adds on top, unless the part
-## sets its own foil bonus.
-const FOIL_SHARE := 0.5
 
 const PARTS_DIR := "res://data/parts/"
 
@@ -30,16 +27,8 @@ const PARTS_DIR := "res://data/parts/"
 @export var add := 0.0
 @export var mult := 0.0
 ## How many times the part can be fitted (rare and legendary parts: once).
-## Every part costs the same in a shop (ShopScreen.price()).
+## The price depends on the shop and the rarity (ShopScreen.price()).
 @export var levels := 1
-@export_group("Foil")
-## Extra bonus a foil copy fits. All empty / zero: FOIL_SHARE more of the
-## part's own effect. foil_stat empty with an add / mult set: the part's stat.
-@export var foil_stat: StringName
-@export var foil_add := 0.0
-@export var foil_mult := 0.0
-## What the foil bonus does, shown in the shop (default "+50% effect").
-@export var foil_description := ""
 
 
 func max_level() -> int:
@@ -65,17 +54,6 @@ func rarity_name() -> String:
 
 func rarity_color() -> Color:
 	return RARITY_COLOR[rarity]
-
-
-## The foil bonus as [stat, add, mult].
-func foil_effect() -> Array:
-	if foil_stat == &"" and foil_add == 0.0 and foil_mult == 0.0:
-		return [stat, add * FOIL_SHARE, mult * FOIL_SHARE]
-	return [foil_stat if foil_stat != &"" else stat, foil_add, foil_mult]
-
-
-func foil_text() -> String:
-	return foil_description if foil_description != "" else "+%d%% effect" % roundi(FOIL_SHARE * 100.0)
 
 
 ## The parts of a machine (none if it has no parts folder).

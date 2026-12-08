@@ -34,6 +34,13 @@ const PLATE := Color(0.5, 0.24, 0.1)
 var active := true
 ## Skips every Nth turn (0 = never); set from the car's worm_stall stat.
 var stall_every := 0
+## Below SPEEDUP_ROW the worm gets faster: turns per player move double every
+## SPEEDUP_ROWS rows (exponential), so digging down stops outrunning it and it
+## eventually catches up (straight down: about 0.5 rows a turn at first, more
+## than 1 below ~180 m).
+const SPEEDUP_ROW := 30
+const SPEEDUP_ROWS := 150.0
+var _pending := 0.0  # turns owed (fractions carry over)
 var _heard := 0  # turns asked for, stalled ones included
 
 ## A turn was skipped (stall_every).
@@ -74,6 +81,7 @@ func start(terrain: Terrain, target_cell: Vector2i) -> void:
 	head = Vector2i(target_cell.x - start_gap, target_cell.y - HEAD_RADIUS)
 	turns = 0
 	_heard = 0
+	_pending = 0.0
 	body.clear()
 	for i in BODY_LENGTH:
 		body.append(head + Vector2i(-(i + 1), 0))
@@ -91,8 +99,15 @@ func start(terrain: Terrain, target_cell: Vector2i) -> void:
 func on_player_moved(from: Vector2i, to: Vector2i) -> void:
 	var steps := absi(to.x - from.x) + absi(to.y - from.y)
 	_target_cell = to
-	for i in steps:
+	_pending += steps * speed_at(to.y)
+	while _pending >= 1.0:
+		_pending -= 1.0
 		step_toward(to)
+
+
+## Turns the worm takes per cell the player moves at `row`.
+static func speed_at(row: int) -> float:
+	return pow(2.0, maxi(0, row - SPEEDUP_ROW) / SPEEDUP_ROWS)
 
 
 ## One turn toward `cell`, either vertical or horizontal: every Y_EVERY-th

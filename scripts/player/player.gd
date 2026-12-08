@@ -141,12 +141,6 @@ func apply_upgrade(data: UpgradeData) -> void:
 	_fit(data.stat, data.add, data.mult, StringName("upgrade_" + data.id))
 
 
-## Fits the foil bonus of a part (on top of apply_upgrade).
-func apply_foil(data: UpgradeData) -> void:
-	var effect := data.foil_effect()
-	_fit(effect[0], effect[1], effect[2], StringName("foil_" + data.id))
-
-
 func _fit(stat: StringName, add: float, mult: float, source: StringName) -> void:
 	var hull_before := max_hull()
 	var fuel_before := max_fuel()

@@ -4,6 +4,9 @@ extends Node
 ## Exits with code 0 on success, 1 on failure.
 
 const GAME := preload("res://scenes/game/game.tscn")
+## Blocks get exponentially tougher: a bare car down a fuel column is only
+## guaranteed to make it this deep (Deep Rock brings basalt).
+const GUARANTEED_ROWS := 150
 
 var _failures := 0
 
@@ -186,7 +189,7 @@ func _ready() -> void:
 		columns += 1
 		# Start with a full tank from the surface; refuel at each cache.
 		var tank := player.max_fuel()
-		for y in range(1, 720):
+		for y in range(1, GUARANTEED_ROWS):
 			var cell := Vector2i(x, y)
 			var block := terrain.get_block(cell)
 			if block == -1:
@@ -204,9 +207,21 @@ func _ready() -> void:
 			if block == Terrain.Block.FUEL:
 				tightest = minf(tightest, tank)
 				tank = minf(tank + terrain.fuel_amount(y), player.max_fuel())  # with Twin Tanks (full cache)
-	_check(columns >= 5 and worst == "", "with Twin Tanks, digging down any fuel column never runs dry (%d columns, lowest %.0f fuel) %s" % [columns, tightest, worst])
+	_check(columns >= 5 and worst == "", "with Twin Tanks, a bare car digging down any fuel column never runs dry above %d m (%d columns, lowest %.0f fuel) %s" % [GUARANTEED_ROWS, columns, tightest, worst])
 	_check(stray_fuel == 0, "fuel only appears in fuel columns")
-	_check(terrain.fuel_amount(10) < terrain.fuel_amount(400) and terrain.fuel_amount(400) <= player.max_fuel(), "caches refill more deeper, never more than the tank (%d / %d)" % [terrain.fuel_amount(10), terrain.fuel_amount(400)])
+	_check(terrain.fuel_amount(10) < terrain.fuel_amount(100) and terrain.fuel_amount(100) <= player.max_fuel(), "caches refill more deeper (%d / %d)" % [terrain.fuel_amount(10), terrain.fuel_amount(100)])
+	# Exponentially harder: tougher blocks deeper, and every block's health grows.
+	_check(Terrain.toughness(0) == 1.0 and Terrain.toughness(49) == 1.0 and is_equal_approx(Terrain.toughness(100), Terrain.HEALTH_GROWTH * Terrain.HEALTH_GROWTH), "block health x%s every %d m" % [Terrain.HEALTH_GROWTH, Terrain.HEALTH_BAND])
+	var tough_cell := Vector2i(-300, 300)
+	terrain.ensure_cell(tough_cell)
+	terrain.set_block(tough_cell, Terrain.Block.OBSIDIAN)
+	_check(terrain.health(tough_cell) == ceili(36 * Terrain.toughness(300)), "obsidian at 300 m takes %d damage" % terrain.health(tough_cell))
+	terrain.set_block(tough_cell, Terrain.Block.STONE)
+	var deep_blocks := {}
+	for biome in terrain.biomes:
+		for block: int in biome.block_weights:
+			deep_blocks[block] = mini(deep_blocks.get(block, 1 << 30), biome.start_depth)
+	_check(deep_blocks.get(Terrain.Block.BASALT, 0) >= 150 and deep_blocks.get(Terrain.Block.OBSIDIAN, 0) >= 300, "basalt and obsidian only deep down")
 	var artifacts_ok := true
 	var columns_used := {}
 	for i in range(1, trail.size()):
@@ -403,7 +418,9 @@ func _ready() -> void:
 	var legendaries := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_legendary())
 	var common_ids := commons.map(func(u: UpgradeData) -> StringName: return u.id)
 	_check(common_ids == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup", &"shock_absorbers", &"engine_tune", &"fuel_injector"], "Basic's common parts: %s" % str(common_ids))
-	_check(rares.size() == 7 and legendaries.size() == 3 and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1), "Basic has 4 rare and 3 legendary one-off parts")
+	var legendary_ids := legendaries.map(func(u: UpgradeData) -> StringName: return u.id)
+	_check(rares.size() == 7 and legendary_ids == [&"long_drill", &"wide_drill", &"ejector_seat", &"flamethrower_drill", &"turbo_drill"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1),
+			"Basic has 2 rare and 5 legendary one-off parts (Long and Wide Drill legendary)")
 	_check(UpgradeData.load_for(&"no_such_machine").is_empty(), "parts are per machine (a machine without a parts folder has none)")
 	var first_shop := shallowest
 	player.global_position = terrain.cell_center(Vector2i(first_shop.position.x + Terrain.SHOP_HALF_WIDTH, first_shop.end.y - 1))
@@ -414,20 +431,25 @@ func _ready() -> void:
 	var stocked_rares := stocked.filter(func(u: UpgradeData) -> bool: return u.is_rare())
 	_check(stocked.size() == ShopScreen.COMMONS_PER_SHOP + ShopScreen.RARES_PER_SHOP and stocked_rares.size() == ShopScreen.RARES_PER_SHOP
 			and stocked_rares.all(func(u: UpgradeData) -> bool: return not u.is_legendary()), "a shop stocks %d common parts and %d rare one" % [ShopScreen.COMMONS_PER_SHOP, ShopScreen.RARES_PER_SHOP])
-	_check(shop.foil_part() != null and not stocked.has(shop.foil_part()), "... and one foil part, not one of the others (%s)" % shop.foil_part().id)
+	_check(shop.wild_part() != null and not stocked.has(shop.wild_part()), "... and one wild part, not one of the others (%s)" % shop.wild_part().id)
 	var first_stock := shop._roll(hash(first_shop))
-	_check(first_stock[1] + first_stock[0] == stocked and first_stock[2] == shop.foil_part(), "the same shop seed rolls the same stock")
-	var foil_rarities := {}
+	_check(first_stock[1] + first_stock[0] == stocked and first_stock[2] == shop.wild_part(), "the same shop seed rolls the same stock")
+	var wild_rarities := {}
+	var legendary_elsewhere := false
 	for i in 300:
-		foil_rarities[shop._roll(i)[2].rarity] = true
-	_check(foil_rarities.size() == 3, "the foil part can be common, rare or legendary")
-	_check(shop.shop_index() == 0 and shop.price() == ShopScreen.BASE_PRICE, "the first shop sells everything for $%d" % ShopScreen.BASE_PRICE)
+		var roll := shop._roll(i)
+		wild_rarities[roll[2].rarity] = true
+		legendary_elsewhere = legendary_elsewhere or (roll[0] + roll[1]).any(func(u: UpgradeData) -> bool: return u.is_legendary())
+	_check(wild_rarities.size() == 3 and not legendary_elsewhere, "the wild part can be common, rare or legendary; legendaries only turn up there")
+	var drill_bit := shop.find(&"drill_power")
+	_check(shop.shop_index() == 0 and shop.price(drill_bit) == ShopScreen.BASE_PRICE, "a common part costs $%d in the first shop" % ShopScreen.BASE_PRICE)
+	_check(shop.price(shop.find(&"pogo_springs")) == 105 and shop.price(shop.find(&"ejector_seat")) == 140, "rare parts cost x1.5, legendary ones x2")
 	shop.enter(777)
-	var second_price := shop.price()
+	var second_price := shop.price(drill_bit)
 	shop.enter(778)
-	var third_price := shop.price()
+	var third_price := shop.price(drill_bit)
 	shop.enter(hash(first_shop))
-	_check(second_price == 80 and third_price == 90 and shop.price() == ShopScreen.BASE_PRICE, "every new shop is x%s dearer: $%d, %d, %d" % [ShopScreen.PRICE_GROWTH, ShopScreen.BASE_PRICE, second_price, third_price])
+	_check(second_price == 90 and third_price == 110 and shop.price(drill_bit) == ShopScreen.BASE_PRICE, "every new shop is x%s dearer: $%d, %d, %d" % [ShopScreen.PRICE_GROWTH, ShopScreen.BASE_PRICE, second_price, third_price])
 	_check(shop.stock() == stocked, "coming back to a shop shows the stock it had")
 	Run.add_money(1000)
 	var bought: UpgradeData = stocked[-1]
@@ -444,7 +466,7 @@ func _ready() -> void:
 	Run.add_money(5000)
 	var cash := Run.money
 	var power0 := player.stats.get_value(&"drill_power")
-	_check(shop.buy(shop.find(&"drill_power")) and is_equal_approx(player.stats.get_value(&"drill_power"), power0 + 3.0) and Run.money == cash - shop.price(), "Drill Bit: +3 drill power for the shop's price")
+	_check(shop.buy(shop.find(&"drill_power")) and is_equal_approx(player.stats.get_value(&"drill_power"), power0 + 3.0) and Run.money == cash - shop.price(drill_bit), "Drill Bit: +3 drill power for the shop's price")
 	_check(not "drill_speed" in player.stats._base, "no drill speed stat (the game is turn-based)")
 	shop.buy(shop.find(&"fuel_pickup"))
 	player.fuel = 10.0
@@ -525,24 +547,6 @@ func _ready() -> void:
 	shop.buy(shop.find(&"turbo_drill"))
 	_check(player.stats.get_value(&"drill_power") > power_now * 1.9, "Twin-Turbo Drill: double drill power")
 	terrain.set_block(stone, Terrain.Block.DIRT)
-	# Foil.
-	var bit := shop.find(&"drill_power")
-	_check(bit.foil_effect() == [&"drill_power", 1.5, 0.0] and shop.find(&"doom_speakers").foil_effect() == [&"worm_stall", -1.0, 0.0], "foil: +50% of a level by default, or the part's own bonus")
-	shop._foil = shop.find(&"engine_tune")  # a part not maxed by the tests above
-	var foil := shop.foil_part()
-	var foil_level := Run.upgrade_level(foil.id)
-	for part in rares:
-		player.stats.remove_source(StringName("upgrade_" + part.id))
-		Run.upgrades.erase(part.id)
-	foil_level = Run.upgrade_level(foil.id)
-	var effect := foil.foil_effect()
-	var stat_before := player.stats.get_value(effect[0])
-	cash = Run.money
-	_check(shop.buy(foil, true) and Run.money == cash - shop.price(), "foil parts cost the same as the rest")
-	_check(Run.upgrade_level(foil.id) == foil_level + 1 and Run.foils.get(foil.id, 0) == 1 and player.stats.get_value(effect[0]) != stat_before, "a foil part fits a level and its foil bonus (%s)" % foil.id)
-	_check(shop.foil_part() == null and not shop.buy(foil, true) and not shop.buy(bit, true), "the foil part sells once and leaves the shop")
-	player.stats.remove_source(StringName("foil_" + foil.id))
-	Run.foils.clear()
 	# Take the rare parts off again for the tests below.
 	for cell in player.drill_cells(down, Vector2i.DOWN):
 		terrain.set_block(cell, -1 if cell == down else Terrain.Block.DIRT)
@@ -648,6 +652,11 @@ func _ready() -> void:
 		var hop := worm.path[i] - worm.path[i + 1]
 		straight = straight and absi(hop.x) + absi(hop.y) <= 1
 	_check(straight and path_from > 0, "the worm never moves diagonally (%d path cells)" % worm.path.size())
+	_check(Worm.speed_at(0) == 1.0 and Worm.speed_at(Worm.SPEEDUP_ROW) == 1.0 and is_equal_approx(Worm.speed_at(Worm.SPEEDUP_ROW + 150), 2.0), "the worm speeds up exponentially below %d m (x2 every 150 m)" % Worm.SPEEDUP_ROW)
+	var deep_turns := worm.turns
+	worm.on_player_moved(Vector2i(here.x, 330), Vector2i(here.x, 331))
+	worm.head = here + Vector2i(-10 * side, -8)
+	_check(worm.turns - deep_turns == 4, "at 330 m the worm takes 4 turns per move (%d)" % (worm.turns - deep_turns))
 	worm.head = here + Vector2i(-side, -6)
 	worm.turns = 0
 	worm.step_toward(here)

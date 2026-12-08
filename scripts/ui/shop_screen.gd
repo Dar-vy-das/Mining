@@ -3,13 +3,12 @@ extends CanvasLayer
 ## The Crazy Shop: opens when the car enters a shop cave, pauses the game and
 ## sells the car's own parts (UpgradeData, per machine) for run money. Each
 ## shop stocks COMMONS_PER_SHOP common parts, RARES_PER_SHOP rare one-off and
-## one FOIL part of any rarity (legendary parts only turn up there), which
-## fits its foil bonus on top. A shop's stock is rolled from its seed on the
-## first visit and kept; a part bought leaves the shop. Everything in a shop
-## costs the same (price()), and every new shop visited this run is
-## PRICE_GROWTH times dearer than the last, balanced so a shop's price is about
-## half of what digging to the next shop pays (about 2 parts per shop). What you
-## buy lasts for the run only. Wasteland styled: a wobbling title, a shouted
+## one WILD part of any rarity (legendary parts only turn up there, foiled -
+## foil is looks only). A shop's stock is rolled from its seed on the first
+## visit and kept; a part bought leaves the shop. Prices (price()): BASE_PRICE
+## in the first shop, PRICE_GROWTH times more for every new shop visited this
+## run (exponential, so the car falls behind deeper down; parts themselves
+## are linear), times RARITY_PRICE. What you buy lasts for the run only. Wasteland styled: a wobbling title, a shouted
 ## trader line, hazard stripes and scrap panels. Sized so a full shop fits
 ## without scrolling.
 
@@ -19,13 +18,15 @@ signal closed
 const INPUT_DELAY := 0.4
 const COMMONS_PER_SHOP := 3
 const RARES_PER_SHOP := 1
-## Chance weight of each rarity (UpgradeData.Rarity order) for the foil part.
-const FOIL_RARITY_WEIGHT: Array[float] = [6.0, 3.0, 1.0]
-## What every part costs in the first shop.
+## Chance weight of each rarity (UpgradeData.Rarity order) for the wild part.
+const WILD_RARITY_WEIGHT: Array[float] = [5.0, 3.0, 2.0]
+## What a common part costs in the first shop (ore pays roughly $135 by then).
 const BASE_PRICE := 70
 ## Prices multiply by this for every shop visited before (1st shop: x1). Ore
-## pays roughly $135 by the first shop and grows ~12% per 20 m band below.
-const PRICE_GROWTH := 1.12
+## income only grows ~12% per 20 m band, so shops get out of reach.
+const PRICE_GROWTH := 1.25
+## Price factor per rarity (UpgradeData.Rarity order).
+const RARITY_PRICE: Array[float] = [1.0, 1.5, 2.0]
 const W := preload("res://scripts/ui/wasteland.gd")
 ## What the trader shouts when you roll in (one at random).
 const SLOGANS: Array[String] = [
@@ -45,11 +46,11 @@ var _upgrades: Array[UpgradeData] = []
 var _upgrades_for: StringName = &"-"  # machine id _upgrades were loaded for
 var _commons: Array[UpgradeData] = []  # this shop's stock
 var _rares: Array[UpgradeData] = []
-var _foil: UpgradeData                 # this shop's foil part (null: none left)
+var _wild: UpgradeData                 # this shop's wild part (null: none left)
 var _seed := 0                         # this shop's stock seed
-var _stocks := {}                      # stock seed -> [commons, rares, foil] rolled on the first visit
+var _stocks := {}                      # stock seed -> [commons, rares, wild] rolled on the first visit
 var _visits := {}                      # stock seed -> how many shops were visited before it
-var _foil_styles: Array[StyleBoxFlat] = []
+var _foil_styles: Array[StyleBoxFlat] = []  # legendary rows shimmer
 var _rows: VBoxContainer
 var _money: Label
 var _leave: Button
@@ -92,9 +93,9 @@ func stock() -> Array[UpgradeData]:
 	return result.filter(_can_fit)
 
 
-## This shop's foil part, or null once bought (or maxed meanwhile).
-func foil_part() -> UpgradeData:
-	return _foil if _foil and _can_fit(_foil) else null
+## This shop's wild part (any rarity), or null once bought (or maxed meanwhile).
+func wild_part() -> UpgradeData:
+	return _wild if _wild and _can_fit(_wild) else null
 
 
 func _can_fit(data: UpgradeData) -> bool:
@@ -112,7 +113,7 @@ func enter(stock_seed: int) -> void:
 	var rolled: Array = _stocks[stock_seed]
 	_commons.assign(rolled[0])
 	_rares.assign(rolled[1])
-	_foil = rolled[2]
+	_wild = rolled[2]
 
 
 ## Shops visited before this one this run (0 for the first).
@@ -120,31 +121,31 @@ func shop_index() -> int:
 	return _visits.get(_seed, 0)
 
 
-## What every part costs in this shop.
-func price() -> int:
-	return roundi(BASE_PRICE * pow(PRICE_GROWTH, shop_index()) / 5.0) * 5
+## What `data` costs in this shop.
+func price(data: UpgradeData) -> int:
+	return roundi(BASE_PRICE * pow(PRICE_GROWTH, shop_index()) * RARITY_PRICE[data.rarity] / 5.0) * 5
 
 
-## [commons, rares, foil]: parts not maxed / fitted yet, picked at random.
+## [commons, rares, wild]: parts not maxed / fitted yet, picked at random.
 func _roll(stock_seed: int) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = stock_seed
 	var open_parts := upgrades().filter(_can_fit)
 	var commons := _pick(rng, open_parts.filter(func(u: UpgradeData) -> bool: return u.rarity == UpgradeData.Rarity.COMMON), COMMONS_PER_SHOP)
 	var rares := _pick(rng, open_parts.filter(func(u: UpgradeData) -> bool: return u.rarity == UpgradeData.Rarity.RARE), RARES_PER_SHOP)
-	# Foil: a rarity by weight (one with parts left), then a part not stocked here.
+	# Wild: a rarity by weight (one with parts left), then a part not stocked here.
 	var pools: Array = []
 	var weights: Array[float] = []
 	for rarity in UpgradeData.Rarity.values():
 		var pool := open_parts.filter(func(u: UpgradeData) -> bool: return u.rarity == rarity and not commons.has(u) and not rares.has(u))
 		if not pool.is_empty():
 			pools.append(pool)
-			weights.append(FOIL_RARITY_WEIGHT[rarity])
-	var foil: UpgradeData = null
+			weights.append(WILD_RARITY_WEIGHT[rarity])
+	var wild: UpgradeData = null
 	if not pools.is_empty():
 		var pool: Array = pools[WeightedRandom.pick_index(weights, rng)]
-		foil = pool[rng.randi_range(0, pool.size() - 1)]
-	return [commons, rares, foil]
+		wild = pool[rng.randi_range(0, pool.size() - 1)]
+	return [commons, rares, wild]
 
 
 func _pick(rng: RandomNumberGenerator, pool: Array, count: int) -> Array[UpgradeData]:
@@ -177,26 +178,22 @@ func close() -> void:
 	closed.emit()
 
 
-## Buys the next level of a part for this shop's price (any of the car's
-## parts, stocked here or not; a stocked one leaves the shop). `foil`: this
-## shop's foil part, with its foil bonus. Returns false if maxed, not the
-## foil part, or too expensive.
-func buy(data: UpgradeData, foil := false) -> bool:
-	if not _can_fit(data) or (foil and data != foil_part()) or not Run.spend_money(price()):
+## Buys the next level of a part at this shop's price (any of the car's
+## parts, stocked here or not; a stocked one leaves the shop). Returns false
+## if maxed or too expensive.
+func buy(data: UpgradeData) -> bool:
+	if not _can_fit(data) or not Run.spend_money(price(data)):
 		return false
 	Run.upgrades[data.id] = Run.upgrade_level(data.id) + 1
 	player.apply_upgrade(data)
 	var rolled: Array = _stocks.get(_seed, [[], [], null])
-	if foil:
-		Run.foils[data.id] = Run.foils.get(data.id, 0) + 1
-		player.apply_foil(data)
+	(rolled[0] as Array).erase(data)
+	(rolled[1] as Array).erase(data)
+	_commons.erase(data)
+	_rares.erase(data)
+	if data == rolled[2]:
 		rolled[2] = null
-		_foil = null
-	else:
-		(rolled[0] as Array).erase(data)
-		(rolled[1] as Array).erase(data)
-		_commons.erase(data)
-		_rares.erase(data)
+		_wild = null
 	if visible:
 		_refresh()
 	return true
@@ -215,8 +212,8 @@ func _refresh() -> void:
 		_rows.remove_child(child)
 		child.queue_free()
 	_foil_styles.clear()
-	if foil_part():
-		_rows.add_child(_make_row(foil_part(), true))
+	if wild_part():
+		_rows.add_child(_make_row(wild_part()))
 	for data in stock():
 		_rows.add_child(_make_row(data))
 	if _rows.get_child_count() == 0:
@@ -236,9 +233,11 @@ func _set_enabled(enabled: bool) -> void:
 		button.disabled = not enabled or not row.get_meta(&"affordable")
 
 
-func _make_row(data: UpgradeData, foil := false) -> PanelContainer:
+## A legendary part is foiled: its border shimmers through every colour.
+func _make_row(data: UpgradeData) -> PanelContainer:
 	var level := Run.upgrade_level(data.id)
-	var cost := price()
+	var foil := data.is_legendary()
+	var cost := price(data)
 	var row := PanelContainer.new()
 	var accent := data.rarity_color() if data.is_rare() else data.color.darkened(0.25)
 	var bg: Color = [W.OIL.lightened(0.04), Color(0.04, 0.12, 0.13), Color(0.15, 0.09, 0.02)][data.rarity]
@@ -265,19 +264,13 @@ func _make_row(data: UpgradeData, foil := false) -> PanelContainer:
 	if data.is_rare():
 		pips.text = "%s%s PART" % ["FOIL " if foil else "", data.rarity_name()]
 	else:
-		pips.text = "%sLV %d/%d    %s" % ["FOIL · " if foil else "", level, data.max_level(), _effect_text(data, level, foil)]
+		pips.text = "LV %d/%d    %s" % [level, data.max_level(), _effect_text(data, level)]
 	info.add_child(W.text(pips, 20, data.rarity_color() if data.is_rare() else data.color))
 	var desc := Label.new()
 	desc.text = data.description
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc.custom_minimum_size.x = 400
 	info.add_child(W.text(desc, 19, W.SAND.darkened(0.1)))
-	if foil:
-		var bonus := Label.new()
-		bonus.text = "FOIL BONUS: " + data.foil_text()
-		bonus.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		bonus.custom_minimum_size.x = 400
-		info.add_child(W.text(bonus, 20, W.NEON))
 
 	var button := Button.new()
 	button.custom_minimum_size = Vector2(130, 76)
@@ -285,24 +278,21 @@ func _make_row(data: UpgradeData, foil := false) -> PanelContainer:
 	button.text = "$%d" % cost
 	var color: Color = [Color(0.3, 0.5, 0.15), Color(0.15, 0.45, 0.5), Color(0.6, 0.4, 0.08)][data.rarity]
 	W.button(button, W.NEON.darkened(0.35) if foil else color, 28)
-	button.pressed.connect(func() -> void: buy(data, foil))
+	button.pressed.connect(func() -> void: buy(data))
 	hbox.add_child(button)
 	row.set_meta(&"buy", button)
 	row.set_meta(&"affordable", cost <= Run.money)
 	return row
 
 
-## "now → next" for the upgraded stat, e.g. "10 → 13" (foil bonus included).
-func _effect_text(data: UpgradeData, level: int, foil := false) -> String:
+## "now → next" for the upgraded stat, e.g. "10 → 13".
+func _effect_text(data: UpgradeData, level: int) -> String:
 	if player == null:
 		return ""
 	var now := player.stats.get_value(data.stat)
 	if data.is_maxed(level):
 		return _fmt(data, now)
 	player.stats.add_modifier(data.stat, data.add, data.mult, &"shop_preview")
-	if foil:
-		var effect := data.foil_effect()
-		player.stats.add_modifier(effect[0], effect[1], effect[2], &"shop_preview")
 	var next := player.stats.get_value(data.stat)
 	player.stats.remove_source(&"shop_preview")
 	return "%s → %s" % [_fmt(data, now), _fmt(data, next)]

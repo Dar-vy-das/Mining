@@ -38,6 +38,7 @@ enum Block {
 	TOPAZ, EMERALD, SAPPHIRE, BLACK_OPAL,
 	COAL, COPPER, IRON, SILVER, GOLD, PLATINUM,
 	ARTIFACT,
+	BASALT, OBSIDIAN,
 }
 
 const BLOCK_SIZE := 80
@@ -71,6 +72,12 @@ const SHOP_SPACING := 20
 const SHOP_SEGMENT := 24
 const SHOP_HALF_WIDTH := 1
 const SHOP_HEIGHT := 2
+
+## Blocks get exponentially tougher with depth: health x HEALTH_GROWTH for
+## every HEALTH_BAND rows (the first band x1). Drill upgrades only add
+## linearly, so deep down the car slows to a crawl (fuel caches scale too).
+const HEALTH_GROWTH := 1.15
+const HEALTH_BAND := 50
 
 ## Per-block data, keyed by Block.
 ##   health: drill hits (of 1 damage) to break it; each hit costs fuel. <= 0: unbreakable.  material: soil / rock / crystal / ore (per-material stats).
@@ -113,6 +120,9 @@ const BLOCK_DATA := {
 			"item": &"platinum", "ore": Color(0.78, 0.92, 0.97)},
 	Block.ARTIFACT: {"color": Color(0.36, 0.33, 0.3), "health": 8, "material": &"rock",
 			"artifact": true},
+	# Tough deep rock: basalt from Deep Rock down, obsidian from the Magma Belt.
+	Block.BASALT: {"color": Color(0.24, 0.24, 0.27), "health": 24, "material": &"rock"},
+	Block.OBSIDIAN: {"color": Color(0.13, 0.08, 0.18), "health": 36, "material": &"rock"},
 }
 
 ## Rows of solid rock above row 0 (the top of the world). Multiple of CHUNK_SIZE.
@@ -289,10 +299,16 @@ func is_diggable(cell: Vector2i) -> bool:
 	return health(cell) > 0
 
 
-## Health of the block at cell: damage needed to break it (0 if not diggable).
+## Health of the block at cell: damage needed to break it (0 if not
+## diggable), its base health times toughness() at its row.
 func health(cell: Vector2i) -> int:
 	var block := get_block(cell)
-	return 0 if block == -1 else BLOCK_DATA[block].health
+	return 0 if block == -1 else ceili(BLOCK_DATA[block].health * toughness(cell.y))
+
+
+## Block health multiplier at a row (exponential in depth, see HEALTH_GROWTH).
+static func toughness(row: int) -> float:
+	return pow(HEALTH_GROWTH, floori(maxi(row, 0) / float(HEALTH_BAND)))
 
 
 ## Depth in metres (blocks below the surface) at a world position.
@@ -551,7 +567,7 @@ func is_fuel_cache(cell: Vector2i) -> bool:
 ## Fuel given by the cache at `row`: enough to dig FUEL_MAX_GAP blocks of the
 ## hardest rock that can appear before the next cache, plus FUEL_MARGIN.
 func fuel_amount(row: int) -> float:
-	var hardest := _hardest_block(row, row + FUEL_MAX_GAP)
+	var hardest := _hardest_block(row, row + FUEL_MAX_GAP) * toughness(row + FUEL_MAX_GAP)
 	return maxf(30.0, ceilf(FUEL_MAX_GAP * hardest * FUEL_MARGIN / 5.0) * 5.0)
 
 
@@ -666,6 +682,17 @@ func _build_placeholder_tileset() -> TileSet:
 				_fill_diamond(image, Vector2i(ox + 40, 42), 7, Color(0.9, 0.1, 0.15))
 				image.fill_rect(Rect2i(ox + 37, 38, 3, 3), Color.WHITE)
 				image.fill_rect(Rect2i(ox + 36, 12, 8, 8), Color(1.0, 0.78, 0.2))
+			Block.BASALT:
+				# Hexagonal column joints.
+				for k in 3:
+					image.fill_rect(Rect2i(ox + 6 + k * 26, 4, 3, BLOCK_SIZE - 8), base.darkened(0.4))
+				image.fill_rect(Rect2i(ox + 4, 38, BLOCK_SIZE - 8, 3), base.darkened(0.4))
+			Block.OBSIDIAN:
+				# Glassy shards with a purple shine.
+				_fill_diamond(image, Vector2i(ox + 26, 28), 12, base.lightened(0.25))
+				_fill_diamond(image, Vector2i(ox + 54, 52), 10, base.lightened(0.2))
+				image.fill_rect(Rect2i(ox + 22, 22, 4, 4), Color(0.75, 0.6, 1.0))
+				image.fill_rect(Rect2i(ox + 51, 47, 3, 3), Color(0.75, 0.6, 1.0))
 			Block.BEDROCK:
 				for i in 6:
 					var q := Vector2i(rng.randi_range(6, BLOCK_SIZE - 26), rng.randi_range(6, BLOCK_SIZE - 26))
