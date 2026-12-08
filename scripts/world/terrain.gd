@@ -540,6 +540,26 @@ func _shop_rect_for(cell: Vector2i) -> Rect2i:
 	return _shop_cache[key]
 
 
+## The open interior of the shop cave nearest to `cell` (generated yet or
+## not, not eaten or pruned), or an empty Rect2i if none is near.
+func nearest_shop(cell: Vector2i) -> Rect2i:
+	var band := floori((cell.y - SHOP_FIRST_ROW) / float(SHOP_SPACING))
+	var segment := floori((cell.x - _segment_origin()) / float(SHOP_SEGMENT))
+	var best := Rect2i()
+	var best_distance := INF
+	for b in range(maxi(band - 2, 0), maxi(band + 3, 1)):
+		for s in range(segment - 2, segment + 3):
+			var probe := Vector2i(_segment_origin() + s * SHOP_SEGMENT, SHOP_FIRST_ROW + b * SHOP_SPACING)
+			var rect := _shop_rect_for(probe)
+			if not rect.has_area() or _eaten_shops.has(rect) or rect.position.y < _pruned_to:
+				continue
+			var distance := Vector2(rect.get_center() - cell).length()
+			if distance < best_distance:
+				best_distance = distance
+				best = rect
+	return best
+
+
 ## Left edge of shop segment 0: fuel columns sit FUEL_COLUMN_SPACING / 2 in
 ## from each segment's edges, so a shop never straddles two segments.
 func _segment_origin() -> int:

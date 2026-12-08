@@ -35,6 +35,7 @@ const SPEEDS: Array[float] = [1.0, 2.0, 4.0, 0.25, 0.5]
 @onready var _player: Player = $Player
 @onready var _break_fx: BreakFx = $BreakFx
 @onready var _drops: Drops = $Drops
+@onready var _compass: Compass = $Compass
 @onready var _camera: Camera2D = $Player/Camera2D
 @onready var _artifacts: ArtifactManager = $Artifacts
 @onready var _hud = $HUD
@@ -73,6 +74,7 @@ func _ready() -> void:
 	_break_fx.setup(_terrain)
 	_drops.setup(_terrain, _player)
 	_drops.collected.connect(_on_drop_collected)
+	_compass.setup(_terrain, _player, _artifacts)
 	_shop.player = _player
 	_hud.bind(_player, _worm, _artifacts)
 	_player.ejected.connect(_on_ejected)

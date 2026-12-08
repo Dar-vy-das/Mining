@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"gold_sniffer"
+display_name = "Gold Sniffer"
+description = "A gold arrow points to the nearest gold ore within 8 blocks per level."
+order = 9
+color = Color(1, 0.82, 0.2, 1)
+rarity = 0
+stat = &"gold_finder"
+add = 8.0
+mult = 0.0
+levels = 3

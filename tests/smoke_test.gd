@@ -479,10 +479,10 @@ func _ready() -> void:
 	var rares := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_rare())
 	var legendaries := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_legendary())
 	var common_ids := commons.map(func(u: UpgradeData) -> StringName: return u.id)
-	_check(common_ids == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup", &"shock_absorbers", &"fuel_injector", &"magnet", &"cargo_rack"], "Basic's common parts: %s" % str(common_ids))
+	_check(common_ids == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup", &"shock_absorbers", &"fuel_injector", &"magnet", &"cargo_rack", &"gold_sniffer"], "Basic's common parts: %s" % str(common_ids))
 	var legendary_ids := legendaries.map(func(u: UpgradeData) -> StringName: return u.id)
-	_check(rares.filter(func(u: UpgradeData) -> bool: return not u.is_legendary()).map(func(u: UpgradeData) -> StringName: return u.id) == [&"pogo_springs", &"chainsaw_wheels"] and rares.size() == 9 and legendary_ids == [&"long_drill", &"wide_drill", &"ejector_seat", &"flamethrower_drill", &"turbo_drill", &"helicopter_wings", &"roof_drill"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1),
-			"Basic has 2 rare and 7 legendary one-off parts (Long and Wide Drill legendary)")
+	_check(rares.filter(func(u: UpgradeData) -> bool: return not u.is_legendary()).map(func(u: UpgradeData) -> StringName: return u.id) == [&"pogo_springs", &"chainsaw_wheels", &"shop_compass"] and rares.size() == 11 and legendary_ids == [&"long_drill", &"wide_drill", &"ejector_seat", &"flamethrower_drill", &"turbo_drill", &"helicopter_wings", &"roof_drill", &"relic_dowser"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1),
+			"Basic has 3 rare and 8 legendary one-off parts (Long and Wide Drill legendary)")
 	_check(UpgradeData.load_for(&"no_such_machine").is_empty(), "parts are per machine (a machine without a parts folder has none)")
 	var first_shop := shallowest
 	Run.take_inventory()
@@ -587,6 +587,26 @@ func _ready() -> void:
 	_check(all_hit, "one drill hit damages all 6 blocks")
 	shop.buy(shop.find(&"pogo_springs"))
 	_check(player.stats.get_value(&"fall_damage") <= 0.0, "Pogo Springs: no fall damage")
+	# Compass parts: arrows to the nearest shop, relic and gold ore.
+	var compass: Compass = game.get_node("Compass")
+	_check(compass.targets().is_empty(), "no compass arrows without the parts")
+	player.stats.add_modifier(&"shop_compass", 1.0, 0.0, &"test_compass")
+	player.stats.add_modifier(&"relic_compass", 1.0, 0.0, &"test_compass")
+	player.stats.add_modifier(&"gold_finder", 8.0, 0.0, &"test_compass")
+	var at_cell := terrain.cell_at(player.global_position)
+	var gold_cell := at_cell + Vector2i(3, 2)
+	terrain.set_block(gold_cell, Terrain.Block.GOLD)
+	var aims: Dictionary = compass.targets()
+	var shop_rect := terrain.nearest_shop(at_cell)
+	_check(aims.has("shop") and shop_rect.has_area() and shop_rect.has_point(terrain.cell_at(aims.shop)), "Trader's Compass points at the nearest shop")
+	var relic_ok: bool = aims.has("relic") and artifacts.blocks.has(terrain.cell_at(aims.relic))
+	for relic: Vector2i in artifacts.blocks:
+		relic_ok = relic_ok and Vector2(relic - at_cell).length() >= Vector2(terrain.cell_at(aims.relic) - at_cell).length() - 0.01
+	_check(relic_ok, "Relic Dowser points at the nearest relic block")
+	_check(aims.has("gold") and terrain.cell_at(aims.gold) == gold_cell, "Gold Sniffer points at gold ore in range")
+	terrain.set_block(gold_cell, Terrain.Block.STONE)
+	_check(not compass.targets().has("gold"), "... and not when there is none")
+	player.stats.remove_source(&"test_compass")
 	var no_worm_parts := basic_parts.all(func(u: UpgradeData) -> bool: return not String(u.stat).contains("worm") and u.stat != &"move_speed")
 	_check(no_worm_parts and not "stall_every" in worm, "no part affects the worm or driving speed")
 	var rolled_rare: Array = shop._roll(1)[1]

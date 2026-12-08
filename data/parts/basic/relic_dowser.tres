@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"relic_dowser"
+display_name = "Relic Dowser"
+description = "A forked dowsing rod on the bonnet: an arrow points to the nearest relic."
+order = 25
+color = Color(1, 0.72, 0.15, 1)
+rarity = 2
+stat = &"relic_compass"
+add = 1.0
+mult = 0.0
+levels = 1

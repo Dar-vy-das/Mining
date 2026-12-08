@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"shop_compass"
+display_name = "Trader's Compass"
+description = "A cracked brass compass on the dash: a pink arrow points to the nearest shop."
+order = 15
+color = Color(0.3, 1, 0.95, 1)
+rarity = 1
+stat = &"shop_compass"
+add = 1.0
+mult = 0.0
+levels = 1

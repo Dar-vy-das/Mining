@@ -796,7 +796,7 @@ func _idol_scale(c: Color) -> void:
 		if side < 0.0:
 			_gem(pan + Vector2(-4, -8), 8.0, Color(0.3, 0.9, 0.5))
 			var pop := fposmod(_time * 0.6, 1.0)
-			if pop < 0.5:
+			if pop > 0.05 and pop < 0.5:  # (a zero-size gem can't be drawn)
 				_gem(pan + Vector2(8, -8 - pop * 6.0), 6.0 * minf(1.0, pop * 6.0), Color(0.3, 0.9, 0.5))
 		else:
 			_disc(pan + Vector2(0, -7), 8.0, BONE)
