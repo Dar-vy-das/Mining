@@ -415,6 +415,10 @@ func drill_damage(cell: Vector2i) -> float:
 	var power := stats.get_value(&"drill_power")
 	if material:
 		power += stats.get_value(StringName("dig_" + material))
+		# Ores and gems also get the bonus of the rock / soil they sit in.
+		var host: StringName = Terrain.BLOCK_DATA[terrain.get_block(cell)].get("host", &"")
+		if host:
+			power += stats.get_value(StringName("dig_" + host))
 	return maxf(1.0, power) / 10.0
 
 

@@ -372,7 +372,8 @@ func _ready() -> void:
 	terrain.set_block(probe, Terrain.Block.RUBY)
 	money_before = Run.money
 	terrain.remove_block(probe, &"skill")
-	_check(drops.count() == 1 and Run.money == money_before, "a mined ore drops as a pickup and pays nothing yet")
+	_check(drops.count() == 1 and Run.money == money_before + roundi(Artifacts.ROCK_MONEY), "a mined ore drops as a pickup; only the Rock Crusher pays (ruby sits in rock: +$%d)" % Artifacts.ROCK_MONEY)
+	money_before = Run.money
 	drops.collect_all()
 	_check(Run.inventory == {&"ruby": 1} and Run.money == money_before, "picking it up puts it in the inventory (still no money)")
 	shop.sell_all()
@@ -395,12 +396,19 @@ func _ready() -> void:
 	_check(drops.count() == 3, "... an unlucky one just one")
 	player.stats.remove_source(&"test_idol")
 	drops._drops.clear()
+	money_before += roundi(Artifacts.ROCK_MONEY) + 2 * roundi(Artifacts.SOIL_MONEY)  # gold in rock, two quartz in dirt
 	_check(Run.money - money_before == roundi(50 * 2.0 * 2.0 * 1.5 * 1.5), "Basic: gold pays 50 x2 (machine) x2 (Gold Spiked Helmet) x1.5 x1.5 = $450 (got $%d)" % (Run.money - money_before))
 	money_before = Run.money
 	for b in [Terrain.Block.DIRT, Terrain.Block.STONE, Terrain.Block.GRANITE, Terrain.Block.CLAY]:
 		terrain.set_block(probe, b)
 		terrain.remove_block(probe, &"skill")
 	_check(Run.money == money_before + 2 * roundi(Artifacts.SOIL_MONEY) + 2 * roundi(Artifacts.ROCK_MONEY), "with Gravedigger Shovel and Rock Crusher, dirt and clay pay $%d, stone and granite $%d" % [Artifacts.SOIL_MONEY, Artifacts.ROCK_MONEY])
+	money_before = Run.money
+	for b in [Terrain.Block.COAL, Terrain.Block.QUARTZ]:
+		terrain.set_block(probe, b)
+		terrain.remove_block(probe, &"skill")
+	_check(Run.money == money_before + roundi(Artifacts.ROCK_MONEY) + roundi(Artifacts.SOIL_MONEY), "ore in stone pays the Rock Crusher, a gem in dirt the Gravedigger Shovel")
+	drops._drops.clear()
 	player.stats.remove_source(&"test_luck")
 	# No luck from here on, so money sums stay exact (Lucky Dice is owned).
 	player.stats.add_modifier(&"lucky_chance", -1.0, 0.0, &"test_no_luck")

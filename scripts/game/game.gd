@@ -175,9 +175,11 @@ func _on_block_dug(payload: Dictionary) -> void:
 		Fx.burst(self, at, 30.0, data.ore)
 	if data.has("artifact"):
 		_collect_artifact(at, _artifacts.take(payload.cell))
-	elif not data.has("item") and payload.block != Terrain.Block.FUEL:
-		# Plain dirt and rock pay only with a relic (money_per_<material>).
-		var pay := roundi(stats.get_value(StringName("money_per_" + data.material)))
+	elif payload.block != Terrain.Block.FUEL:
+		# The ground pays only with a relic (money_per_<material>): ores and
+		# gems count as the soil / rock they sit in (their host).
+		var ground: StringName = data.get("host", data.material)
+		var pay := roundi(stats.get_value(StringName("money_per_" + ground)))
 		if pay > 0:
 			Run.add_money(pay)
 			Fx.float_text(self, at, "+$%d" % pay, Color(0.5, 1, 0.55), 22)

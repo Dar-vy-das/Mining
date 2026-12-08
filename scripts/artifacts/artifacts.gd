@@ -69,11 +69,11 @@ static func all() -> Array[ArtifactData]:
 				R.COMMON, F.GOLDEN_NOZZLE, Color(1.0, 0.8, 0.25), &"fuel_money", 0.0)
 		nozzle.add = FUEL_MONEY
 		_all.append(nozzle)
-		var shovel := ArtifactData.new(&"gravedigger_shovel", "Gravedigger Shovel", "+$%d for every dirt or clay block." % SOIL_MONEY,
+		var shovel := ArtifactData.new(&"gravedigger_shovel", "Gravedigger Shovel", "+$%d for every dirt or clay block (ore and gems in it too)." % SOIL_MONEY,
 				R.COMMON, F.GRAVEDIGGER_SHOVEL, Color(0.55, 0.36, 0.2), &"money_per_soil", 0.0)
 		shovel.add = SOIL_MONEY
 		_all.append(shovel)
-		var crusher := ArtifactData.new(&"rock_crusher", "Rock Crusher", "+$%d for every stone or granite block." % ROCK_MONEY,
+		var crusher := ArtifactData.new(&"rock_crusher", "Rock Crusher", "+$%d for every rock block (ore and gems in rock too)." % ROCK_MONEY,
 				R.RARE, F.ROCK_CRUSHER, Color(0.45, 0.45, 0.48), &"money_per_rock", 0.0)
 		crusher.add = ROCK_MONEY
 		_all.append(crusher)
