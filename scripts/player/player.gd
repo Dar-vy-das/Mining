@@ -50,6 +50,7 @@ var stats := StatBlock.new({
 	&"worm_stall": 0.0,    # the worm skips every Nth turn, 0 = never (Doom Speakers part)
 	&"extra_life": 0.0,    # deaths the car survives once each (Ejector Seat part)
 	&"roof_drill": 0.0,    # 1+: holding fly_up under a ceiling drills it (Roof Drill part)
+	&"magnet_range": 0.0,  # blocks around the car dropped ore / gems fly in from (Magnet part)
 	&"wheel_saw": 0.0,     # share of drill damage the wheels deal to the floor while driving (Chainsaw Wheels part)
 	&"fly_speed": 0.0,     # climb speed while holding fly_up, 0 = can't fly (Helicopter Wings part)
 	&"fuel_pickup": 0.0,   # extra fuel from every fuel can (shop upgrade)

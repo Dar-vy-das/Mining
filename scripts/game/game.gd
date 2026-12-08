@@ -34,6 +34,7 @@ const SPEEDS: Array[float] = [1.0, 2.0, 4.0, 0.25, 0.5]
 @onready var _worm: Worm = $Worm
 @onready var _player: Player = $Player
 @onready var _break_fx: BreakFx = $BreakFx
+@onready var _drops: Drops = $Drops
 @onready var _camera: Camera2D = $Player/Camera2D
 @onready var _artifacts: ArtifactManager = $Artifacts
 @onready var _hud = $HUD
@@ -70,6 +71,8 @@ func _ready() -> void:
 	_worm.start(_terrain, _player_cell)
 	# After the worm's starting tunnel, so carving it throws no debris.
 	_break_fx.setup(_terrain)
+	_drops.setup(_terrain, _player)
+	_drops.collected.connect(_on_drop_collected)
 	_shop.player = _player
 	_worm.stalled.connect(func() -> void:
 		Fx.float_text(self, _terrain.cell_center(_worm.head), "♪ ♫ ♪", Color(1, 0.25, 0.6), 40))
@@ -114,6 +117,9 @@ func _physics_process(_delta: float) -> void:
 			_worm.on_player_moved(_player_cell, cell)
 		_player_cell = cell
 	_terrain.prune_above(mini(cell.y, _worm.head.y) - ceili(KEEP_BEHIND * view_scale))
+	# The worm eats the drops its head passes over.
+	var head_half := (Worm.HEAD_RADIUS + 0.5) * Terrain.BLOCK_SIZE
+	_drops.eat_in(Rect2(_terrain.cell_center(_worm.head) - Vector2.ONE * head_half, Vector2.ONE * head_half * 2.0))
 	if _worm.has_caught(cell) and not _player.god_mode:
 		_player.die("Eaten by the worm")
 		return
@@ -179,12 +185,19 @@ func _on_block_dug(payload: Dictionary) -> void:
 			Run.add_money(pay)
 			Fx.float_text(self, at, "+$%d" % pay, Color(0.5, 1, 0.55), 22)
 	if data.has("item"):
-		var value := Items.value_of(data.item, stats)
-		Run.add_money(value)
-		Fx.float_text(self, at, "+$%d" % value, Color(0.5, 1, 0.55))
-		Fx.float_text(self, at + Vector2(0, -42), Items.display_name(data.item), _readable(Items.color(data.item)), 28)
+		# Ores and crystals drop as pickups; they pay when collected.
+		_drops.spawn(data.item, at)
 		if data.has("gem"):
 			Fx.burst(self, at, 40.0, data.gem)
+
+
+## A dropped ore / crystal was picked up: it pays its value (with the
+## bonuses owned at pickup time).
+func _on_drop_collected(item: StringName, at: Vector2) -> void:
+	var value := Items.value_of(item, _player.stats)
+	Run.add_money(value)
+	Fx.float_text(self, at, "+$%d" % value, Color(0.5, 1, 0.55))
+	Fx.float_text(self, at + Vector2(0, -42), Items.display_name(item), _readable(Items.color(item)), 28)
 
 
 ## Grants the artifact a dug block held and reveals it; a plain relic

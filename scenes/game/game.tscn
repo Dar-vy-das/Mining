@@ -13,6 +13,7 @@
 [ext_resource type="Script" path="res://scripts/ui/shop_screen.gd" id="11_shop_screen"]
 [ext_resource type="Script" path="res://scripts/fx/break_fx.gd" id="12_break_fx"]
 [ext_resource type="Script" path="res://scripts/world/relic_blocks.gd" id="13_relic_blocks"]
+[ext_resource type="Script" path="res://scripts/world/drops.gd" id="14_drops"]
 
 [node name="Game" type="Node2D"]
 script = ExtResource("1_game")
@@ -28,6 +29,9 @@ script = ExtResource("9_dig_edges")
 
 [node name="Shops" type="Node2D" parent="."]
 script = ExtResource("10_shops")
+
+[node name="Drops" type="Node2D" parent="."]
+script = ExtResource("14_drops")
 
 [node name="Player" parent="." instance=ExtResource("4_player")]
 

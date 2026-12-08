@@ -364,13 +364,17 @@ func _ready() -> void:
 	_check(Run.money - money_before == Artifacts.LUCKY_MONEY + roundi(Artifacts.SOIL_MONEY), "Lucky Dice: a lucky block pays $%d (+ the shovel's $%d)" % [Artifacts.LUCKY_MONEY, Artifacts.SOIL_MONEY])
 	player.stats.remove_source(&"test_luck")
 	player.stats.add_modifier(&"lucky_chance", -1.0, 0.0, &"test_luck")
+	var drops: Drops = game.get_node("Drops")
 	terrain.set_block(probe, Terrain.Block.RUBY)
 	money_before = Run.money
 	terrain.remove_block(probe, &"skill")
+	_check(drops.count() == 1 and Run.money == money_before, "a mined ore drops as a pickup and pays nothing yet")
+	drops.collect_all()
 	_check(Run.money - money_before == roundi(100 * 2.0 * 1.5 * 1.5), "ruby pays 100 x2 (Ruby Steering Wheel) x1.5 (Crystal Fuel Can) x1.5 (Molten Blower) = $450 (got $%d)" % (Run.money - money_before))
 	money_before = Run.money
 	terrain.set_block(probe, Terrain.Block.GOLD)
 	terrain.remove_block(probe, &"skill")
+	drops.collect_all()
 	_check(Run.money - money_before == roundi(50 * 2.0 * 2.0 * 1.5 * 1.5), "Basic: gold pays 50 x2 (machine) x2 (Gold Spiked Helmet) x1.5 x1.5 = $450 (got $%d)" % (Run.money - money_before))
 	money_before = Run.money
 	for b in [Terrain.Block.DIRT, Terrain.Block.STONE, Terrain.Block.GRANITE, Terrain.Block.CLAY]:
@@ -378,6 +382,30 @@ func _ready() -> void:
 		terrain.remove_block(probe, &"skill")
 	_check(Run.money == money_before + 2 * roundi(Artifacts.SOIL_MONEY) + 2 * roundi(Artifacts.ROCK_MONEY), "with Gravedigger Shovel and Rock Crusher, dirt and clay pay $%d, stone and granite $%d" % [Artifacts.SOIL_MONEY, Artifacts.ROCK_MONEY])
 	player.stats.remove_source(&"test_luck")
+	# No luck from here on, so money sums stay exact (Lucky Dice is owned).
+	player.stats.add_modifier(&"lucky_chance", -1.0, 0.0, &"test_no_luck")
+	# Drops: fall and rest on the ground, picked up by touching the car,
+	# pulled in from range by the Magnet.
+	var car_cell := terrain.cell_at(player.global_position)
+	var far_cell := car_cell + Vector2i(3, 0)
+	for x in range(car_cell.x + 1, car_cell.x + 5):
+		terrain.set_block(Vector2i(x, car_cell.y), -1)
+		terrain.set_block(Vector2i(x, car_cell.y + 1), Terrain.Block.STONE)
+	drops.spawn(&"gold", terrain.cell_center(far_cell))
+	await _frames(60)
+	var rest_y := terrain.cell_center(far_cell).y + Terrain.BLOCK_SIZE / 2.0 - Drops.RADIUS
+	_check(drops.count() == 1 and absf(drops._drops[0].pos.y - rest_y) < 2.0, "a drop falls and rests on the floor 3 blocks away")
+	money_before = Run.money
+	player.stats.add_modifier(&"magnet_range", 3.0, 0.0, &"test_magnet")
+	await _frames(40)
+	_check(drops.count() == 0 and Run.money > money_before, "the Magnet (3 levels) pulls it in from 3 blocks and it pays on pickup")
+	player.stats.remove_source(&"test_magnet")
+	drops.spawn(&"gold", terrain.cell_center(car_cell) + Vector2(0, -10))
+	await _frames(30)
+	_check(drops.count() == 0, "touching a drop picks it up")
+	drops.spawn(&"gold", terrain.cell_center(worm.head))
+	await _frames(2)
+	_check(drops.count() == 0, "the worm eats drops its head passes over")
 	terrain.set_block(probe, Terrain.Block.STONE)
 	var rock_before := player.drill_damage(probe)
 	player.stats.add_modifier(&"dig_rock", 5.0, 0.0, &"test")
@@ -424,7 +452,7 @@ func _ready() -> void:
 	var rares := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_rare())
 	var legendaries := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_legendary())
 	var common_ids := commons.map(func(u: UpgradeData) -> StringName: return u.id)
-	_check(common_ids == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup", &"shock_absorbers", &"engine_tune", &"fuel_injector"], "Basic's common parts: %s" % str(common_ids))
+	_check(common_ids == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup", &"shock_absorbers", &"engine_tune", &"fuel_injector", &"magnet"], "Basic's common parts: %s" % str(common_ids))
 	var legendary_ids := legendaries.map(func(u: UpgradeData) -> StringName: return u.id)
 	_check(rares.filter(func(u: UpgradeData) -> bool: return not u.is_legendary()).map(func(u: UpgradeData) -> StringName: return u.id) == [&"pogo_springs", &"doom_speakers", &"chainsaw_wheels"] and rares.size() == 10 and legendary_ids == [&"long_drill", &"wide_drill", &"ejector_seat", &"flamethrower_drill", &"turbo_drill", &"helicopter_wings", &"roof_drill"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1),
 			"Basic has 3 rare and 7 legendary one-off parts (Long and Wide Drill legendary)")
