@@ -369,6 +369,7 @@ func _ready() -> void:
 	var drops: Drops = game.get_node("Drops")
 	drops._drops.clear()  # ore dug by earlier steps may be lying around or carried
 	Run.take_inventory()
+	player.stats.add_modifier(&"gem_double", -1.0, 0.0, &"test_no_idol")  # Idol Scale is owned: no second gem here
 	terrain.set_block(probe, Terrain.Block.RUBY)
 	money_before = Run.money
 	terrain.remove_block(probe, &"skill")
@@ -385,6 +386,7 @@ func _ready() -> void:
 	var gold_sale := shop.sell_all()
 	_check(gold_sale.size() == 1 and gold_sale[0].count == 1 and Run.cargo_count() == 0, "selling empties the inventory")
 	# Idol Scale: a crystal can drop a second gem.
+	player.stats.remove_source(&"test_no_idol")
 	player.stats.add_modifier(&"gem_double", 1.0, 0.0, &"test_idol")
 	terrain.set_block(probe, Terrain.Block.QUARTZ)
 	terrain.remove_block(probe, &"skill")
@@ -482,6 +484,31 @@ func _ready() -> void:
 			shallowest = rect
 	_check(shallowest.position.y >= 30, "no shop before 30 m (first at %d m)" % shallowest.position.y)
 	_check(shops_ok, "a shop cave every %d m in every %d columns, on fuel columns, open inside with a diggable floor (%d in 48 x 720 m)" % [Terrain.SHOP_SPACING, Terrain.SHOP_SEGMENT, in_strip.size()])
+	# All-Seeing Eyes: an eye stone in the floor of an open 3 x 2 pocket.
+	var eyes: Array[Vector2i] = []
+	var eyes_ok := true
+	for y in range(0, 720):
+		for x in range(strip_x, strip_x + 48):
+			var cell := Vector2i(x, y)
+			if terrain.get_block(cell) != Terrain.Block.EYE:
+				continue
+			eyes.append(cell)
+			eyes_ok = eyes_ok and not terrain.is_diggable(cell) and y >= Terrain.EYE_MIN_ROW
+			for dx in range(-1, 2):
+				eyes_ok = eyes_ok and not terrain.is_fuel_column(x + dx) and terrain.shop_at(cell + Vector2i(dx, -1)) == -1
+				for dy in range(1, 3):
+					eyes_ok = eyes_ok and (not terrain.has_block(cell + Vector2i(dx, -dy)) or terrain.get_block(cell + Vector2i(dx, -dy)) == Terrain.Block.ARTIFACT)
+	_check(eyes.size() >= 10 and eyes_ok, "All-Seeing Eyes: unbreakable eye stones under open pockets, never in fuel columns or shops (%d in 48 x 720 m)" % eyes.size())
+	var eye_camera: Camera2D = game.get_node("Player/Camera2D")
+	var eye: Vector2i = eyes[0]
+	player.global_position = terrain.cell_center(eye + Vector2i.UP)
+	player.velocity = Vector2.ZERO
+	await _frames(90)
+	var eye_zoom := eye_camera.zoom.x
+	player.global_position = terrain.cell_center(eye + Vector2i(0, -1)) + Vector2(0, -2)
+	player.global_position.x += Terrain.BLOCK_SIZE  # off the eye, still in the pocket
+	await _frames(90)
+	_check(is_equal_approx(eye_zoom, 0.5) and is_equal_approx(eye_camera.zoom.x, 1.0), "standing on the eye zooms out to x0.5, leaving it zooms back (x%s)" % String.num(eye_zoom, 2))
 	var basic_parts := UpgradeData.load_for(&"basic")
 	var commons := basic_parts.filter(func(u: UpgradeData) -> bool: return not u.is_rare())
 	var rares := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_rare())

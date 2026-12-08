@@ -21,6 +21,10 @@ const MENU_SCENE := "res://scenes/menu/start_screen.tscn"
 ## Cheat zoom levels (camera zoom; 0.5 = twice as much world in view).
 ## Zoom in / out moves one level at a time.
 const ZOOM_LEVELS: Array[float] = [0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0]
+## Standing on an All-Seeing Eye eases the camera out to this zoom (and back
+## to the normal zoom after) at EYE_ZOOM_SPEED zoom per second.
+const EYE_ZOOM := 0.5
+const EYE_ZOOM_SPEED := 1.5
 ## Cheat game speeds (Engine.time_scale), cycled by one button.
 const SPEEDS: Array[float] = [1.0, 2.0, 4.0, 0.25, 0.5]
 
@@ -49,6 +53,9 @@ var _player_cell := Vector2i.ZERO
 ## Stored as the rect, not the index: the worm can destroy shops.
 const NO_SHOP := Rect2i(0, 0, 0, 0)
 var _in_shop := NO_SHOP
+## Camera zoom without the All-Seeing Eye (cheats change it).
+var _base_zoom := 1.0
+var _on_eye := false
 ## Cheat: huge drill power (Dev panel).
 var _super_drill := false
 ## Relic showcase cheat: the next run starts with every artifact around the spawn.
@@ -99,10 +106,11 @@ func _ready() -> void:
 	Dev.print_line("Run started: machine %s, seed %d" % [_player.machine.id, Run.seed])
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if Run.is_over:
 		return
 	var cell := _terrain.cell_at(_player.global_position)
+	_update_eye(cell, delta)
 	# Zoomed out (cheat) shows more rows: generate and keep that much more.
 	var view_scale := 1.0 / minf(1.0, _camera.zoom.y)
 	_generate_around(cell, view_scale)
@@ -302,7 +310,20 @@ func _step_zoom(dir: int) -> void:
 
 
 func _set_zoom(zoom: float) -> void:
+	_base_zoom = zoom
 	_camera.zoom = Vector2(zoom, zoom)
+
+
+## All-Seeing Eye: while the car stands on one, ease the camera out to
+## EYE_ZOOM to see where to go; ease back to the normal zoom after.
+func _update_eye(cell: Vector2i, delta: float) -> void:
+	var on_eye := _player.is_on_floor() and _terrain.get_block(cell + Vector2i.DOWN) == Terrain.Block.EYE
+	if on_eye and not _on_eye:
+		Fx.float_text(self, _player.global_position + Vector2(0, -70), "THE EYE SEES ALL", Color(1, 0.8, 0.3), 34)
+	_on_eye = on_eye
+	var target := minf(EYE_ZOOM, _base_zoom) if on_eye else _base_zoom
+	if not is_equal_approx(_camera.zoom.x, target):
+		_camera.zoom = _camera.zoom.move_toward(Vector2(target, target), EYE_ZOOM_SPEED * delta)
 
 
 func _zoom_text() -> String:

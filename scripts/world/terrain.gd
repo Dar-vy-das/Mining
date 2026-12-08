@@ -39,6 +39,7 @@ enum Block {
 	COAL, COPPER, IRON, SILVER, GOLD, PLATINUM,
 	ARTIFACT,
 	BASALT, OBSIDIAN,
+	EYE,
 }
 
 const BLOCK_SIZE := 80
@@ -68,6 +69,11 @@ const FUEL_FIRST_ROW := 6
 const FUEL_MARGIN := 1.25
 ## Most a trip between caches can be: an artifact can push a cache one row up.
 const FUEL_MAX_GAP := FUEL_ROW_SPACING + 1
+## All-Seeing Eyes: a chunk holds one with EYE_CHANCE (none above
+## EYE_MIN_ROW): an eye stone in the floor of an open EYE pocket (3 x 2) inside
+## the chunk, never in a fuel column or a shop cave.
+const EYE_CHANCE := 0.15
+const EYE_MIN_ROW := 12
 ## Shop caves: a small (SHOP_HALF_WIDTH * 2 + 1) x SHOP_HEIGHT pocket centred on a fuel column
 ## (so digging down a fuel column passes through them). None above
 ## SHOP_FIRST_ROW (minimum depth); below it, every band of SHOP_SPACING rows
@@ -125,6 +131,9 @@ const BLOCK_DATA := {
 	# Tough deep rock: basalt from Deep Rock down, obsidian from the Magma Belt.
 	Block.BASALT: {"color": Color(0.24, 0.24, 0.27), "health": 24, "material": &"rock"},
 	Block.OBSIDIAN: {"color": Color(0.13, 0.08, 0.18), "health": 36, "material": &"rock"},
+	# All-Seeing Eye: a carved stone eye set in the floor of a small pocket;
+	# unbreakable. Standing on it zooms the view out (see Game).
+	Block.EYE: {"color": Color(0.4, 0.37, 0.34), "health": 0, "material": &"rock"},
 }
 
 ## Rows of solid rock above row 0 (the top of the world). Multiple of CHUNK_SIZE.
@@ -452,6 +461,13 @@ func _generate_chunk(chunk: Vector2i) -> void:
 				set_cell(cell, 0, tile_of(cell, Block.ARTIFACT))
 			else:
 				_generate_cell(cell, rng)
+	var eye := eye_cell(chunk)
+	if eye != NO_CELL:
+		set_cell(eye, 0, tile_of(eye, Block.EYE))
+		for dy in range(1, 3):
+			for dx in range(-1, 2):
+				if eye + Vector2i(dx, -dy) != artifact:
+					erase_cell(eye + Vector2i(dx, -dy))
 	_bottom_row = maxi(_bottom_row, origin.y + CHUNK_SIZE)
 	_min_chunk_x = mini(_min_chunk_x, chunk.x)
 	_max_chunk_x = maxi(_max_chunk_x, chunk.x)
@@ -491,6 +507,29 @@ func _natural_block(cell: Vector2i, rng: RandomNumberGenerator, fuel_column: boo
 	if fuel_column and block == Block.BEDROCK:
 		block = Block.STONE
 	return block
+
+
+## The All-Seeing Eye stone of a chunk (its 3 x 2 pocket is right above it,
+## inside the chunk), or NO_CELL.
+func eye_cell(chunk: Vector2i) -> Vector2i:
+	var origin := chunk * CHUNK_SIZE
+	if origin.y + CHUNK_SIZE <= EYE_MIN_ROW:
+		return NO_CELL
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([_seed, &"eye", chunk.x, chunk.y])
+	if rng.randf() >= EYE_CHANCE:
+		return NO_CELL
+	var cell := origin + Vector2i(rng.randi_range(1, CHUNK_SIZE - 2), rng.randi_range(2, CHUNK_SIZE - 1))
+	if cell.y < EYE_MIN_ROW or cell == _artifact_in(chunk):
+		return NO_CELL
+	for dx in range(-1, 2):
+		if is_fuel_column(cell.x + dx):
+			return NO_CELL
+		for dy in range(0, 3):
+			var shop := _shop_rect_for(cell + Vector2i(dx, -dy))
+			if shop.has_area() and shop.grow(1).has_point(cell + Vector2i(dx, -dy)):
+				return NO_CELL
+	return cell
 
 
 ## The artifact block generated in a chunk, or NO_CELL (it may have been dug since).
@@ -711,7 +750,7 @@ func _draw_tile(image: Image, block: int, variant: int, rng: RandomNumberGenerat
 	for i in 14:
 		var p := Vector2i(rng.randi_range(8, BLOCK_SIZE - 14), rng.randi_range(8, BLOCK_SIZE - 14))
 		fill.call(p.x, p.y, 6, 6, base.darkened(0.15) if i % 2 == 0 else base.lightened(0.12))
-	var plain := not (data.has("artifact") or block == Block.FUEL or block == Block.BEDROCK)
+	var plain := not (data.has("artifact") or block in [Block.FUEL, Block.BEDROCK, Block.EYE])
 	if plain and variant > 0:
 		var rock: bool = data.material != &"soil"
 		match variant:
@@ -822,6 +861,24 @@ func _draw_tile(image: Image, block: int, variant: int, rng: RandomNumberGenerat
 			diamond.call(80 - a, 52, 10, base.lightened(0.2))
 			fill.call(a - 4, 22, 4, 4, Color(0.75, 0.6, 1.0))
 			fill.call(77 - a, 47, 3, 3, Color(0.75, 0.6, 1.0))
+		Block.EYE:
+			# A carved eye: rays, an almond of pale stone, a glowing iris.
+			for k in 8:
+				var a := TAU * k / 8.0
+				var from := Vector2(40, 40) + Vector2.from_angle(a) * 26.0
+				for t in 3:
+					var p := from + Vector2.from_angle(a) * t * 3.0
+					fill.call(int(p.x) - 1, int(p.y) - 1, 3, 3, base.lightened(0.25))
+			for dy in range(-13, 14):
+				var half := int(26.0 * (1.0 - pow(dy / 13.0, 2.0)))
+				fill.call(40 - half - 2, 40 + dy, half * 2 + 4, 1, base.darkened(0.45))
+			for dy in range(-11, 12):
+				var half := int(23.0 * (1.0 - pow(dy / 11.0, 2.0)))
+				fill.call(40 - half, 40 + dy, half * 2, 1, Color(0.9, 0.85, 0.72))
+			diamond.call(40, 40, 10, Color(0.95, 0.6, 0.1))
+			diamond.call(40, 40, 7, Color(1.0, 0.85, 0.3))
+			diamond.call(40, 40, 4, Color(0.05, 0.03, 0.02))
+			fill.call(36, 35, 3, 3, Color.WHITE)
 		Block.BEDROCK:
 			for i in 6:
 				var q := Vector2i(rng.randi_range(6, BLOCK_SIZE - 26), rng.randi_range(6, BLOCK_SIZE - 26))
