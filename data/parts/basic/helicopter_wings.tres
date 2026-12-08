@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"helicopter_wings"
+display_name = "Helicopter Wings"
+description = "Rotor on the roof: hold UP to fly up shafts and over gaps (burns extra fuel)."
+order = 23
+color = Color(1, 0.72, 0.15, 1)
+rarity = 2
+stat = &"fly_speed"
+add = 420.0
+mult = 0.0

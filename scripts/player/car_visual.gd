@@ -28,6 +28,9 @@ var speakers := false
 var ejector_seats := 0  # Ejector Seat: one rocket seat per ejection left
 var flamethrower := false
 var turbos := false
+var rotor := false   # Helicopter Wings
+var flying := false
+var _rotor_angle := 0.0
 
 var _spin := 0.0
 var _time := 0.0
@@ -35,6 +38,8 @@ var _time := 0.0
 
 func _process(delta: float) -> void:
 	_time += delta
+	if rotor:
+		_rotor_angle = fmod(_rotor_angle + delta * (40.0 if flying else 6.0), TAU)
 	if drilling:
 		_spin = fmod(_spin + delta * 12.0, 1.0)
 		position = Vector2(randf_range(-1.5, 1.5), randf_range(-1.5, 1.5))
@@ -102,6 +107,8 @@ func _draw() -> void:
 		_draw_springs()
 	if speakers:
 		_draw_speakers()
+	if rotor:
+		_draw_rotor()
 	for i in mini(ejector_seats, 2):
 		_draw_ejector_seat(-38.0 - i * 9.0)
 	if turbos:
@@ -174,6 +181,26 @@ func _draw_ejector_seat(x: float) -> void:
 	_poly([Vector2(x, -10), Vector2(x + 6, -10), Vector2(x + 5, -6), Vector2(x + 1, -6)], W.CHROME.darkened(0.3))
 	var nozzle := _p(x + 3, -6)
 	draw_circle(nozzle + Vector2(0, 2), 1.5 + 0.8 * absf(sin(_time * 17.0 + x)), W.BLAZE)
+
+
+## Helicopter Wings: a mast on the cab roof with two spinning rotor blades
+## (seen from the side, so they shrink and grow as they turn) and a stub wing.
+func _draw_rotor() -> void:
+	var hub := _p(-10, -58)
+	draw_line(_p(-10, -34), hub, ARMOR_DARK, 4.0)
+	var reach := 44.0
+	for k in 2:
+		var x := cos(_rotor_angle + PI * k) * reach
+		var tip := hub + Vector2(x, sin(_rotor_angle + PI * k) * 2.0)
+		draw_line(hub, tip, W.CHROME.darkened(0.25), 4.0)
+		draw_circle(tip, 2.5, W.HAZARD)
+	if flying:
+		# Motion blur disc while it screams.
+		draw_line(hub - Vector2(reach, 0), hub + Vector2(reach, 0), Color(W.CHROME, 0.25), 7.0)
+	draw_circle(hub, 4.0, W.RUST)
+	# Stub wing along the hull with a hazard tip.
+	_poly([Vector2(-20, -4), Vector2(-46, 2), Vector2(-46, 6), Vector2(-20, 2)], ARMOR)
+	_poly([Vector2(-46, 2), Vector2(-40, 0.7), Vector2(-40, 4.6), Vector2(-46, 6)], W.HAZARD)
 
 
 ## Twin-Turbo Drill: two turbo snails on the drill housing, spinning.

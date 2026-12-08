@@ -417,8 +417,8 @@ func _ready() -> void:
 	var common_ids := commons.map(func(u: UpgradeData) -> StringName: return u.id)
 	_check(common_ids == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup", &"shock_absorbers", &"engine_tune", &"fuel_injector"], "Basic's common parts: %s" % str(common_ids))
 	var legendary_ids := legendaries.map(func(u: UpgradeData) -> StringName: return u.id)
-	_check(rares.size() == 7 and legendary_ids == [&"long_drill", &"wide_drill", &"ejector_seat", &"flamethrower_drill", &"turbo_drill"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1),
-			"Basic has 2 rare and 5 legendary one-off parts (Long and Wide Drill legendary)")
+	_check(rares.size() == 8 and legendary_ids == [&"long_drill", &"wide_drill", &"ejector_seat", &"flamethrower_drill", &"turbo_drill", &"helicopter_wings"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1),
+			"Basic has 2 rare and 6 legendary one-off parts (Long and Wide Drill legendary)")
 	_check(UpgradeData.load_for(&"no_such_machine").is_empty(), "parts are per machine (a machine without a parts folder has none)")
 	var first_shop := shallowest
 	player.global_position = terrain.cell_center(Vector2i(first_shop.position.x + Terrain.SHOP_HALF_WIDTH, first_shop.end.y - 1))
@@ -545,6 +545,19 @@ func _ready() -> void:
 	shop.buy(shop.find(&"turbo_drill"))
 	_check(player.stats.get_value(&"drill_power") > power_now * 1.9, "Twin-Turbo Drill: double drill power")
 	terrain.set_block(stone, Terrain.Block.DIRT)
+	# Helicopter Wings: hold fly_up to climb.
+	var ground_y := player.global_position.y
+	Input.action_press(&"fly_up")
+	await _frames(10)
+	var grounded := absf(player.global_position.y - ground_y) < 1.0
+	shop.buy(shop.find(&"helicopter_wings"))
+	await _frames(20)
+	var climbed := ground_y - player.global_position.y
+	Input.action_release(&"fly_up")
+	_check(grounded and climbed > 40.0, "Helicopter Wings: holding fly_up lifts the car (%.0f px; can't fly without them)" % climbed)
+	var hull_before_drop := player.hull
+	await _frames(60)
+	_check(player.is_on_floor() and is_equal_approx(player.hull, hull_before_drop), "... and it drops back down when released")
 	# Take the rare parts off again for the tests below.
 	for cell in player.drill_cells(down, Vector2i.DOWN):
 		terrain.set_block(cell, -1 if cell == down else Terrain.Block.DIRT)

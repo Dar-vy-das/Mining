@@ -12,6 +12,10 @@ signal died(reason: String)
 signal ejected(reason: String)
 
 const NO_TARGET := Vector2i(1 << 30, 1 << 30)
+## Helicopter Wings: how fast the car reaches its climb speed (units/s²), and
+## the extra fuel per second it burns while flying.
+const FLY_ACCELERATION := 3200.0
+const FLY_FUEL_USE := 2.0
 ## Landing faster than this (units/s) damages the hull.
 const SAFE_LANDING_SPEED := 1000.0
 const FALL_DAMAGE_PER_SPEED := 0.06
@@ -41,6 +45,7 @@ var stats := StatBlock.new({
 	&"drill_width": 0.0,   # extra blocks drilled on each side of the target (Wide Drill part)
 	&"worm_stall": 0.0,    # the worm skips every Nth turn, 0 = never (Doom Speakers part)
 	&"extra_life": 0.0,    # deaths the car survives once each (Ejector Seat part)
+	&"fly_speed": 0.0,     # climb speed while holding fly_up, 0 = can't fly (Helicopter Wings part)
 	&"fuel_pickup": 0.0,   # extra fuel from every fuel can (shop upgrade)
 	&"fuel_gain": 0.5,     # share of a fuel cache's amount a can gives (Twin Tanks relic: x2 = all of it)
 	&"fuel_money": 0.0,    # money paid for every fuel can (Golden Nozzle relic)
@@ -63,6 +68,7 @@ var uses_fuel := true
 var hull := 0.0
 ## Deaths the Ejector Seat has already saved the car from.
 var ejections := 0
+var _flying := false
 var fuel := 0.0
 var terrain: Terrain
 var facing := 1
@@ -194,6 +200,8 @@ func _physics_process(delta: float) -> void:
 		return
 	var dir := int(signf(Input.get_axis(&"move_left", &"move_right")))
 	var dig_down := Input.is_action_pressed(&"dig_down")
+	var fly_speed := stats.get_value(&"fly_speed")
+	_flying = fly_speed > 0.0 and Input.is_action_pressed(&"fly_up") and not dig_down
 	if dir != 0:
 		facing = dir
 
@@ -211,7 +219,11 @@ func _physics_process(delta: float) -> void:
 		velocity.x = 0.0
 	else:
 		velocity.x = move_toward(velocity.x, dir * move_speed, acceleration * delta)
-	velocity.y = minf(velocity.y + gravity * delta, max_fall_speed)
+	if _flying:
+		velocity.y = move_toward(velocity.y, -fly_speed, FLY_ACCELERATION * delta)
+		_fall_start_y = global_position.y  # a flight never counts as a fall
+	else:
+		velocity.y = minf(velocity.y + gravity * delta, max_fall_speed)
 
 	var was_on_floor := is_on_floor()
 	var impact_speed := velocity.y
@@ -234,6 +246,8 @@ func _physics_process(delta: float) -> void:
 	_visual.ejector_seats = ejections_left()
 	_visual.flamethrower = Run.upgrade_level(&"flamethrower_drill") > 0
 	_visual.turbos = Run.upgrade_level(&"turbo_drill") > 0
+	_visual.rotor = fly_speed > 0.0
+	_visual.flying = _flying
 
 
 func _on_stat_changed(stat: StringName) -> void:
@@ -263,6 +277,8 @@ func _use_fuel(delta: float, dir: int) -> void:
 		return
 	var rate := drive_fuel_use if dir != 0 else idle_fuel_use
 	rate = maxf(0.1, rate - stats.get_value(&"fuel_saving"))
+	if _flying:
+		rate += FLY_FUEL_USE
 	_spend_fuel(rate * delta)
 
 
