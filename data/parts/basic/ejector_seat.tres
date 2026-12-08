@@ -6,7 +6,7 @@
 script = ExtResource("1_upgrade")
 id = &"ejector_seat"
 display_name = "Ejector Seat"
-description = "Survive your first death (worm, fall or empty tank) with half hull and fuel; the worm spits you out."
+description = "Survive your first crash or empty tank with half hull and fuel (the worm still gets you)."
 order = 20
 color = Color(1, 0.72, 0.15, 1)
 rarity = 2

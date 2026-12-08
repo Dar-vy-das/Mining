@@ -32,12 +32,6 @@ const PLATE := Color(0.5, 0.24, 0.1)
 
 ## When false the worm ignores player moves (tests, cutscenes).
 var active := true
-## Skips every Nth turn (0 = never); set from the car's worm_stall stat.
-var stall_every := 0
-var _heard := 0  # turns asked for, stalled ones included
-
-## A turn was skipped (stall_every).
-signal stalled
 ## Columns between the spawn column and the head's centre at the start.
 @export var start_gap := 18
 
@@ -73,7 +67,6 @@ func start(terrain: Terrain, target_cell: Vector2i) -> void:
 	# player's row, so the tunnel floor is the cave floor.
 	head = Vector2i(target_cell.x - start_gap, target_cell.y - HEAD_RADIUS)
 	turns = 0
-	_heard = 0
 	body.clear()
 	for i in BODY_LENGTH:
 		body.append(head + Vector2i(-(i + 1), 0))
@@ -99,11 +92,6 @@ func on_player_moved(from: Vector2i, to: Vector2i) -> void:
 ## turn 1 row toward the player's row, otherwise up to X_STEP cells along x
 ## (never past the player's column).
 func step_toward(cell: Vector2i) -> void:
-	# A stalled turn doesn't count, so the x / y rhythm carries on after it.
-	_heard += 1
-	if stall_every > 0 and _heard % stall_every == 0:
-		stalled.emit()
-		return
 	turns += 1
 	if turns % Y_EVERY == 0:
 		var dy := cell.y - head.y
@@ -154,20 +142,6 @@ func _record_path(cell: Vector2i) -> void:
 func gap_to(cell: Vector2i) -> int:
 	var d := cell - head
 	return maxi(0, maxi(absi(d.x), absi(d.y)) - HEAD_RADIUS - 1)
-
-
-## Spits the car out (Ejector Seat): the head backs up along the way it came
-## until `cell` is at least `gap` free cells away from it (or the remembered
-## path runs out).
-func recoil(cell: Vector2i, gap := 4) -> void:
-	while path.size() > 1 and gap_to(cell) < gap:
-		path.pop_front()
-		head = path[0]
-		_lag = maxf(0.0, _lag - 1.0)
-	body.clear()
-	for i in range(1, mini(path.size(), BODY_LENGTH + 1)):
-		body.append(path[i])
-	queue_redraw()
 
 
 func has_caught(cell: Vector2i) -> bool:

@@ -74,8 +74,6 @@ func _ready() -> void:
 	_drops.setup(_terrain, _player)
 	_drops.collected.connect(_on_drop_collected)
 	_shop.player = _player
-	_worm.stalled.connect(func() -> void:
-		Fx.float_text(self, _terrain.cell_center(_worm.head), "♪ ♫ ♪", Color(1, 0.25, 0.6), 40))
 	_hud.bind(_player, _worm, _artifacts)
 	_player.ejected.connect(_on_ejected)
 
@@ -113,7 +111,6 @@ func _physics_process(_delta: float) -> void:
 			cell.x = _player_cell.x
 	if cell != _player_cell:
 		if _worm.active:
-			_worm.stall_every = int(_player.stats.get_value(&"worm_stall"))
 			_worm.on_player_moved(_player_cell, cell)
 		_player_cell = cell
 	_terrain.prune_above(mini(cell.y, _worm.head.y) - ceili(KEEP_BEHIND * view_scale))
@@ -121,7 +118,7 @@ func _physics_process(_delta: float) -> void:
 	var head_half := (Worm.HEAD_RADIUS + 0.5) * Terrain.BLOCK_SIZE
 	_drops.eat_in(Rect2(_terrain.cell_center(_worm.head) - Vector2.ONE * head_half, Vector2.ONE * head_half * 2.0))
 	if _worm.has_caught(cell) and not _player.god_mode:
-		_player.die("Eaten by the worm")
+		_player.die("Eaten by the worm", true)  # nothing saves you from the worm
 		return
 	_check_shop(cell)
 
@@ -137,10 +134,8 @@ func _generate_around(cell: Vector2i, view_scale: float) -> void:
 	_terrain.ensure_area(Rect2i(cell.x - side, cell.y - half.y, side * 2 + 1, half.y + ahead), GENERATE_BUDGET)
 
 
-## The Ejector Seat saved the car: the worm spits it out if it was the worm.
+## The Ejector Seat saved the car (from a crash or an empty tank).
 func _on_ejected(reason: String) -> void:
-	if _worm.has_caught(_player_cell):
-		_worm.recoil(_player_cell)
 	Fx.float_text(self, _player.global_position + Vector2(0, -60), "EJECTED!", Color(1, 0.72, 0.15), 44)
 	Dev.print_line("Ejector Seat saved the car from: " + reason)
 

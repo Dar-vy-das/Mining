@@ -47,7 +47,6 @@ var stats := StatBlock.new({
 	&"fall_damage": 1.0,   # fall damage multiplier
 	&"drill_reach": 0.0,   # extra blocks drilled behind the target (Long Drill part)
 	&"drill_width": 0.0,   # extra blocks drilled on each side of the target (Wide Drill part)
-	&"worm_stall": 0.0,    # the worm skips every Nth turn, 0 = never (Doom Speakers part)
 	&"extra_life": 0.0,    # deaths the car survives once each (Ejector Seat part)
 	&"roof_drill": 0.0,    # 1+: holding fly_up under a ceiling drills it (Roof Drill part)
 	&"cargo": 12.0,        # ores / crystals the inventory holds (Cargo Rack part)
@@ -186,7 +185,8 @@ func add_fuel(amount: float) -> void:
 
 
 ## Ends the car, unless the Ejector Seat has an ejection left (and the death
-## isn't `forced`): then it lives on with half its hull and fuel.
+## isn't `forced` - the worm and the Die cheat are): then it lives on with
+## half its hull and fuel.
 func die(reason: String, forced := false) -> void:
 	if is_dead:
 		return
@@ -255,7 +255,6 @@ func _physics_process(delta: float) -> void:
 	_visual.drill_reach = int(stats.get_value(&"drill_reach"))
 	_visual.drill_width = int(stats.get_value(&"drill_width"))
 	_visual.springs = stats.get_value(&"fall_damage") <= 0.0
-	_visual.speakers = stats.get_value(&"worm_stall") > 0.0
 	_visual.ejector_seats = ejections_left()
 	_visual.flamethrower = Run.upgrade_level(&"flamethrower_drill") > 0
 	_visual.turbos = Run.upgrade_level(&"turbo_drill") > 0

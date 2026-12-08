@@ -6,7 +6,7 @@ extends Node2D
 ## a spiked ram and spiked wheels, and a serrated drill.
 ## Fits the 64x56 collision box; the drill pokes out on the facing side.
 ## Rare shop parts show: a longer drill (drill_reach), side drills
-## (drill_width), pogo springs on the wheels, speakers on the roof.
+## (drill_width), pogo springs on the wheels.
 
 const W := preload("res://scripts/ui/wasteland.gd")
 const ARMOR := Color(0.3, 0.27, 0.24)
@@ -24,7 +24,6 @@ var body_color := Color(0.96, 0.72, 0.15)
 var drill_reach := 0
 var drill_width := 0
 var springs := false
-var speakers := false
 var ejector_seats := 0  # Ejector Seat: one rocket seat per ejection left
 var flamethrower := false
 var turbos := false
@@ -120,8 +119,6 @@ func _draw() -> void:
 					c + Vector2.from_angle(a + 0.4) * 4.0, c + Vector2.from_angle(a) * 8.0]), W.CHROME)
 	if springs:
 		_draw_springs()
-	if speakers:
-		_draw_speakers()
 	if rotor:
 		_draw_rotor()
 	for i in mini(ejector_seats, 2):
@@ -260,16 +257,3 @@ func _draw_flamethrower() -> void:
 		draw_set_transform(base, PI / 2.0 * facing, Vector2.ONE)
 	W.flame(self, Vector2.ZERO, 8.0, length, _time, 2.3)
 	draw_set_transform(Vector2.ZERO)
-
-
-## Doom Speakers: a speaker stack on the roof blasting sound rings.
-func _draw_speakers() -> void:
-	var box := Rect2(_p(-2, 0).x - (14 if facing > 0 else 0), -50, 14, 16)
-	draw_rect(box, ARMOR_DARK)
-	var c := box.get_center()
-	var thump := 1.0 + 0.15 * absf(sin(_time * 12.0))
-	draw_circle(c, 5.0 * thump, W.CHROME.darkened(0.3))
-	draw_circle(c, 2.0, ARMOR_DARK)
-	for i in 3:
-		var r := fposmod(_time * 40.0 + i * 10.0, 30.0)
-		draw_arc(c, 8.0 + r, -PI * 0.75, -PI * 0.25, 10, Color(W.NEON, 1.0 - r / 30.0), 2.0)

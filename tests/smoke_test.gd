@@ -477,10 +477,10 @@ func _ready() -> void:
 	var rares := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_rare())
 	var legendaries := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_legendary())
 	var common_ids := commons.map(func(u: UpgradeData) -> StringName: return u.id)
-	_check(common_ids == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup", &"shock_absorbers", &"engine_tune", &"fuel_injector", &"magnet", &"cargo_rack"], "Basic's common parts: %s" % str(common_ids))
+	_check(common_ids == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup", &"shock_absorbers", &"fuel_injector", &"magnet", &"cargo_rack"], "Basic's common parts: %s" % str(common_ids))
 	var legendary_ids := legendaries.map(func(u: UpgradeData) -> StringName: return u.id)
-	_check(rares.filter(func(u: UpgradeData) -> bool: return not u.is_legendary()).map(func(u: UpgradeData) -> StringName: return u.id) == [&"pogo_springs", &"doom_speakers", &"chainsaw_wheels"] and rares.size() == 10 and legendary_ids == [&"long_drill", &"wide_drill", &"ejector_seat", &"flamethrower_drill", &"turbo_drill", &"helicopter_wings", &"roof_drill"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1),
-			"Basic has 3 rare and 7 legendary one-off parts (Long and Wide Drill legendary)")
+	_check(rares.filter(func(u: UpgradeData) -> bool: return not u.is_legendary()).map(func(u: UpgradeData) -> StringName: return u.id) == [&"pogo_springs", &"chainsaw_wheels"] and rares.size() == 9 and legendary_ids == [&"long_drill", &"wide_drill", &"ejector_seat", &"flamethrower_drill", &"turbo_drill", &"helicopter_wings", &"roof_drill"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1),
+			"Basic has 2 rare and 7 legendary one-off parts (Long and Wide Drill legendary)")
 	_check(UpgradeData.load_for(&"no_such_machine").is_empty(), "parts are per machine (a machine without a parts folder has none)")
 	var first_shop := shallowest
 	Run.take_inventory()
@@ -585,27 +585,16 @@ func _ready() -> void:
 	_check(all_hit, "one drill hit damages all 6 blocks")
 	shop.buy(shop.find(&"pogo_springs"))
 	_check(player.stats.get_value(&"fall_damage") <= 0.0, "Pogo Springs: no fall damage")
-	shop.buy(shop.find(&"doom_speakers"))
-	var stalls := [0]
-	var count_stall := func() -> void: stalls[0] += 1
-	worm.stalled.connect(count_stall)
-	worm.stall_every = int(player.stats.get_value(&"worm_stall"))
-	var worm_head := worm.head
-	for i in 8:
-		worm.step_toward(worm_head + Vector2i(40, 40))
-	worm.stalled.disconnect(count_stall)
-	worm.stall_every = 0
-	_check(stalls[0] == 2, "Doom Speakers: the worm skips every 4th turn (%d of 8)" % stalls[0])
+	var no_worm_parts := basic_parts.all(func(u: UpgradeData) -> bool: return not String(u.stat).contains("worm") and u.stat != &"move_speed")
+	_check(no_worm_parts and not "stall_every" in worm, "no part affects the worm or driving speed")
 	var rolled_rare: Array = shop._roll(1)[1]
-	_check(rolled_rare.size() == 1 and not (rolled_rare[0] as UpgradeData).id in [&"long_drill", &"wide_drill", &"pogo_springs", &"doom_speakers"] or rolled_rare.is_empty(), "fitted rare parts aren't stocked again")
+	_check(rolled_rare.size() == 1 and not (rolled_rare[0] as UpgradeData).id in [&"long_drill", &"wide_drill", &"pogo_springs"] or rolled_rare.is_empty(), "fitted rare parts aren't stocked again")
 	# Legendary parts.
 	shop.buy(shop.find(&"ejector_seat"))
 	var hull_full := player.max_hull()
 	player.hull = 5.0
-	worm.head = game._player_cell
-	player.die("Eaten by the worm")
-	_check(not player.is_dead and player.hull >= hull_full * 0.5 and player.ejections_left() == 0, "Ejector Seat: survive one death with half the hull")
-	_check(not worm.has_caught(game._player_cell), "... and the worm spits the car out")
+	player.die("Fell too far")
+	_check(not player.is_dead and player.hull >= hull_full * 0.5 and player.ejections_left() == 0, "Ejector Seat: survive a crash with half the hull")
 	player.ejections = 0
 	var stone := down + Vector2i.DOWN * 3
 	terrain.set_block(stone, Terrain.Block.STONE)
@@ -789,12 +778,13 @@ func _ready() -> void:
 	worm.step_toward(here)
 	_check(worm.head.x == here.x, "with no x gap it stays in the player's column")
 	_check(not terrain.has_block(worm.head) and not terrain.has_block(worm.head + Vector2i(Worm.HEAD_RADIUS, 0)), "the worm eats a %d-wide hole" % Worm.HEAD_SIZE)
+	player.stats.add_modifier(&"extra_life", 1.0, 0.0, &"test_seat")  # the worm ignores the Ejector Seat
 	var steps := 0
 	while not worm.has_caught(here) and steps < 500:
 		worm.step_toward(here)
 		steps += 1
 	await _frames(3)
-	_check(player.is_dead and Run.is_over, "the worm eats the player")
+	_check(player.is_dead and Run.is_over, "the worm eats the player (an Ejector Seat doesn't save it)")
 	_check(Run.end_reason.contains("worm"), "end reason mentions the worm")
 	await _frames(2)
 	_check(game_over.visible and get_tree().paused, "game over screen shown and game paused")
