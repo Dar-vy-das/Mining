@@ -367,6 +367,8 @@ func _ready() -> void:
 	player.stats.remove_source(&"test_luck")
 	player.stats.add_modifier(&"lucky_chance", -1.0, 0.0, &"test_luck")
 	var drops: Drops = game.get_node("Drops")
+	drops._drops.clear()  # ore dug by earlier steps may be lying around or carried
+	Run.take_inventory()
 	terrain.set_block(probe, Terrain.Block.RUBY)
 	money_before = Run.money
 	terrain.remove_block(probe, &"skill")

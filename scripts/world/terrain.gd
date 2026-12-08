@@ -42,6 +42,9 @@ enum Block {
 }
 
 const BLOCK_SIZE := 80
+## Looks per block type (subtle: tint, speckles, a pebble / root / crack /
+## vein detail, mirrored ore and gems), so the ground doesn't tile visibly.
+const TILE_VARIANTS := 4
 ## "No cell" marker (e.g. a chunk without an artifact).
 const NO_CELL := Vector2i(1 << 30, 1 << 30)
 const BIOME_DIR := "res://data/biomes/"
@@ -227,8 +230,16 @@ func set_block(cell: Vector2i, block: int) -> void:
 	if block == -1:
 		erase_cell(cell)
 	else:
-		set_cell(cell, 0, Vector2i(block, 0))
+		set_cell(cell, 0, tile_of(cell, block))
 	cell_changed.emit(cell)
+
+
+## Atlas tile for `block` at `cell`: the block's column, and one of
+## TILE_VARIANTS looks picked from the cell's position (stable, so the world
+## looks the same every time it generates).
+static func tile_of(cell: Vector2i, block: int) -> Vector2i:
+	var h := (cell.x * 73856093) ^ (cell.y * 19349663)
+	return Vector2i(block, posmod(h ^ (h >> 7), TILE_VARIANTS))
 
 
 ## Material of the block at cell (&"soil", &"rock", &"crystal"), or &"" if empty.
@@ -425,7 +436,7 @@ func _generate_chunk(chunk: Vector2i) -> void:
 		for x in range(origin.x, origin.x + CHUNK_SIZE):
 			var cell := Vector2i(x, y)
 			if cell == artifact:
-				set_cell(cell, 0, Vector2i(Block.ARTIFACT, 0))
+				set_cell(cell, 0, tile_of(cell, Block.ARTIFACT))
 			else:
 				_generate_cell(cell, rng)
 	_bottom_row = maxi(_bottom_row, origin.y + CHUNK_SIZE)
@@ -450,7 +461,7 @@ func _generate_cell(cell: Vector2i, rng: RandomNumberGenerator) -> void:
 		elif block == -1 or BLOCK_DATA[block].health <= 0:
 			block = Block.STONE
 	if block != -1:
-		set_cell(cell, 0, Vector2i(block, 0))
+		set_cell(cell, 0, tile_of(cell, block))
 
 
 ## The block generation puts at cell before artifacts and shop caves (-1: cave).
@@ -616,75 +627,12 @@ func _build_placeholder_tileset() -> TileSet:
 	ts.tile_size = Vector2i(BLOCK_SIZE, BLOCK_SIZE)
 	ts.add_physics_layer()
 
-	var image := Image.create(BLOCK_SIZE * BLOCK_DATA.size(), BLOCK_SIZE, false, Image.FORMAT_RGBA8)
+	var image := Image.create(BLOCK_SIZE * BLOCK_DATA.size(), BLOCK_SIZE * TILE_VARIANTS, false, Image.FORMAT_RGBA8)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1
-	for block: int in BLOCK_DATA:
-		var base: Color = BLOCK_DATA[block].color
-		var ox := block * BLOCK_SIZE
-		if block == Block.GRASS:
-			base = BLOCK_DATA[Block.DIRT].color
-		image.fill_rect(Rect2i(ox, 0, BLOCK_SIZE, BLOCK_SIZE), base.darkened(0.35))
-		image.fill_rect(Rect2i(ox + 3, 3, BLOCK_SIZE - 6, BLOCK_SIZE - 6), base)
-		for i in 14:
-			var p := Vector2i(rng.randi_range(8, BLOCK_SIZE - 14), rng.randi_range(8, BLOCK_SIZE - 14))
-			var speck := base.darkened(0.15) if i % 2 == 0 else base.lightened(0.12)
-			image.fill_rect(Rect2i(ox + p.x, p.y, 6, 6), speck)
-		if BLOCK_DATA[block].has("gem"):
-			var gem: Color = BLOCK_DATA[block].gem
-			_fill_diamond(image, Vector2i(ox + 28, 30), 14, gem.darkened(0.3))
-			_fill_diamond(image, Vector2i(ox + 28, 30), 9, gem)
-			_fill_diamond(image, Vector2i(ox + 52, 50), 11, gem.darkened(0.3))
-			_fill_diamond(image, Vector2i(ox + 52, 50), 7, gem)
-			_fill_diamond(image, Vector2i(ox + 30, 60), 7, gem)
-			image.fill_rect(Rect2i(ox + 24, 25, 3, 3), Color.WHITE)
-		if BLOCK_DATA[block].has("ore"):
-			var ore: Color = BLOCK_DATA[block].ore
-			for nugget: Rect2i in [Rect2i(14, 14, 16, 12), Rect2i(46, 18, 14, 14), Rect2i(22, 44, 18, 14),
-					Rect2i(52, 50, 12, 12), Rect2i(34, 30, 10, 8)]:
-				image.fill_rect(Rect2i(ox + nugget.position.x - 2, nugget.position.y - 2, nugget.size.x + 4, nugget.size.y + 4), ore.darkened(0.45))
-				image.fill_rect(Rect2i(ox + nugget.position.x, nugget.position.y, nugget.size.x, nugget.size.y), ore)
-				image.fill_rect(Rect2i(ox + nugget.position.x + 2, nugget.position.y + 2, 4, 3), ore.lightened(0.4))
-		match block:
-			Block.GRASS:
-				var green: Color = BLOCK_DATA[Block.GRASS].color
-				image.fill_rect(Rect2i(ox, 0, BLOCK_SIZE, 22), green)
-				image.fill_rect(Rect2i(ox, 22, BLOCK_SIZE, 4), green.darkened(0.3))
-			Block.FUEL:
-				# Red jerry can.
-				image.fill_rect(Rect2i(ox + 22, 18, 36, 46), Color(0.55, 0.05, 0.05))
-				image.fill_rect(Rect2i(ox + 25, 21, 30, 40), Color(0.9, 0.15, 0.1))
-				image.fill_rect(Rect2i(ox + 44, 10, 10, 10), Color(0.25, 0.25, 0.25))
-				image.fill_rect(Rect2i(ox + 30, 34, 20, 4), Color(1, 0.85, 0.3))
-				image.fill_rect(Rect2i(ox + 38, 26, 4, 20), Color(1, 0.85, 0.3))
-			Block.ARTIFACT:
-				# Golden relic: ringed amulet with a red jewel, glowing rim.
-				var glow := Color(1.0, 0.85, 0.35)
-				image.fill_rect(Rect2i(ox + 3, 3, BLOCK_SIZE - 6, 4), glow)
-				image.fill_rect(Rect2i(ox + 3, BLOCK_SIZE - 7, BLOCK_SIZE - 6, 4), glow)
-				image.fill_rect(Rect2i(ox + 3, 3, 4, BLOCK_SIZE - 6), glow)
-				image.fill_rect(Rect2i(ox + BLOCK_SIZE - 7, 3, 4, BLOCK_SIZE - 6), glow)
-				_fill_diamond(image, Vector2i(ox + 40, 42), 24, Color(0.55, 0.38, 0.08))
-				_fill_diamond(image, Vector2i(ox + 40, 42), 20, Color(1.0, 0.78, 0.2))
-				_fill_diamond(image, Vector2i(ox + 40, 42), 10, Color(0.55, 0.38, 0.08))
-				_fill_diamond(image, Vector2i(ox + 40, 42), 7, Color(0.9, 0.1, 0.15))
-				image.fill_rect(Rect2i(ox + 37, 38, 3, 3), Color.WHITE)
-				image.fill_rect(Rect2i(ox + 36, 12, 8, 8), Color(1.0, 0.78, 0.2))
-			Block.BASALT:
-				# Hexagonal column joints.
-				for k in 3:
-					image.fill_rect(Rect2i(ox + 6 + k * 26, 4, 3, BLOCK_SIZE - 8), base.darkened(0.4))
-				image.fill_rect(Rect2i(ox + 4, 38, BLOCK_SIZE - 8, 3), base.darkened(0.4))
-			Block.OBSIDIAN:
-				# Glassy shards with a purple shine.
-				_fill_diamond(image, Vector2i(ox + 26, 28), 12, base.lightened(0.25))
-				_fill_diamond(image, Vector2i(ox + 54, 52), 10, base.lightened(0.2))
-				image.fill_rect(Rect2i(ox + 22, 22, 4, 4), Color(0.75, 0.6, 1.0))
-				image.fill_rect(Rect2i(ox + 51, 47, 3, 3), Color(0.75, 0.6, 1.0))
-			Block.BEDROCK:
-				for i in 6:
-					var q := Vector2i(rng.randi_range(6, BLOCK_SIZE - 26), rng.randi_range(6, BLOCK_SIZE - 26))
-					image.fill_rect(Rect2i(ox + q.x, q.y, 20, 4), base.lightened(0.15))
+	for variant in TILE_VARIANTS:
+		for block: int in BLOCK_DATA:
+			_draw_tile(image, block, variant, rng)
 
 	var source := TileSetAtlasSource.new()
 	source.texture = ImageTexture.create_from_image(image)
@@ -693,13 +641,122 @@ func _build_placeholder_tileset() -> TileSet:
 
 	var h := BLOCK_SIZE / 2.0
 	var square := PackedVector2Array([Vector2(-h, -h), Vector2(h, -h), Vector2(h, h), Vector2(-h, h)])
-	for block: int in BLOCK_DATA:
-		var coords := Vector2i(block, 0)
-		source.create_tile(coords)
-		var data := source.get_tile_data(coords, 0)
-		data.add_collision_polygon(0)
-		data.set_collision_polygon_points(0, 0, square)
+	for variant in TILE_VARIANTS:
+		for block: int in BLOCK_DATA:
+			var coords := Vector2i(block, variant)
+			source.create_tile(coords)
+			var data := source.get_tile_data(coords, 0)
+			data.add_collision_polygon(0)
+			data.set_collision_polygon_points(0, 0, square)
 	return ts
+
+
+## Draws one look of a block into the atlas at (block, variant). Variant 0 is
+## the plain look; the others shift the tint a touch, mirror the ore / gems
+## and add one small detail: pebbles or a root in soil, a crack or a vein in
+## rock.
+func _draw_tile(image: Image, block: int, variant: int, rng: RandomNumberGenerator) -> void:
+	var data: Dictionary = BLOCK_DATA[block]
+	var ox := block * BLOCK_SIZE
+	var oy := variant * BLOCK_SIZE
+	var flip := variant % 2 == 1
+	var fill := func(x: int, y: int, w: int, hgt: int, color: Color) -> void:
+		var rx := BLOCK_SIZE - x - w if flip else x
+		image.fill_rect(Rect2i(ox + rx, oy + y, w, hgt), color)
+	var diamond := func(x: int, y: int, radius: int, color: Color) -> void:
+		_fill_diamond(image, Vector2i(ox + (BLOCK_SIZE - x if flip else x), oy + y), radius, color)
+	var base: Color = data.color
+	if block == Block.GRASS:
+		base = BLOCK_DATA[Block.DIRT].color
+	base = [base, base.lightened(0.04), base.darkened(0.05), base.lightened(0.02)][variant]
+	fill.call(0, 0, BLOCK_SIZE, BLOCK_SIZE, base.darkened(0.35))
+	fill.call(3, 3, BLOCK_SIZE - 6, BLOCK_SIZE - 6, base)
+	for i in 14:
+		var p := Vector2i(rng.randi_range(8, BLOCK_SIZE - 14), rng.randi_range(8, BLOCK_SIZE - 14))
+		fill.call(p.x, p.y, 6, 6, base.darkened(0.15) if i % 2 == 0 else base.lightened(0.12))
+	var plain := not (data.has("artifact") or block == Block.FUEL or block == Block.BEDROCK)
+	if plain and variant > 0:
+		var rock: bool = data.material != &"soil"
+		match variant:
+			1 when not rock:  # pebbles
+				for q: Vector2i in [Vector2i(14, 58), Vector2i(22, 62), Vector2i(17, 66)]:
+					fill.call(q.x, q.y, 7, 5, Color(0.5, 0.48, 0.45))
+					fill.call(q.x + 1, q.y, 3, 2, Color(0.65, 0.63, 0.6))
+			2 when not rock:  # a thin root
+				for k in 6:
+					fill.call(48 + k * 4, 12 + k * 3 + (k % 2) * 2, 5, 3, base.darkened(0.4))
+			1:  # a hairline crack
+				for k in 7:
+					fill.call(52 - k * 4, 14 + k * 4 + (k % 3), 3, 4, base.darkened(0.45))
+			2:  # a pale mineral vein
+				for k in 9:
+					fill.call(10 + k * 6, 60 - k * 2 - (k % 2) * 2, 6, 3, base.lightened(0.22))
+	if data.has("gem"):
+		var gem: Color = data.gem
+		var spots: Array = [[28, 30, 14, 9], [52, 50, 11, 7], [30, 60, 7, 0]] if variant < 2 else [[50, 26, 12, 8], [24, 46, 13, 8], [54, 62, 6, 0]]
+		for spot: Array in spots:
+			if spot[3] > 0:
+				diamond.call(spot[0], spot[1], spot[2], gem.darkened(0.3))
+				diamond.call(spot[0], spot[1], spot[3], gem)
+			else:
+				diamond.call(spot[0], spot[1], spot[2], gem)
+		fill.call(spots[0][0] - 4, spots[0][1] - 5, 3, 3, Color.WHITE)
+	if data.has("ore"):
+		var ore: Color = data.ore
+		var nuggets: Array[Rect2i] = [Rect2i(14, 14, 16, 12), Rect2i(46, 18, 14, 14), Rect2i(22, 44, 18, 14),
+				Rect2i(52, 50, 12, 12), Rect2i(34, 30, 10, 8)]
+		if variant >= 2:
+			nuggets = [Rect2i(40, 12, 14, 12), Rect2i(12, 30, 16, 14), Rect2i(44, 40, 18, 14),
+					Rect2i(20, 56, 12, 10), Rect2i(54, 24, 10, 8)]
+		for n in nuggets:
+			fill.call(n.position.x - 2, n.position.y - 2, n.size.x + 4, n.size.y + 4, ore.darkened(0.45))
+			fill.call(n.position.x, n.position.y, n.size.x, n.size.y, ore)
+			fill.call(n.position.x + (n.size.x - 6 if flip else 2), n.position.y + 2, 4, 3, ore.lightened(0.4))
+	match block:
+		Block.GRASS:
+			var green: Color = BLOCK_DATA[Block.GRASS].color
+			fill.call(0, 0, BLOCK_SIZE, 22, green)
+			fill.call(0, 22, BLOCK_SIZE, 4, green.darkened(0.3))
+			# Tufts hanging down, different per variant.
+			for k in 3:
+				var tx := 10 + ((k * 23 + variant * 17) % 56)
+				fill.call(tx, 22, 4, 4 + (k + variant) % 3 * 2, green.darkened(0.1))
+		Block.FUEL:
+			# Red jerry can.
+			fill.call(22, 18, 36, 46, Color(0.55, 0.05, 0.05))
+			fill.call(25, 21, 30, 40, Color(0.9, 0.15, 0.1))
+			fill.call(44, 10, 10, 10, Color(0.25, 0.25, 0.25))
+			fill.call(30, 34, 20, 4, Color(1, 0.85, 0.3))
+			fill.call(38, 26, 4, 20, Color(1, 0.85, 0.3))
+		Block.ARTIFACT:
+			# Golden relic: ringed amulet with a red jewel, glowing rim.
+			var glow := Color(1.0, 0.85, 0.35)
+			fill.call(3, 3, BLOCK_SIZE - 6, 4, glow)
+			fill.call(3, BLOCK_SIZE - 7, BLOCK_SIZE - 6, 4, glow)
+			fill.call(3, 3, 4, BLOCK_SIZE - 6, glow)
+			fill.call(BLOCK_SIZE - 7, 3, 4, BLOCK_SIZE - 6, glow)
+			diamond.call(40, 42, 24, Color(0.55, 0.38, 0.08))
+			diamond.call(40, 42, 20, Color(1.0, 0.78, 0.2))
+			diamond.call(40, 42, 10, Color(0.55, 0.38, 0.08))
+			diamond.call(40, 42, 7, Color(0.9, 0.1, 0.15))
+			fill.call(37, 38, 3, 3, Color.WHITE)
+			fill.call(36, 12, 8, 8, Color(1.0, 0.78, 0.2))
+		Block.BASALT:
+			# Hexagonal column joints.
+			for k in 3:
+				fill.call(6 + k * 26, 4, 3, BLOCK_SIZE - 8, base.darkened(0.4))
+			fill.call(4, 30 + variant * 6, BLOCK_SIZE - 8, 3, base.darkened(0.4))
+		Block.OBSIDIAN:
+			# Glassy shards with a purple shine.
+			var a := 26 + variant * 6
+			diamond.call(a, 28, 12, base.lightened(0.25))
+			diamond.call(80 - a, 52, 10, base.lightened(0.2))
+			fill.call(a - 4, 22, 4, 4, Color(0.75, 0.6, 1.0))
+			fill.call(77 - a, 47, 3, 3, Color(0.75, 0.6, 1.0))
+		Block.BEDROCK:
+			for i in 6:
+				var q := Vector2i(rng.randi_range(6, BLOCK_SIZE - 26), rng.randi_range(6, BLOCK_SIZE - 26))
+				fill.call(q.x, q.y, 20, 4, base.lightened(0.15))
 
 
 static func _fill_diamond(image: Image, center: Vector2i, radius: int, color: Color) -> void:
