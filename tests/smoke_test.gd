@@ -247,7 +247,7 @@ func _ready() -> void:
 	_check(Run.money == money_plain, "without relics dirt, clay, stone and granite pay nothing")
 	_check(not "level" in Run and not "xp" in Run, "no XP or levels in a run")
 	var all_artifacts := Artifacts.all()
-	_check(all_artifacts.size() == Items.DATA.size() + 8, "one artifact per ore and crystal, 2 price rares, 1 legendary, 2 fuel and 3 digging relics (%d)" % all_artifacts.size())
+	_check(all_artifacts.size() == Items.DATA.size() + 9, "one artifact per ore and crystal, 2 price rares, 1 legendary, 2 fuel and 4 digging relics (%d)" % all_artifacts.size())
 	_check(is_equal_approx(player.stats.get_value(&"fuel_gain"), 0.5), "without Twin Tanks fuel cans give half their fuel")
 	var ids := {}
 	var forms := {}
@@ -268,12 +268,14 @@ func _ready() -> void:
 					rarity_ok = rarity_ok and data.stat == &"fuel_gain" and is_equal_approx(data.mult, 1.0)
 				elif data.id == &"rock_crusher":
 					rarity_ok = rarity_ok and data.stat == &"money_per_rock" and data.add > 0.0
+				elif data.id == &"idol_scale":
+					rarity_ok = rarity_ok and data.stat == &"gem_double" and data.add > 0.0
 				else:
 					rarity_ok = rarity_ok and data.stat in [&"value_ore", &"value_crystal"] and is_equal_approx(data.mult, 0.5)
 			ArtifactData.Rarity.LEGENDARY:
 				rarity_ok = rarity_ok and data.stat == &"value_all" and is_equal_approx(data.mult, 0.5)
 	_check(ids.size() == all_artifacts.size() and forms.size() == all_artifacts.size(), "every artifact is unique and has its own look")
-	_check(rarity_ok and per_rarity.get(ArtifactData.Rarity.RARE) == 4 and per_rarity.get(ArtifactData.Rarity.LEGENDARY) == 1,
+	_check(rarity_ok and per_rarity.get(ArtifactData.Rarity.RARE) == 5 and per_rarity.get(ArtifactData.Rarity.LEGENDARY) == 1,
 			"common: one item x2; rare: ores or crystals +50%; legendary: both +50%")
 	var generated_ok := not artifacts.blocks.is_empty()
 	for cell: Vector2i in artifacts.blocks:
@@ -370,11 +372,27 @@ func _ready() -> void:
 	terrain.remove_block(probe, &"skill")
 	_check(drops.count() == 1 and Run.money == money_before, "a mined ore drops as a pickup and pays nothing yet")
 	drops.collect_all()
+	_check(Run.inventory == {&"ruby": 1} and Run.money == money_before, "picking it up puts it in the inventory (still no money)")
+	shop.sell_all()
 	_check(Run.money - money_before == roundi(100 * 2.0 * 1.5 * 1.5), "ruby pays 100 x2 (Ruby Steering Wheel) x1.5 (Crystal Fuel Can) x1.5 (Molten Blower) = $450 (got $%d)" % (Run.money - money_before))
 	money_before = Run.money
 	terrain.set_block(probe, Terrain.Block.GOLD)
 	terrain.remove_block(probe, &"skill")
 	drops.collect_all()
+	var gold_sale := shop.sell_all()
+	_check(gold_sale.size() == 1 and gold_sale[0].count == 1 and Run.cargo_count() == 0, "selling empties the inventory")
+	# Idol Scale: a crystal can drop a second gem.
+	player.stats.add_modifier(&"gem_double", 1.0, 0.0, &"test_idol")
+	terrain.set_block(probe, Terrain.Block.QUARTZ)
+	terrain.remove_block(probe, &"skill")
+	_check(drops.count() == 2, "Idol Scale: a lucky crystal drops two gems")
+	player.stats.remove_source(&"test_idol")
+	player.stats.add_modifier(&"gem_double", -1.0, 0.0, &"test_idol")
+	terrain.set_block(probe, Terrain.Block.QUARTZ)
+	terrain.remove_block(probe, &"skill")
+	_check(drops.count() == 3, "... an unlucky one just one")
+	player.stats.remove_source(&"test_idol")
+	drops._drops.clear()
 	_check(Run.money - money_before == roundi(50 * 2.0 * 2.0 * 1.5 * 1.5), "Basic: gold pays 50 x2 (machine) x2 (Gold Spiked Helmet) x1.5 x1.5 = $450 (got $%d)" % (Run.money - money_before))
 	money_before = Run.money
 	for b in [Terrain.Block.DIRT, Terrain.Block.STONE, Terrain.Block.GRANITE, Terrain.Block.CLAY]:
@@ -398,11 +416,18 @@ func _ready() -> void:
 	money_before = Run.money
 	player.stats.add_modifier(&"magnet_range", 3.0, 0.0, &"test_magnet")
 	await _frames(40)
-	_check(drops.count() == 0 and Run.money > money_before, "the Magnet (3 levels) pulls it in from 3 blocks and it pays on pickup")
+	_check(drops.count() == 0 and Run.inventory.get(&"gold", 0) == 1, "the Magnet (3 levels) pulls it in from 3 blocks into the inventory")
 	player.stats.remove_source(&"test_magnet")
 	drops.spawn(&"gold", terrain.cell_center(car_cell) + Vector2(0, -10))
 	await _frames(30)
 	_check(drops.count() == 0, "touching a drop picks it up")
+	# A full cargo hold leaves drops lying.
+	Run.add_item(&"coal", int(player.stats.get_value(&"cargo")) - Run.cargo_count())
+	drops.spawn(&"gold", terrain.cell_center(car_cell) + Vector2(0, -10))
+	await _frames(30)
+	_check(drops.count() == 1, "with a full cargo hold a drop stays on the ground")
+	drops._drops.clear()
+	Run.take_inventory()
 	drops.spawn(&"gold", terrain.cell_center(worm.head))
 	await _frames(2)
 	_check(drops.count() == 0, "the worm eats drops its head passes over")
@@ -452,16 +477,25 @@ func _ready() -> void:
 	var rares := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_rare())
 	var legendaries := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_legendary())
 	var common_ids := commons.map(func(u: UpgradeData) -> StringName: return u.id)
-	_check(common_ids == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup", &"shock_absorbers", &"engine_tune", &"fuel_injector", &"magnet"], "Basic's common parts: %s" % str(common_ids))
+	_check(common_ids == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup", &"shock_absorbers", &"engine_tune", &"fuel_injector", &"magnet", &"cargo_rack"], "Basic's common parts: %s" % str(common_ids))
 	var legendary_ids := legendaries.map(func(u: UpgradeData) -> StringName: return u.id)
 	_check(rares.filter(func(u: UpgradeData) -> bool: return not u.is_legendary()).map(func(u: UpgradeData) -> StringName: return u.id) == [&"pogo_springs", &"doom_speakers", &"chainsaw_wheels"] and rares.size() == 10 and legendary_ids == [&"long_drill", &"wide_drill", &"ejector_seat", &"flamethrower_drill", &"turbo_drill", &"helicopter_wings", &"roof_drill"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1),
 			"Basic has 3 rare and 7 legendary one-off parts (Long and Wide Drill legendary)")
 	_check(UpgradeData.load_for(&"no_such_machine").is_empty(), "parts are per machine (a machine without a parts folder has none)")
 	var first_shop := shallowest
+	Run.take_inventory()
+	Run.add_item(&"gold", 2)
+	Run.add_item(&"coal", 3)
+	var money_at_shop := Run.money
+	var cargo_value := Items.value_of(&"gold", player.stats) * 2 + Items.value_of(&"coal", player.stats) * 3
 	player.global_position = terrain.cell_center(Vector2i(first_shop.position.x + Terrain.SHOP_HALF_WIDTH, first_shop.end.y - 1))
 	player.velocity = Vector2.ZERO
 	await _frames(10)
 	_check(shop.is_open() and get_tree().paused, "landing in a shop cave opens the shop and pauses")
+	_check(shop.showing_sale() and Run.cargo_count() == 0 and Run.money == money_at_shop + cargo_value, "entering a shop sells the whole inventory ($%d) and shows the receipt first" % cargo_value)
+	_check(shop._sale.size() == 2 and shop._sale[0].item == &"gold" and shop._sale[0].count == 2, "the receipt lists each item, its count and money, best first")
+	shop.browse_parts()
+	_check(not shop.showing_sale(), "BROWSE PARTS goes on to the parts")
 	var stocked := shop.stock()
 	var stocked_rares := stocked.filter(func(u: UpgradeData) -> bool: return u.is_rare())
 	_check(stocked.size() == ShopScreen.COMMONS_PER_SHOP + ShopScreen.RARES_PER_SHOP and stocked_rares.size() == ShopScreen.RARES_PER_SHOP

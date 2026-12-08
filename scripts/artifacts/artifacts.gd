@@ -9,7 +9,8 @@ extends RefCounted
 ##   without it); Golden Nozzle (COMMON) pays money for every fuel can.
 ## - Digging: Gravedigger Shovel (COMMON) pays for dirt / clay, Rock Crusher
 ##   (RARE) for stone / granite, Lucky Dice (COMMON) gives every block dug a
-##   LUCKY_CHANCE to pay LUCKY_MONEY.
+##   LUCKY_CHANCE to pay LUCKY_MONEY. Idol Scale (RARE): a mined crystal has
+##   GEM_DOUBLE_CHANCE to drop a second gem.
 
 const F := ArtifactData.Form
 const R := ArtifactData.Rarity
@@ -27,6 +28,8 @@ const ROCK_MONEY := 2.0
 ## Lucky Dice: chance per block dug to pay LUCKY_MONEY.
 const LUCKY_CHANCE := 0.05
 const LUCKY_MONEY := 10
+## Idol Scale: chance a mined crystal drops a second gem.
+const GEM_DOUBLE_CHANCE := 0.2
 
 ## Each item's artifact: its form and the word in its name.
 const ITEM_FORMS := {
@@ -78,6 +81,10 @@ static func all() -> Array[ArtifactData]:
 				R.COMMON, F.LUCKY_DICE, Color(0.95, 0.92, 0.85), &"lucky_chance", 0.0)
 		dice.add = LUCKY_CHANCE
 		_all.append(dice)
+		var scale := ArtifactData.new(&"idol_scale", "Idol Scale", "Every mined crystal has a %d%% chance to drop a second gem." % roundi(GEM_DOUBLE_CHANCE * 100.0),
+				R.RARE, F.IDOL_SCALE, Color(0.85, 0.62, 0.25), &"gem_double", 0.0)
+		scale.add = GEM_DOUBLE_CHANCE
+		_all.append(scale)
 	return _all
 
 

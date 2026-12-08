@@ -6,6 +6,7 @@ extends Node
 signal ended(reason: String)
 signal money_changed(money: int)
 signal artifacts_changed(artifacts: int)
+signal inventory_changed
 
 var seed := 0
 var elapsed := 0.0
@@ -20,6 +21,9 @@ var money_earned := 0
 var artifacts := 0
 ## Shop parts bought this run: UpgradeData.id -> level.
 var upgrades: Dictionary = {}
+## Ores and crystals picked up and not sold yet: item id -> count. Sold at
+## the next shop; lost if the run ends.
+var inventory: Dictionary = {}
 var end_reason := ""
 
 
@@ -34,6 +38,8 @@ func reset(run_seed: int = 0) -> void:
 	money_earned = 0
 	artifacts = 0
 	upgrades.clear()
+	inventory.clear()
+	inventory_changed.emit()
 	money_changed.emit(money)
 	artifacts_changed.emit(artifacts)
 
@@ -62,6 +68,29 @@ func spend_money(amount: int) -> bool:
 	money -= amount
 	money_changed.emit(money)
 	return true
+
+
+## Items in the inventory (all kinds together).
+func cargo_count() -> int:
+	var total := 0
+	for item: StringName in inventory:
+		total += inventory[item]
+	return total
+
+
+func add_item(item: StringName, amount := 1) -> void:
+	if is_over or amount <= 0:
+		return
+	inventory[item] = inventory.get(item, 0) + amount
+	inventory_changed.emit()
+
+
+## Empties the inventory and returns what was in it.
+func take_inventory() -> Dictionary:
+	var taken := inventory
+	inventory = {}
+	inventory_changed.emit()
+	return taken
 
 
 func upgrade_level(id: StringName) -> int:

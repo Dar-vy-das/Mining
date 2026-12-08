@@ -3,8 +3,9 @@ extends Node2D
 ## Mined ores and crystals drop as loose pickups (like in a block game): they
 ## pop out of the broken block, fall with gravity, bounce and rest on the
 ## ground, bobbing. Driving into one (within PICKUP_RADIUS of the car) picks
-## it up and `collected` pays for it. The Magnet part (magnet_range, blocks)
-## pulls every drop within range to the car, through rock. Drops the worm's
+## it up into the inventory (`collected`) if there is room in the cargo hold
+## (player stat cargo); a full hold leaves drops lying. The Junk Magnet part
+## (magnet_range, blocks) pulls drops within range to the car, through rock. Drops the worm's
 ## head passes over are eaten; drops in pruned rows are gone.
 ## All drops are drawn by this node in one _draw.
 
@@ -76,7 +77,8 @@ func _process(delta: float) -> void:
 	if _drops.is_empty() or _terrain == null:
 		return
 	var car := to_local(_player.global_position) if _player else Vector2.INF
-	var can_pick := _player != null and not _player.is_dead
+	var room := int(_player.stats.get_value(&"cargo")) - Run.cargo_count() if _player else 0
+	var can_pick := _player != null and not _player.is_dead and room > 0
 	var magnet := _player.stats.get_value(&"magnet_range") * Terrain.BLOCK_SIZE if _player else 0.0
 	var kept: Array[Dictionary] = []
 	for drop in _drops:
@@ -84,12 +86,13 @@ func _process(delta: float) -> void:
 		var to_car: Vector2 = car - drop.pos
 		var distance := to_car.length()
 		if can_pick and drop.age >= PICKUP_DELAY:
-			if distance <= PICKUP_RADIUS:
+			if distance <= PICKUP_RADIUS and room > 0:
+				room -= 1
 				collected.emit(drop.item, to_global(drop.pos))
 				continue
 			if magnet > 0.0 and distance <= magnet + PICKUP_RADIUS:
 				drop.magnet = true
-		if drop.magnet and can_pick:
+		if drop.magnet and can_pick and room > 0:
 			var speed := maxf(drop.vel.length() + MAGNET_ACCEL * delta, MAGNET_SPEED)
 			drop.vel = to_car.normalized() * speed
 			drop.pos += drop.vel * delta

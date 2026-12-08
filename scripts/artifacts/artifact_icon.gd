@@ -93,6 +93,7 @@ func _draw_artifact() -> void:
 		F.GRAVEDIGGER_SHOVEL: _gravedigger_shovel(c)
 		F.ROCK_CRUSHER: _rock_crusher(c)
 		F.LUCKY_DICE: _lucky_dice(c)
+		F.IDOL_SCALE: _idol_scale(c)
 
 
 ## A block of packed earth with the relic stuck in it at an angle, mostly
@@ -767,6 +768,40 @@ func _lucky_dice(c: Color) -> void:
 	if flash > 0.05:
 		_spikes(Vector2(30, 20), 6.0, 20.0 * flash + 6.0, 8, Color(GOLD, flash), _time)
 		_coin(Vector2(30, 20), 7.0 * absf(cos(_time * 6.0)) + 1.0, 7.0, GOLD)
+
+
+## A brass balance scale on a spiked post: a gem on one pan, a small skull
+## on the other, rocking; now and then a second gem pops up beside the first.
+func _idol_scale(c: Color) -> void:
+	var tilt := sin(_time * 1.8) * 0.22
+	# Post on a rusty base, spike on top.
+	_poly([Vector2(-26, 50), Vector2(26, 50), Vector2(18, 40), Vector2(-18, 40)], STEEL.darkened(0.3))
+	_rust(Vector2(0, 45), 16.0)
+	draw_line(Vector2(0, 40), Vector2(0, -34), OUTLINE, 9)
+	draw_line(Vector2(0, 40), Vector2(0, -34), c, 5)
+	_spike(Vector2(0, -36), Vector2.UP, 14, 5, W.CHROME)
+	# Beam.
+	var arm := Vector2.from_angle(tilt) * 44.0
+	var pivot := Vector2(0, -30)
+	draw_line(pivot - arm, pivot + arm, OUTLINE, 8)
+	draw_line(pivot - arm, pivot + arm, c.lightened(0.15), 4)
+	W.rivet(self, pivot, 3.5)
+	# Pans on chains.
+	for side: float in [-1.0, 1.0]:
+		var hook := pivot + arm * side
+		var pan := hook + Vector2(0, 34)
+		draw_line(hook, pan + Vector2(-14, 0), c.darkened(0.3), 1.5)
+		draw_line(hook, pan + Vector2(14, 0), c.darkened(0.3), 1.5)
+		_poly([pan + Vector2(-18, 0), pan + Vector2(18, 0), pan + Vector2(12, 7), pan + Vector2(-12, 7)], c)
+		if side < 0.0:
+			_gem(pan + Vector2(-4, -8), 8.0, Color(0.3, 0.9, 0.5))
+			var pop := fposmod(_time * 0.6, 1.0)
+			if pop < 0.5:
+				_gem(pan + Vector2(8, -8 - pop * 6.0), 6.0 * minf(1.0, pop * 6.0), Color(0.3, 0.9, 0.5))
+		else:
+			_disc(pan + Vector2(0, -7), 8.0, BONE)
+			draw_circle(pan + Vector2(-3, -8), 2.0, OUTLINE)
+			draw_circle(pan + Vector2(3, -8), 2.0, OUTLINE)
 
 
 func _rock_crusher(c: Color) -> void:

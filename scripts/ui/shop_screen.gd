@@ -1,7 +1,9 @@
 class_name ShopScreen
 extends CanvasLayer
-## The Crazy Shop: opens when the car enters a shop cave, pauses the game and
-## sells the car's own parts (UpgradeData, per machine) for run money. Each
+## The Crazy Shop: opens when the car enters a shop cave and pauses the game.
+## It first buys everything in the inventory (sell_all(), at the prices with
+## the bonuses owned now) and shows a receipt: each ore / crystal, how many
+## and what they paid, and the total. Then ("BROWSE PARTS") it sells the car's own parts (UpgradeData, per machine) for run money. Each
 ## shop stocks COMMONS_PER_SHOP common parts, RARES_PER_SHOP rare one-off and
 ## one WILD part of any rarity (legendary parts only turn up there, foiled -
 ## foil is looks only). A shop's stock is rolled from its seed on the first
@@ -52,6 +54,10 @@ var _stocks := {}                      # stock seed -> [commons, rares, wild] ro
 var _visits := {}                      # stock seed -> how many shops were visited before it
 var _foil_styles: Array[StyleBoxFlat] = []  # legendary rows shimmer
 var _rows: VBoxContainer
+## The last sale, shown until the player moves on to the parts:
+## [{item, count, money}], best first.
+var _sale: Array[Dictionary] = []
+var _showing_sale := false
 var _money: Label
 var _leave: Button
 var _title: Label
@@ -160,12 +166,38 @@ func open(stock_seed: int = randi()) -> void:
 	if visible or Run.is_over:
 		return
 	enter(stock_seed)
+	_sale = sell_all()
+	_showing_sale = not _sale.is_empty()
 	visible = true
 	get_tree().paused = true
 	_slogan.text = SLOGANS[randi() % SLOGANS.size()]
 	_refresh()
 	_set_enabled(false)
 	await get_tree().create_timer(INPUT_DELAY, true).timeout
+	if visible:
+		_refresh()
+
+
+## Sells the whole inventory for money: [{item, count, money}], best first.
+func sell_all() -> Array[Dictionary]:
+	var sold: Array[Dictionary] = []
+	var cargo := Run.take_inventory()
+	for item: StringName in cargo:
+		var money: int = Items.value_of(item, player.stats) * cargo[item]
+		sold.append({"item": item, "count": cargo[item], "money": money})
+		Run.add_money(money)
+	sold.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.money > b.money)
+	return sold
+
+
+## Whether the receipt of the last sale is showing (before the parts).
+func showing_sale() -> bool:
+	return visible and _showing_sale
+
+
+## Leaves the receipt for the parts list.
+func browse_parts() -> void:
+	_showing_sale = false
 	if visible:
 		_refresh()
 
@@ -212,6 +244,10 @@ func _refresh() -> void:
 		_rows.remove_child(child)
 		child.queue_free()
 	_foil_styles.clear()
+	if _showing_sale:
+		_show_sale()
+		_set_enabled(true)
+		return
 	if wild_part():
 		_rows.add_child(_make_row(wild_part()))
 	for data in stock():
@@ -222,6 +258,57 @@ func _refresh() -> void:
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_rows.add_child(W.title(empty, 34, W.SAND))
 	_set_enabled(true)
+
+
+## The receipt: one row per item sold (swatch, name x count, money), the
+## total, and a button on to the parts.
+func _show_sale() -> void:
+	_header("~ SOLD! ~", Color(0.6, 1, 0.45))
+	var total := 0
+	for line in _sale:
+		total += line.money
+		var row := PanelContainer.new()
+		var style: StyleBoxFlat = W.panel(Items.color(line.item).darkened(0.3), W.OIL.lightened(0.04))
+		style.content_margin_top = 4
+		style.content_margin_bottom = 8
+		row.add_theme_stylebox_override(&"panel", style)
+		var hbox := HBoxContainer.new()
+		hbox.add_theme_constant_override(&"separation", 14)
+		row.add_child(hbox)
+		var swatch := ColorRect.new()
+		swatch.color = Items.color(line.item)
+		swatch.custom_minimum_size = Vector2(24, 24)
+		swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		hbox.add_child(swatch)
+		var item_name := Label.new()
+		item_name.text = "%s  x%d" % [Items.display_name(line.item).to_upper(), line.count]
+		item_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hbox.add_child(W.text(item_name, 24, W.SAND))
+		var money := Label.new()
+		money.text = "$%d" % line.money
+		hbox.add_child(W.title(money, 28, Color(0.6, 1, 0.45)))
+		_rows.add_child(row)
+	var total_label := Label.new()
+	total_label.text = "TOTAL  $%d" % total
+	total_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_rows.add_child(W.title(total_label, 44, Color(0.6, 1, 0.45)))
+	var next := Button.new()
+	next.text = "BROWSE PARTS"
+	next.custom_minimum_size = Vector2(0, 80)
+	W.button(next, Color(0.3, 0.5, 0.15), 32)
+	next.pressed.connect(browse_parts)
+	var holder := MarginContainer.new()  # _set_enabled looks for rows holding a button
+	holder.add_child(next)
+	holder.set_meta(&"buy", next)
+	holder.set_meta(&"affordable", true)
+	_rows.add_child(holder)
+
+
+func _header(text: String, color: Color) -> void:
+	var header := Label.new()
+	header.text = text
+	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_rows.add_child(W.title(header, 36, color))
 
 
 func _set_enabled(enabled: bool) -> void:

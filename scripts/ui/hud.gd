@@ -1,6 +1,7 @@
 extends CanvasLayer
-## In-game HUD: depth, money, hull, fuel, distance to the worm and a shelf
-## of the artifacts found this run (in the order found).
+## In-game HUD: depth, money, cargo (inventory / hold size, red when full),
+## hull, fuel, distance to the worm and a shelf of the artifacts found this
+## run (in the order found).
 ## Wasteland styled, over a dusty, scorched vignette.
 
 const WORM_WARNING_CELLS := 4
@@ -15,12 +16,14 @@ var _worm: Worm
 @onready var _worm_label: Label = %WormLabel
 @onready var _money_label: Label = %MoneyLabel
 @onready var _relics: HFlowContainer = %Relics
+var _cargo_label := Label.new()
 
 
 func _ready() -> void:
 	_add_vignette()
 	W.title(_depth_label, 48, W.SAND)
 	W.title(_money_label, 34, Color(0.6, 1, 0.45))
+	_money_label.get_parent().add_child(W.title(_cargo_label, 30, W.SAND))
 	W.title(_worm_label, 34, W.SAND)
 	for bar: StatBar in [_hull_bar, _fuel_bar]:
 		bar.background_color = Color(W.OIL, 0.8)
@@ -71,6 +74,10 @@ func _process(_delta: float) -> void:
 	if _player == null:
 		return
 	_depth_label.text = "%d m" % Run.depth
+	var hold := int(_player.stats.get_value(&"cargo"))
+	var load := Run.cargo_count()
+	_cargo_label.text = "CARGO %d/%d" % [load, hold] if load < hold else "CARGO FULL"
+	_cargo_label.modulate = Color(1, 0.35, 0.25) if load >= hold else Color.WHITE
 	var gap := _worm.gap_to(_worm_target())
 	_worm_label.text = "WORM\n%d m" % gap
 	if gap < WORM_WARNING_CELLS:

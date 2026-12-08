@@ -185,19 +185,20 @@ func _on_block_dug(payload: Dictionary) -> void:
 			Run.add_money(pay)
 			Fx.float_text(self, at, "+$%d" % pay, Color(0.5, 1, 0.55), 22)
 	if data.has("item"):
-		# Ores and crystals drop as pickups; they pay when collected.
+		# Ores and crystals drop as pickups, collected into the inventory and
+		# sold at the next shop.
 		_drops.spawn(data.item, at)
 		if data.has("gem"):
 			Fx.burst(self, at, 40.0, data.gem)
+			if randf() < stats.get_value(&"gem_double"):
+				_drops.spawn(data.item, at)
+				Fx.float_text(self, at + Vector2(0, -42), "x2!", Color(1, 0.8, 0.3), 30)
 
 
-## A dropped ore / crystal was picked up: it pays its value (with the
-## bonuses owned at pickup time).
+## A dropped ore / crystal was picked up into the inventory.
 func _on_drop_collected(item: StringName, at: Vector2) -> void:
-	var value := Items.value_of(item, _player.stats)
-	Run.add_money(value)
-	Fx.float_text(self, at, "+$%d" % value, Color(0.5, 1, 0.55))
-	Fx.float_text(self, at + Vector2(0, -42), Items.display_name(item), _readable(Items.color(item)), 28)
+	Run.add_item(item)
+	Fx.float_text(self, at, "+1 " + Items.display_name(item), _readable(Items.color(item)), 28)
 
 
 ## Grants the artifact a dug block held and reveals it; a plain relic
