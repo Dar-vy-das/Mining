@@ -5,8 +5,9 @@ extends CanvasLayer
 ## the bonuses owned now) and shows a receipt: each ore / crystal, how many
 ## and what they paid, and the total. Then ("BROWSE PARTS") it sells the car's own parts (UpgradeData, per machine) for run money. Each
 ## shop stocks COMMONS_PER_SHOP common parts, RARES_PER_SHOP rare one-off and
-## one WILD part of any rarity (legendary parts only turn up there, foiled -
-## foil is looks only). A shop's stock is rolled from its seed on the first
+## one WILD part of any rarity (legendary parts only turn up there). One of
+## its common parts is RAINBOW FOIL: bought there, that level gives FOIL_BOOST
+## more (a rainbow row and title). A shop's stock is rolled from its seed on the first
 ## visit and kept; a part bought leaves the shop. Prices (price()): BASE_PRICE
 ## in the first shop, PRICE_GROWTH times more for every new shop visited this
 ## run (exponential, so the car falls behind deeper down; parts themselves
@@ -29,6 +30,8 @@ const BASE_PRICE := 70
 const PRICE_GROWTH := 1.25
 ## Price factor per rarity (UpgradeData.Rarity order).
 const RARITY_PRICE: Array[float] = [1.0, 1.5, 2.0]
+## The rainbow foil part's level gives this much more (+25%).
+const FOIL_BOOST := 0.25
 const W := preload("res://scripts/ui/wasteland.gd")
 ## What the trader shouts when you roll in (one at random).
 const SLOGANS: Array[String] = [
@@ -49,10 +52,12 @@ var _upgrades_for: StringName = &"-"  # machine id _upgrades were loaded for
 var _commons: Array[UpgradeData] = []  # this shop's stock
 var _rares: Array[UpgradeData] = []
 var _wild: UpgradeData                 # this shop's wild part (null: none left)
+var _foiled: UpgradeData               # this shop's rainbow foil part (null: bought)
 var _seed := 0                         # this shop's stock seed
-var _stocks := {}                      # stock seed -> [commons, rares, wild] rolled on the first visit
+var _stocks := {}                      # stock seed -> [commons, rares, wild, foiled] rolled on the first visit
 var _visits := {}                      # stock seed -> how many shops were visited before it
-var _foil_styles: Array[StyleBoxFlat] = []  # legendary rows shimmer
+var _foil_styles: Array[StyleBoxFlat] = []  # the foil row's border shimmers
+var _foil_titles: Array[Label] = []          # ... and its name
 var _rows: VBoxContainer
 ## The last sale, shown until the player moves on to the parts:
 ## [{item, count, money}], best first.
@@ -99,6 +104,11 @@ func stock() -> Array[UpgradeData]:
 	return result.filter(_can_fit)
 
 
+## This shop's rainbow foil part (one of its commons), or null once bought.
+func foiled_part() -> UpgradeData:
+	return _foiled if _foiled and _can_fit(_foiled) else null
+
+
 ## This shop's wild part (any rarity), or null once bought (or maxed meanwhile).
 func wild_part() -> UpgradeData:
 	return _wild if _wild and _can_fit(_wild) else null
@@ -120,6 +130,7 @@ func enter(stock_seed: int) -> void:
 	_commons.assign(rolled[0])
 	_rares.assign(rolled[1])
 	_wild = rolled[2]
+	_foiled = rolled[3]
 
 
 ## Shops visited before this one this run (0 for the first).
@@ -132,7 +143,8 @@ func price(data: UpgradeData) -> int:
 	return roundi(BASE_PRICE * pow(PRICE_GROWTH, shop_index()) * RARITY_PRICE[data.rarity] / 5.0) * 5
 
 
-## [commons, rares, wild]: parts not maxed / fitted yet, picked at random.
+## [commons, rares, wild, foiled]: parts not maxed / fitted yet, picked at
+## random; `foiled` is one of the commons (null if there are none).
 func _roll(stock_seed: int) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = stock_seed
@@ -151,7 +163,8 @@ func _roll(stock_seed: int) -> Array:
 	if not pools.is_empty():
 		var pool: Array = pools[WeightedRandom.pick_index(weights, rng)]
 		wild = pool[rng.randi_range(0, pool.size() - 1)]
-	return [commons, rares, wild]
+	var foiled: UpgradeData = commons[rng.randi_range(0, commons.size() - 1)] if not commons.is_empty() else null
+	return [commons, rares, wild, foiled]
 
 
 func _pick(rng: RandomNumberGenerator, pool: Array, count: int) -> Array[UpgradeData]:
@@ -217,8 +230,11 @@ func buy(data: UpgradeData) -> bool:
 	if not _can_fit(data) or not Run.spend_money(price(data)):
 		return false
 	Run.upgrades[data.id] = Run.upgrade_level(data.id) + 1
-	player.apply_upgrade(data)
-	var rolled: Array = _stocks.get(_seed, [[], [], null])
+	player.apply_upgrade(data, 1.0 + (FOIL_BOOST if data == _foiled else 0.0))
+	var rolled: Array = _stocks.get(_seed, [[], [], null, null])
+	if data == rolled[3]:
+		rolled[3] = null
+		_foiled = null
 	(rolled[0] as Array).erase(data)
 	(rolled[1] as Array).erase(data)
 	_commons.erase(data)
@@ -244,6 +260,7 @@ func _refresh() -> void:
 		_rows.remove_child(child)
 		child.queue_free()
 	_foil_styles.clear()
+	_foil_titles.clear()
 	if _showing_sale:
 		_show_sale()
 		_set_enabled(true)
@@ -320,10 +337,11 @@ func _set_enabled(enabled: bool) -> void:
 		button.disabled = not enabled or not row.get_meta(&"affordable")
 
 
-## A legendary part is foiled: its border shimmers through every colour.
+## The rainbow foil part's row: a thick border and name shimmering through
+## every colour, a purple card and a "RAINBOW FOIL +25%" tag.
 func _make_row(data: UpgradeData) -> PanelContainer:
 	var level := Run.upgrade_level(data.id)
-	var foil := data.is_legendary()
+	var foil := data == _foiled
 	var cost := price(data)
 	var row := PanelContainer.new()
 	var accent := data.rarity_color() if data.is_rare() else data.color.darkened(0.25)
@@ -332,8 +350,11 @@ func _make_row(data: UpgradeData) -> PanelContainer:
 	style.content_margin_top = 8
 	style.content_margin_bottom = 12
 	if foil:
-		style.set_border_width_all(6)
+		style.set_border_width_all(7)
+		style.bg_color = Color(0.17, 0.06, 0.17)
 		_foil_styles.append(style)
+	elif data.is_legendary():
+		style.set_border_width_all(5)
 	row.add_theme_stylebox_override(&"panel", style)
 
 	var hbox := HBoxContainer.new()
@@ -345,17 +366,22 @@ func _make_row(data: UpgradeData) -> PanelContainer:
 	info.add_theme_constant_override(&"separation", 0)
 	hbox.add_child(info)
 	var title := Label.new()
-	title.text = data.display_name.to_upper()
+	title.text = ("✦ %s ✦" if foil else "%s") % data.display_name.to_upper()
 	info.add_child(W.title(title, 28, data.color.lightened(0.2)))
+	if foil:
+		_foil_titles.append(title)
+		var tag := Label.new()
+		tag.text = "RAINBOW FOIL · +%d%% FROM THIS SHOP" % roundi(FOIL_BOOST * 100.0)
+		info.add_child(W.text(tag, 18, W.NEON.lightened(0.35)))
 	var pips := Label.new()
 	if data.is_rare() and data.max_level() != 1:
 		var levels := "LV %d" % level if data.is_unlimited() else "LV %d/%d" % [level, data.max_level()]
 		pips.text = "%s PART · %s    %s" % [data.rarity_name(), levels, _effect_text(data, level)]
 	elif data.is_rare():
-		pips.text = "%s%s PART" % ["FOIL " if foil else "", data.rarity_name()]
+		pips.text = "%s PART" % data.rarity_name()
 	else:
-		pips.text = "LV %d/%d    %s" % [level, data.max_level(), _effect_text(data, level)]
-	info.add_child(W.text(pips, 20, data.rarity_color() if data.is_rare() else data.color))
+		pips.text = "LV %d/%d    %s" % [level, data.max_level(), _effect_text(data, level, 1.0 + (FOIL_BOOST if foil else 0.0))]
+	info.add_child(W.text(pips, 20, W.NEON.lightened(0.3) if foil else data.rarity_color() if data.is_rare() else data.color))
 	var desc := Label.new()
 	desc.text = data.description
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -376,13 +402,13 @@ func _make_row(data: UpgradeData) -> PanelContainer:
 
 
 ## "now → next" for the upgraded stat, e.g. "10 → 13".
-func _effect_text(data: UpgradeData, level: int) -> String:
+func _effect_text(data: UpgradeData, level: int, boost := 1.0) -> String:
 	if player == null:
 		return ""
 	var now := player.stats.get_value(data.stat)
 	if data.is_maxed(level):
 		return _fmt(data, now)
-	player.stats.add_modifier(data.stat, data.add, data.mult, &"shop_preview")
+	player.stats.add_modifier(data.stat, data.add * boost, data.mult * boost, &"shop_preview")
 	var next := player.stats.get_value(data.stat)
 	player.stats.remove_source(&"shop_preview")
 	return "%s → %s" % [_fmt(data, now), _fmt(data, next)]
@@ -409,6 +435,8 @@ func _process(delta: float) -> void:
 	# Foil shimmers through every colour.
 	for style in _foil_styles:
 		style.border_color = Color.from_hsv(fposmod(_time * 0.6, 1.0), 0.65, 1.0)
+	for title in _foil_titles:
+		title.add_theme_color_override(&"font_color", Color.from_hsv(fposmod(_time * 0.6 + 0.5, 1.0), 0.45, 1.0))
 
 
 func _build() -> void:

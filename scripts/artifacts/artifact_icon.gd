@@ -11,8 +11,7 @@ extends Control
 ## corner studs, a glint running over it now and then, so relic blocks stand
 ## out from ore and rock.
 ## Drawn in a 100x100 box centred on the control and scaled to fit.
-## A foiled Miner's gift is drawn through the foil shader (rainbow sheen, or
-## all frosty silver for COLD foil).
+## A foiled Miner's gift is drawn through the foil shader (a rainbow sheen).
 
 const W := preload("res://scripts/ui/wasteland.gd")
 const F := ArtifactData.Form
@@ -52,7 +51,6 @@ func _apply_foil() -> void:
 		return
 	var foil := ShaderMaterial.new()
 	foil.shader = FOIL_SHADER
-	foil.set_shader_parameter(&"mode", 2 if data.foil == ArtifactData.Foil.COLD else 1)
 	material = foil
 
 

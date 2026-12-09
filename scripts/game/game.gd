@@ -28,6 +28,7 @@ const EYE_ZOOM := 0.5
 const EYE_ZOOM_SPEED := 1.5
 ## Cheat game speeds (Engine.time_scale), cycled by one button.
 const SPEEDS: Array[float] = [1.0, 2.0, 4.0, 0.25, 0.5]
+const W_NEON := Color(1.0, 0.25, 0.6)
 
 ## 0 = random seed each run.
 @export var run_seed := 0
@@ -197,7 +198,7 @@ func _on_gift_chosen(data: ArtifactData) -> void:
 	_miners.mark_used(_miner_camp)
 	_artifacts.grant_gift(data)
 	var at := _player.global_position + Vector2(0, -60)
-	var color := Color(0.85, 0.95, 1.0) if data.foil == ArtifactData.Foil.COLD else data.rarity_color()
+	var color := W_NEON if data.is_foil() else data.rarity_color()
 	Fx.burst(self, at, 70.0, color, 0.5)
 	Fx.float_text(self, at, data.display_name, color, 34)
 

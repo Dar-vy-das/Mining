@@ -13,10 +13,10 @@ enum Form {
 	ASSAY_PICK, MINERS_LAMP, CUTTERS_LOUPE, LODE_MAP,
 }
 ## Foil finish of a Miner's gift (Artifacts.miner_offer): RAINBOW makes the
-## bonus +25%, COLD (all silver, rarer) +50%.
-enum Foil { NONE, RAINBOW, COLD }
-const FOIL_BONUS := {Foil.NONE: 0.0, Foil.RAINBOW: 0.25, Foil.COLD: 0.5}
-const FOIL_NAME := {Foil.NONE: "", Foil.RAINBOW: "RAINBOW FOIL", Foil.COLD: "COLD FOIL"}
+## bonus +25%.
+enum Foil { NONE, RAINBOW }
+const FOIL_BONUS := {Foil.NONE: 0.0, Foil.RAINBOW: 0.25}
+const FOIL_NAME := {Foil.NONE: "", Foil.RAINBOW: "RAINBOW FOIL"}
 
 ## Chance weight of each rarity when an artifact is dug up.
 const RARITY_WEIGHT := {Rarity.COMMON: 10.0, Rarity.RARE: 3.0, Rarity.LEGENDARY: 1.0}

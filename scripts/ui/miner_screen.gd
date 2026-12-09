@@ -1,8 +1,8 @@
 class_name MinerScreen
 extends CanvasLayer
 ## The old miner's gift: pauses the game and shows Artifacts.miner_offer -
-## three artifacts that raise ore / crystal prices, one of them foiled (a
-## rainbow card: +25%, or a silver COLD foil card: +50%). The player takes
+## three artifacts that raise ore / crystal prices, one of them rainbow
+## foiled (+25%, a rainbow card). The player takes
 ## one for free; `chosen` hands it to the game.
 
 signal chosen(data: ArtifactData)
@@ -80,10 +80,7 @@ func _process(delta: float) -> void:
 	_time += delta
 	for pair: Array in _foil_styles:
 		var style: StyleBoxFlat = pair[0]
-		if pair[1] == ArtifactData.Foil.COLD:
-			style.border_color = W.CHROME.lerp(Color(0.85, 0.95, 1.0), 0.5 + 0.5 * sin(_time * 4.0))
-		else:
-			style.border_color = Color.from_hsv(fposmod(_time * 0.6, 1.0), 0.65, 1.0)
+		style.border_color = Color.from_hsv(fposmod(_time * 0.6, 1.0), 0.65, 1.0)
 
 
 func _make_card(data: ArtifactData) -> PanelContainer:
@@ -94,7 +91,7 @@ func _make_card(data: ArtifactData) -> PanelContainer:
 	style.content_margin_bottom = 12
 	if data.is_foil():
 		style.set_border_width_all(6)
-		style.bg_color = Color(0.13, 0.14, 0.16) if data.foil == ArtifactData.Foil.COLD else Color(0.14, 0.07, 0.14)
+		style.bg_color = Color(0.14, 0.07, 0.14)
 		_foil_styles.append([style, data.foil])
 	card.add_theme_stylebox_override(&"panel", style)
 
@@ -112,9 +109,7 @@ func _make_card(data: ArtifactData) -> PanelContainer:
 	var tag := Label.new()
 	tag.text = ("%s · %s" % [data.foil_name(), data.rarity_name()]) if data.is_foil() else data.rarity_name()
 	var tag_color := accent
-	if data.foil == ArtifactData.Foil.COLD:
-		tag_color = Color(0.85, 0.95, 1.0)
-	elif data.foil == ArtifactData.Foil.RAINBOW:
+	if data.is_foil():
 		tag_color = W.NEON
 	info.add_child(W.text(tag, 20, tag_color))
 	var title := Label.new()

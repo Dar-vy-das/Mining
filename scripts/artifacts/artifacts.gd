@@ -61,8 +61,6 @@ const BASE_SHARE := {&"item": 0.4, &"ore": 0.2, &"crystal": 0.2, &"all": 0.12}
 const MINER_OFFER := 3
 ## Item gifts on offer: items found down to this many metres below the camp.
 const MINER_LOOKAHEAD := 40
-## One gift in every offer is foiled; this share of foils is COLD, the rest RAINBOW.
-const COLD_FOIL_CHANCE := 0.25
 
 static var _all: Array[ArtifactData] = []
 
@@ -107,7 +105,7 @@ static func all() -> Array[ArtifactData]:
 
 ## The Miner's MINER_OFFER gifts to choose from at a depth: Assay Picks for
 ## different items found down to MINER_LOOKAHEAD below, one of them foiled
-## (COLD with COLD_FOIL_CHANCE, else RAINBOW).
+## (RAINBOW: +25%).
 static func miner_offer(rng: RandomNumberGenerator, depth: int) -> Array[ArtifactData]:
 	var items: Array[StringName] = []
 	for item: StringName in Items.CRYSTALS + Items.ORES:
@@ -117,7 +115,7 @@ static func miner_offer(rng: RandomNumberGenerator, depth: int) -> Array[Artifac
 	while offer.size() < MINER_OFFER and not items.is_empty():
 		offer.append(miner_gift(items.pop_at(rng.randi_range(0, items.size() - 1))))
 	var foiled := offer[rng.randi_range(0, offer.size() - 1)]
-	set_foil(foiled, ArtifactData.Foil.COLD if rng.randf() < COLD_FOIL_CHANCE else ArtifactData.Foil.RAINBOW)
+	set_foil(foiled, ArtifactData.Foil.RAINBOW)
 	return offer
 
 
@@ -133,7 +131,7 @@ static func miner_gift(item: StringName) -> ArtifactData:
 	return data
 
 
-## Foils a gift: its bonus grows by the foil's share (+25% / +50%).
+## Foils a gift: its bonus grows by the foil's share (+25%).
 static func set_foil(data: ArtifactData, foil: ArtifactData.Foil) -> void:
 	data.foil = foil
 	data.add = BASE_SHARE[&"item"] * (1.0 + ArtifactData.FOIL_BONUS[foil])

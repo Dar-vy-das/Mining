@@ -565,7 +565,6 @@ func _ready() -> void:
 	var gift_rng := RandomNumberGenerator.new()
 	gift_rng.seed = 7
 	var offers_ok := true
-	var colds := 0
 	for i in 200:
 		var offer := Artifacts.miner_offer(gift_rng, 120)
 		var offer_ids := offer.map(func(data: ArtifactData) -> StringName: return data.id)
@@ -575,10 +574,7 @@ func _ready() -> void:
 			offers_ok = offers_ok and data.gift and data.form == ArtifactData.Form.ASSAY_PICK and data.stat == StringName("base_" + data.item) \
 					and Items.min_depth(data.item) <= 120 + Artifacts.MINER_LOOKAHEAD \
 					and is_equal_approx(data.add, Artifacts.BASE_SHARE[&"item"] * (1.0 + ArtifactData.FOIL_BONUS[data.foil]))
-		if foiled[0].foil == ArtifactData.Foil.COLD:
-			colds += 1
-	_check(offers_ok, "an offer: 3 Assay Picks for different items found by that depth, exactly one foiled (rainbow +25%, cold +50%)")
-	_check(colds > 25 and colds < 80, "cold foil is the rarer one (%d of 200)" % colds)
+	_check(offers_ok, "an offer: 3 Assay Picks for different items found by that depth, exactly one rainbow foiled (+25%)")
 	# Shares of the base value add up: linear, however many.
 	var price_stats := StatBlock.new({&"value_gold": 1.0, &"value_ore": 1.0, &"value_all": 1.0, &"machine_value": 1.0})
 	var gold_gift := Artifacts.miner_gift(&"gold")
@@ -622,7 +618,7 @@ func _ready() -> void:
 	var rares := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_rare())
 	var legendaries := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_legendary())
 	var common_ids := commons.map(func(u: UpgradeData) -> StringName: return u.id)
-	_check(common_ids == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup", &"shock_absorbers", &"fuel_injector", &"magnet", &"cargo_rack", &"gold_sniffer"], "Basic's common parts: %s" % str(common_ids))
+	_check(common_ids == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup", &"shock_absorbers", &"magnet", &"cargo_rack", &"gold_sniffer"], "Basic's common parts: %s" % str(common_ids))
 	var legendary_ids := legendaries.map(func(u: UpgradeData) -> StringName: return u.id)
 	_check(rares.filter(func(u: UpgradeData) -> bool: return not u.is_legendary()).map(func(u: UpgradeData) -> StringName: return u.id) == [&"pogo_springs", &"chainsaw_wheels", &"shop_compass", &"gold_sieve", &"pile_driver"] and rares.size() == 13 and legendary_ids == [&"long_drill", &"wide_drill", &"ejector_seat", &"flamethrower_drill", &"turbo_drill", &"helicopter_wings", &"roof_drill", &"relic_dowser"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1 or u.id in [&"gold_sieve", &"pile_driver"]),
 			"Basic has 5 rare and 8 legendary parts, one-off but the Gold Sieve and Pile Driver (Long and Wide Drill legendary)")
@@ -681,6 +677,22 @@ func _ready() -> void:
 	Run.upgrades.erase(bought.id)
 	shop._stocks.erase(hash(first_shop))
 	shop.enter(hash(first_shop))
+	# Rainbow foil: one common part per shop, its level gives +25%.
+	var foil_part := shop.foiled_part()
+	_check(foil_part != null and shop.stock().has(foil_part) and foil_part.rarity == UpgradeData.Rarity.COMMON, "one of the shop's common parts is rainbow foil (%s)" % foil_part.id)
+	var foil_stat_before := player.stats.get_value(foil_part.stat)
+	player.stats.add_modifier(foil_part.stat, foil_part.add, foil_part.mult, &"plain_preview")
+	var plain_gain := player.stats.get_value(foil_part.stat) - foil_stat_before
+	player.stats.remove_source(&"plain_preview")
+	Run.add_money(1000)
+	shop.buy(foil_part)
+	var foil_gain := player.stats.get_value(foil_part.stat) - foil_stat_before
+	_check(is_equal_approx(foil_gain, plain_gain * (1.0 + ShopScreen.FOIL_BOOST)) and shop.foiled_part() == null, "buying it gives +25%% (%s instead of %s)" % [foil_gain, plain_gain])
+	player.stats.remove_source(StringName("upgrade_" + foil_part.id))
+	Run.upgrades.erase(foil_part.id)
+	shop._stocks.erase(hash(first_shop))
+	shop.enter(hash(first_shop))
+	shop._foiled = null  # plain prices and gains below
 	Run.spend_money(Run.money)
 	_check(not shop.buy(shop.find(&"drill_power")) and Run.upgrade_level(&"drill_power") == 0, "can't buy parts without money")
 	Run.add_money(5000)

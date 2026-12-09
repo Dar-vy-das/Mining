@@ -167,10 +167,11 @@ func take_damage(amount: float, cause := "Hull destroyed") -> void:
 		die(cause)
 
 
-## Fits one level of a shop part: adds its stat modifier. A bigger hull or
-## tank comes repaired / filled by the amount it grew.
-func apply_upgrade(data: UpgradeData) -> void:
-	_fit(data.stat, data.add, data.mult, StringName("upgrade_" + data.id))
+## Fits one level of a shop part: adds its stat modifier (times `boost`: a
+## rainbow foil part gives more). A bigger hull or tank comes repaired /
+## filled by the amount it grew.
+func apply_upgrade(data: UpgradeData, boost := 1.0) -> void:
+	_fit(data.stat, data.add * boost, data.mult * boost, StringName("upgrade_" + data.id))
 
 
 func _fit(stat: StringName, add: float, mult: float, source: StringName) -> void:
