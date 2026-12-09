@@ -110,7 +110,6 @@ func _draw_artifact() -> void:
 		F.ROCK_CRUSHER: _rock_crusher(c)
 		F.LUCKY_DICE: _lucky_dice(c)
 		F.IDOL_SCALE: _idol_scale(c)
-		F.ASSAY_PICK: _assay_pick(c)
 		F.MINERS_LAMP: _miners_lamp(c)
 		F.CUTTERS_LOUPE: _cutters_loupe(c)
 		F.LODE_MAP: _lode_map(c)
@@ -872,40 +871,6 @@ func _nugget(at: Vector2, r: float, c: Color, gem: bool) -> void:
 	_poly([at + Vector2(-r, -r * 0.3), at + Vector2(-r * 0.3, -r), at + Vector2(r * 0.7, -r * 0.7),
 			at + Vector2(r, r * 0.2), at + Vector2(r * 0.3, r), at + Vector2(-r * 0.8, r * 0.6)], c)
 	draw_circle(at + Vector2(-r * 0.3, -r * 0.35), r * 0.22, c.lightened(0.4))
-
-
-## A battered prospector's pick with a chunk of its item wired to the head and
-## a brass assay tag swinging off it; the chunk glints and coins hop out.
-func _assay_pick(c: Color) -> void:
-	var gem: bool = data.item != &"" and Items.DATA[data.item].material == &"crystal"
-	var swing := sin(_time * 2.0) * 0.08
-	_xform(swing)
-	# Handle.
-	draw_line(Vector2(-30, 46), Vector2(14, -26), OUTLINE, 11)
-	draw_line(Vector2(-30, 46), Vector2(14, -26), LEATHER, 7)
-	for k in 3:  # tape wraps
-		var p := Vector2(-30, 46).lerp(Vector2(14, -26), 0.12 + k * 0.08)
-		draw_line(p + Vector2(-5, -2), p + Vector2(5, 2), RUBBER, 3)
-	# Curved steel head.
-	var head := Vector2(14, -26)
-	_poly([head + Vector2(-46, 2), head + Vector2(-20, -12), head + Vector2(0, -8), head + Vector2(26, -14),
-			head + Vector2(40, 0), head + Vector2(22, -2), head + Vector2(0, 8), head + Vector2(-22, 2)], STEEL.darkened(0.1))
-	_rust(head + Vector2(-8, -2), 10, 3)
-	W.rivet(self, head, 3.2)
-	# The item chunk wired on.
-	_nugget(head + Vector2(-2, -24), 13, c, gem)
-	draw_line(head + Vector2(-12, -18), head + Vector2(8, -14), W.CHROME.darkened(0.2), 2)
-	# Assay tag on a string.
-	var tag := head + Vector2(30, 22) + Vector2(sin(_time * 2.7) * 4.0, 0)
-	draw_line(head + Vector2(24, 0), tag, BONE.darkened(0.3), 1.5)
-	_poly([tag + Vector2(-9, 0), tag + Vector2(9, 0), tag + Vector2(9, 16), tag + Vector2(-9, 16)], GOLD)
-	draw_line(tag + Vector2(-5, 6), tag + Vector2(5, 6), OUTLINE, 2)
-	draw_line(tag + Vector2(-5, 11), tag + Vector2(3, 11), OUTLINE, 2)
-	_xform()
-	for i in 3:
-		var t := fposmod(_time * 1.2 + i / 3.0, 1.0)
-		var p := Vector2(-6 + i * 10, -36) + Vector2(-20 + i * 20, -t * 20.0 + t * t * 30.0) * t
-		_coin(p + Vector2(0, -10), 4.5 * absf(cos(_time * 8.0 + i)) + 1.0, 4.5, GOLD)
 
 
 ## A dented carbide miner's lamp in a scrap cage, its flame throwing light

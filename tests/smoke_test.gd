@@ -100,6 +100,8 @@ func _ready() -> void:
 	player.add_fuel(1000.0)
 	_check(is_equal_approx(player.fuel, player.max_fuel()), "fuel refills up to max")
 	# Drilling costs fuel per hit: a 5-health block at 1 damage/hit = 5 hits = 5 fuel.
+	player.global_position.x = terrain.cell_center(terrain.cell_at(player.global_position)).x  # centred: no column change mid-test
+	player.velocity = Vector2.ZERO
 	var clay_cell := terrain.cell_at(player.global_position) + Vector2i.DOWN
 	terrain.set_block(clay_cell, Terrain.Block.CLAY)
 	await _frames(5)
@@ -254,7 +256,9 @@ func _ready() -> void:
 	_check(Run.money == money_plain, "without relics dirt, clay, stone and granite pay nothing")
 	_check(not "level" in Run and not "xp" in Run, "no XP or levels in a run")
 	var all_artifacts := Artifacts.all()
-	_check(all_artifacts.size() == Items.DATA.size() + 12, "one artifact per ore and crystal, 2 price rares, 1 legendary, 2 fuel, 4 digging and 3 base-value relics (%d)" % all_artifacts.size())
+	_check(all_artifacts.size() == 12, "ground artifacts: 2 price rares, 1 legendary, 2 fuel, 4 digging and 3 base-value relics (%d)" % all_artifacts.size())
+	_check(all_artifacts.all(func(data: ArtifactData) -> bool: return data.item == &"" and not String(data.stat).trim_prefix("value_").trim_prefix("base_") in Items.DATA),
+			"no ground artifact boosts a single ore or crystal (those are the Miner's)")
 	_check(is_equal_approx(player.stats.get_value(&"fuel_gain"), 0.5), "without Twin Tanks fuel cans give half their fuel")
 	var ids := {}
 	var forms := {}
@@ -266,10 +270,8 @@ func _ready() -> void:
 		per_rarity[data.rarity] = per_rarity.get(data.rarity, 0) + 1
 		match data.rarity:
 			ArtifactData.Rarity.COMMON:
-				if data.id in [&"golden_nozzle", &"gravedigger_shovel", &"lucky_dice"]:
-					rarity_ok = rarity_ok and data.stat in [&"fuel_money", &"money_per_soil", &"lucky_chance"] and data.add > 0.0
-				else:
-					rarity_ok = rarity_ok and Items.DATA.has(data.item) and data.stat == StringName("value_" + data.item) and is_equal_approx(data.mult, 1.0)
+				rarity_ok = rarity_ok and data.id in [&"golden_nozzle", &"gravedigger_shovel", &"lucky_dice"] \
+						and data.stat in [&"fuel_money", &"money_per_soil", &"lucky_chance"] and data.add > 0.0
 			ArtifactData.Rarity.RARE:
 				if data.id == &"twin_tanks":
 					rarity_ok = rarity_ok and data.stat == &"fuel_gain" and is_equal_approx(data.mult, 1.0)
@@ -288,7 +290,7 @@ func _ready() -> void:
 					rarity_ok = rarity_ok and data.stat == &"value_all" and is_equal_approx(data.mult, 0.5)
 	_check(ids.size() == all_artifacts.size() and forms.size() == all_artifacts.size(), "every artifact is unique and has its own look")
 	_check(rarity_ok and per_rarity.get(ArtifactData.Rarity.RARE) == 7 and per_rarity.get(ArtifactData.Rarity.LEGENDARY) == 2,
-			"common: one item x2; rare: ores or crystals +50%; legendary: both +50%")
+			"common: fuel / digging money; rare: ores or crystals +50%; legendary: both +50%")
 	var generated_ok := not artifacts.blocks.is_empty()
 	for cell: Vector2i in artifacts.blocks:
 		var held: ArtifactData = artifacts.blocks[cell]
@@ -392,7 +394,7 @@ func _ready() -> void:
 	drops.collect_all()
 	_check(Run.inventory == {&"ruby": 1} and Run.money == money_before, "picking it up puts it in the inventory (still no money)")
 	shop.sell_all()
-	_check(Run.money - money_before == roundi(100 * 1.32 * 2.0 * 1.5 * 1.5), "ruby pays 100 +20%% (Cutter's Loupe) +12%% (Mother Lode Map) x2 (Ruby Steering Wheel) x1.5 (Crystal Fuel Can) x1.5 (Molten Blower) = $594 (got $%d)" % (Run.money - money_before))
+	_check(Run.money - money_before == roundi(100 * 1.32 * 1.5 * 1.5), "ruby pays 100 +20%% (Cutter's Loupe) +12%% (Mother Lode Map) x1.5 (Crystal Fuel Can) x1.5 (Molten Blower) = $297 (got $%d)" % (Run.money - money_before))
 	money_before = Run.money
 	player.stats.add_modifier(&"double_gold", -0.5, 0.0, &"test_no_double")  # one gold for the sums
 	terrain.set_block(probe, Terrain.Block.GOLD)
@@ -415,7 +417,7 @@ func _ready() -> void:
 	player.stats.remove_source(&"test_idol")
 	drops._drops.clear()
 	money_before += roundi(Artifacts.ROCK_MONEY) + 2 * roundi(Artifacts.SOIL_MONEY)  # gold in rock, two quartz in dirt
-	_check(Run.money - money_before == roundi(50 * 1.32 * 2.0 * 1.5 * 1.5), "Basic: gold pays 50 +20%% (Miner's Lamp) +12%% x2 (Gold Spiked Helmet) x1.5 x1.5 = $297 (got $%d)" % (Run.money - money_before))
+	_check(Run.money - money_before == roundi(50 * 1.32 * 1.5 * 1.5), "Basic: gold pays 50 +20%% (Miner's Lamp) +12%% x1.5 x1.5 = $149 (got $%d)" % (Run.money - money_before))
 	# Basic: gold can drop twice (double_gold); over 100% (Gold Sieve) one more for sure.
 	player.stats.add_modifier(&"double_gold", 0.5, 0.0, &"test_double")
 	terrain.set_block(probe, Terrain.Block.GOLD)
@@ -578,10 +580,10 @@ func _ready() -> void:
 		var foiled := offer.filter(func(data: ArtifactData) -> bool: return data.is_foil())
 		offers_ok = offers_ok and offer.size() == 3 and foiled.size() == 1 and offer_ids[0] != offer_ids[1] and offer_ids[1] != offer_ids[2] and offer_ids[0] != offer_ids[2]
 		for data: ArtifactData in offer:
-			offers_ok = offers_ok and data.gift and data.form == ArtifactData.Form.ASSAY_PICK and data.stat == StringName("base_" + data.item) \
+			offers_ok = offers_ok and data.gift and data.form == Artifacts.ITEM_FORMS[data.item][0] and data.display_name.ends_with(Artifacts.ITEM_FORMS[data.item][1]) and data.stat == StringName("base_" + data.item) \
 					and Items.min_depth(data.item) <= 120 + Artifacts.MINER_LOOKAHEAD \
 					and is_equal_approx(data.add, Artifacts.BASE_SHARE[&"item"] * (1.0 + ArtifactData.FOIL_BONUS[data.foil]))
-	_check(offers_ok, "an offer: 3 Assay Picks for different items found by that depth, exactly one rainbow foiled (+25%)")
+	_check(offers_ok, "an offer: 3 item relics (e.g. Coal Burning Skull) for different items found by that depth, exactly one rainbow foiled (+25%)")
 	# Shares of the base value add up: linear, however many.
 	var price_stats := StatBlock.new({&"value_gold": 1.0, &"value_ore": 1.0, &"value_all": 1.0, &"machine_value": 1.0})
 	var gold_gift := Artifacts.miner_gift(&"gold")
@@ -590,7 +592,7 @@ func _ready() -> void:
 	var two_picks := Items.value_of(&"gold", price_stats)
 	var lode := Artifacts.find(&"mother_lode_map")
 	price_stats.add_modifier(lode.stat, lode.add, 0.0, &"lode")
-	_check(two_picks == 90 and Items.value_of(&"gold", price_stats) == 96, "base-value bonuses add up linearly: gold 50 + 2 Assay Picks x 40%% = $%d, + Mother Lode Map 12%% = $%d" % [two_picks, Items.value_of(&"gold", price_stats)])
+	_check(two_picks == 90 and Items.value_of(&"gold", price_stats) == 96, "base-value bonuses add up linearly: gold 50 + 2 Gold Spiked Helmets x 40%% = $%d, + Mother Lode Map 12%% = $%d" % [two_picks, Items.value_of(&"gold", price_stats)])
 	# Landing in his tile opens the gift; leaving after taking one sends him away.
 	var miner_screen: MinerScreen = game.get_node("MinerScreen")
 	var miners: Miners = game.get_node("Miners")

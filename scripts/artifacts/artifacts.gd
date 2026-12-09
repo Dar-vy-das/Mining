@@ -1,8 +1,8 @@
 class_name Artifacts
 extends RefCounted
-## The artifact set, the same for every machine. Each is unique (found at
-## most once per run):
-## - COMMON: one per ore and crystal, that item sells for double (x2).
+## The ground artifact set, the same for every machine. Each is unique (found
+## at most once per run). None of them boosts a single ore or crystal: those
+## are the Miner's gifts (see below).
 ## - RARE: all ores, or all crystals, sell for +50%.
 ## - LEGENDARY: ores and crystals both sell for +50%.
 ## - Fuel: Twin Tanks (RARE) doubles the fuel from fuel cans (they give half
@@ -14,15 +14,15 @@ extends RefCounted
 ## - Base value: Miner's Lamp (RARE, every ore) and Cutter's Loupe (RARE,
 ##   every crystal) add BASE_SHARE of the base value, Mother Lode Map
 ##   (LEGENDARY) a smaller share of everything's.
-## The Miner's gifts (miner_offer) are separate: Assay Picks, never in the
-## ground, owned any number of times, each adds BASE_SHARE.item of one
-## item's base value; one in every offer is foiled.
+## The Miner's gifts (miner_offer) are separate: one relic per ore and crystal
+## (ITEM_FORMS: Coal Burning Skull, Gold Spiked Helmet, ...), never in the
+## ground, owned any number of times, each adds BASE_SHARE.item of that item's
+## base value; one in every offer is foiled.
 
 const F := ArtifactData.Form
 const R := ArtifactData.Rarity
 
-## Price bonus of common (single item), rare (one type) and legendary (both types) artifacts.
-const ITEM_MULT := 1.0
+## Price bonus of rare (one type) and legendary (both types) artifacts.
 const TYPE_MULT := 0.5
 const ALL_MULT := 0.5
 ## Twin Tanks: fuel can gain x2 (+100% on fuel_gain). Golden Nozzle: money per fuel can.
@@ -37,7 +37,7 @@ const LUCKY_MONEY := 10
 ## Idol Scale: chance a mined crystal drops a second gem.
 const GEM_DOUBLE_CHANCE := 0.2
 
-## Each item's artifact: its form and the word in its name.
+## Each item's Miner's gift: its form and the word in its name.
 const ITEM_FORMS := {
 	&"quartz": [F.SPARK_PLUG, "Spark Plug"],
 	&"topaz": [F.HOOD_ORNAMENT, "Hood Ornament"],
@@ -55,7 +55,7 @@ const ITEM_FORMS := {
 	&"platinum": [F.TURBO, "Turbo"],
 }
 
-## Share of the base value added: per Assay Pick (item, the Miner's gift)
+## Share of the base value added: per Miner's gift (one item)
 ## and by the ground relics for ores, crystals and everything.
 const BASE_SHARE := {&"item": 0.4, &"ore": 0.2, &"crystal": 0.2, &"all": 0.12}
 const MINER_OFFER := 3
@@ -65,11 +65,9 @@ const MINER_LOOKAHEAD := 40
 static var _all: Array[ArtifactData] = []
 
 
-## Every artifact: commons in item order (crystals, then ores), then rares, then the legendary.
+## Every ground artifact (the Miner's gifts are not among them).
 static func all() -> Array[ArtifactData]:
 	if _all.is_empty():
-		for item: StringName in Items.CRYSTALS + Items.ORES:
-			_all.append(_item_artifact(item))
 		_all.append(ArtifactData.new(&"junk_totem", "Junk Totem", "All ores sell for +50%.",
 				R.RARE, F.JUNK_TOTEM, Items.color(&"copper"), &"value_ore", TYPE_MULT))
 		_all.append(ArtifactData.new(&"crystal_fuel_can", "Crystal Fuel Can", "All crystals sell for +50%.",
@@ -103,7 +101,7 @@ static func all() -> Array[ArtifactData]:
 	return _all
 
 
-## The Miner's MINER_OFFER gifts to choose from at a depth: Assay Picks for
+## The Miner's MINER_OFFER gifts to choose from at a depth: relics for
 ## different items found down to MINER_LOOKAHEAD below, one of them foiled
 ## (RAINBOW: +25%).
 static func miner_offer(rng: RandomNumberGenerator, depth: int) -> Array[ArtifactData]:
@@ -119,11 +117,12 @@ static func miner_offer(rng: RandomNumberGenerator, depth: int) -> Array[Artifac
 	return offer
 
 
-## A new Miner's gift: an Assay Pick for `item`.
+## A new Miner's gift: `item`'s relic (e.g. Coal Burning Skull).
 static func miner_gift(item: StringName) -> ArtifactData:
+	var form: Array = ITEM_FORMS[item]
 	var item_name := Items.display_name(item).trim_suffix(" Ore")
-	var data := ArtifactData.new(StringName("gift_" + item), item_name + " Assay Pick", "", R.COMMON,
-			F.ASSAY_PICK, Items.color(item), StringName("base_" + item), 0.0)
+	var data := ArtifactData.new(StringName("gift_" + item), "%s %s" % [item_name, form[1]], "", R.COMMON,
+			form[0], Items.color(item), StringName("base_" + item), 0.0)
 	data.item = item
 	data.gift = true
 	data.add = BASE_SHARE[&"item"]
@@ -174,12 +173,3 @@ static func find(id: StringName) -> ArtifactData:
 			return data
 	return null
 
-
-static func _item_artifact(item: StringName) -> ArtifactData:
-	var form: Array = ITEM_FORMS[item]
-	var item_name := Items.display_name(item).trim_suffix(" Ore")
-	var data := ArtifactData.new(StringName(item + "_" + String(form[1]).to_lower().replace(" ", "_")), "%s %s" % [item_name, form[1]],
-			"%s sells for double." % Items.display_name(item), R.COMMON, form[0], Items.color(item),
-			StringName("value_" + item), ITEM_MULT)
-	data.item = item
-	return data

@@ -18,7 +18,7 @@ const MACHINE_DIR := "res://data/machines/"
 ## double_<item> is the chance a mined <item> drops a second one (Basic: gold 50%).
 @export var stats: Dictionary = {}
 ## Price multiplier per item id, applied after flat bonuses,
-## e.g. {&"gold": 2.0} doubles gold (stacks with the Gold Spiked Helmet artifact).
+## e.g. {&"gold": 2.0} doubles gold (stacks with the Miner's Gold Spiked Helmet).
 ## No machine uses it now.
 @export var item_value: Dictionary = {}
 
