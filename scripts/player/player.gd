@@ -60,6 +60,7 @@ var stats := StatBlock.new({
 	&"drill_reach": 0.0,   # extra blocks drilled behind the target (Long Drill part)
 	&"drill_width": 0.0,   # extra blocks drilled on each side of the target (Wide Drill part)
 	&"extra_life": 0.0,    # deaths the car survives once each (Ejector Seat part)
+	&"bedrock_drill": 0.0, # 1+: bedrock can be dug (Bedrock Breaker part, Terrain.BEDROCK_DRILL_HEALTH)
 	&"roof_drill": 0.0,    # 1+: holding fly_up under a ceiling drills it (Roof Drill part)
 	&"cargo": 20.0,        # ores / crystals the inventory holds (Cargo Rack part)
 	&"gem_double": 0.0,    # chance a mined crystal drops a second gem (Idol Scale relic)
@@ -282,6 +283,8 @@ func _physics_process(delta: float) -> void:
 	_visual.drill_up = _is_digging and _dig_cell.y < _current_cell().y
 	_visual.chainsaw = stats.get_value(&"wheel_saw") > 0.0
 	_visual.pile_driver = stats.get_value(&"stomp") > 0.0
+	_visual.carbide_tip = stats.get_value(&"bedrock_drill") > 0.0
+	terrain.bedrock_health = Terrain.BEDROCK_DRILL_HEALTH if _visual.carbide_tip else 0
 	_visual.driving = is_on_floor() and absf(velocity.x) > 20.0
 	_visual.flying = _flying
 

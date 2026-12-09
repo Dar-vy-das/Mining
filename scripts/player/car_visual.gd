@@ -32,6 +32,7 @@ var roof_drill := false
 var drill_up := false  # the roof drill is drilling
 var chainsaw := false  # Chainsaw Wheels
 var pile_driver := false  # Pile Driver: a ram plate between the wheels
+var carbide_tip := false  # Bedrock Breaker: a glowing violet tip on the drill
 var driving := false   # rolling along the floor
 var _wheel_turn := 0.0
 var flying := false
@@ -174,6 +175,27 @@ func _draw_drill() -> void:
 	for i in 3:
 		var t := (i + _spin) / 3.0
 		draw_line(base_a.lerp(tip, t), base_b.lerp(tip, t), DRILL.darkened(0.45), 2.0)
+	if carbide_tip:
+		_draw_carbide_tip(base_a, base_b, tip)
+
+
+## Bedrock Breaker: the last third of the cone is glowing violet carbide,
+## throwing sparks while drilling.
+func _draw_carbide_tip(base_a: Vector2, base_b: Vector2, tip: Vector2) -> void:
+	var glow := 0.6 + 0.4 * sin(_time * 6.0)
+	var carbide := Color(0.62, 0.35, 1.0)
+	draw_circle(tip, 10.0 + glow * 3.0, Color(carbide, 0.25 * glow))
+	var a := base_a.lerp(tip, 0.62)
+	var b := base_b.lerp(tip, 0.62)
+	draw_colored_polygon(PackedVector2Array([a, b, tip]), carbide.darkened(0.25))
+	draw_line(a, b, carbide.lightened(0.5), 2.0)
+	draw_line(a.lerp(b, 0.3), tip, Color(1, 0.9, 1, 0.5 + 0.5 * glow), 1.5)
+	if drilling:
+		var out := (tip - (base_a + base_b) / 2.0).normalized()
+		for k in 4:
+			var t := fmod(_time * 3.0 + k * 0.25, 1.0)
+			var side := Vector2(-out.y, out.x) * (k - 1.5) * 6.0 * t
+			draw_line(tip - out * 4.0 * t + side, tip - out * (4.0 * t + 4.0) + side * 1.3, Color(carbide.lightened(0.6), 1.0 - t), 2.0)
 
 
 ## Pogo Springs: coils between the hull and each wheel, bouncing.

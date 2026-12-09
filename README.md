@@ -42,6 +42,7 @@ Core loop: **pick a machine → dig down → earn money from ores and crystals �
     - **Twin-Turbo Drill**: `drill_power` ×2 (two spinning turbos on the drill housing);
     - **Helicopter Wings**: `fly_speed` 420 — hold `fly_up` to climb up shafts and over gaps (+2 fuel/s while flying, `Player.FLY_FUEL_USE`; a flight never counts as a fall, the drop after letting go does). Rotor on a roof mast (spinning fast with a blur while flying) and a stub wing;
     - **Roof Drill**: `roof_drill` 1 — holding `fly_up` right under a ceiling (within `Player.ROOF_REACH`) drills the block above, standing or flying; Long / Wide Drill apply to it too. With Helicopter Wings you can dig your way up. Drill cone on the bonnet pointing up.
+    - **Bedrock Breaker**: `bedrock_drill` 1 — **bedrock can be dug**, at 30 hits a block (`Terrain.BEDROCK_DRILL_HEALTH`, the Player sets `Terrain.bedrock_health`; granite is 16), so each one costs 30 fuel and 30 ticks. A glowing violet carbide tip on the drill, throwing sparks while drilling.
 - **Artifacts:** golden relic blocks scattered through the ground: the first is 4 m right below the spawn; after that each 16×16 chunk holds one at a random cell with a 50% chance (`Terrain.ARTIFACT_*`), never in a fuel column or a shop cave — roughly one every 10 m in a 48-column stretch. Each block holds a specific artifact from the moment it exists and is **drawn in the world as a block of earth with that artifact showing through** (same art as the reveal and HUD), **framed by a pulsing border of its rarity colour with glowing corner studs** and a glint running over it every second or so, so relics stand out from ore and rock (`RelicBlocks`, `ArtifactIcon.buried`). Digging it grants exactly that one and reveals it (game paused, `ArtifactScreen`); several at once are revealed in turn.
 - **Unique artifacts** (`scripts/artifacts/`: `Artifacts.all()` is the set, `ArtifactManager` holds a run's, `ArtifactIcon` draws them): each is found **at most once per run**, has **its own drawn look** and a rarity, and its bonus lasts for the run. A block rolls its artifact weighted by rarity (common 10 : rare 3 : legendary 1) among all artifacts not owned yet (any depth), preferring ones no other block shows. Collecting one re-rolls any other block showing it; a block eaten by the worm or pruned gives its artifact back. Only once every artifact is owned do blocks become plain relics that sell for $100 scrap.
   - **Base value** (`Artifacts._base_relic`): **Miner's Lamp** (rare) every ore +20% of its base value, **Cutter's Loupe** (rare) every crystal +20%, **Mother Lode Map** (legendary) everything +12% (`base_ore` / `base_crystal` / `base_all`; added to the base before the multipliers).
@@ -109,7 +110,7 @@ Cheat builds only: debug builds, or exports with the custom `cheats` feature tag
 | Dig down | — | S / ↓ |
 | Fly up (Helicopter Wings) / drill up (Roof Drill) | — | W / ↑ / Space |
 
-Driving into a block digs it; harder blocks (clay, stone) take longer, bedrock can't be dug.
+Driving into a block digs it; harder blocks (clay, stone) take longer, bedrock can't be dug (except with the Bedrock Breaker part).
 
 ## Setup
 

@@ -629,8 +629,8 @@ func _ready() -> void:
 	var common_ids := commons.map(func(u: UpgradeData) -> StringName: return u.id)
 	_check(common_ids == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup", &"shock_absorbers", &"magnet", &"cargo_rack", &"gold_sniffer"], "Basic's common parts: %s" % str(common_ids))
 	var legendary_ids := legendaries.map(func(u: UpgradeData) -> StringName: return u.id)
-	_check(rares.filter(func(u: UpgradeData) -> bool: return not u.is_legendary()).map(func(u: UpgradeData) -> StringName: return u.id) == [&"pogo_springs", &"chainsaw_wheels", &"shop_compass", &"gold_sieve", &"pile_driver"] and rares.size() == 13 and legendary_ids == [&"long_drill", &"wide_drill", &"ejector_seat", &"flamethrower_drill", &"turbo_drill", &"helicopter_wings", &"roof_drill", &"relic_dowser"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1 or u.id in [&"gold_sieve", &"pile_driver"]),
-			"Basic has 5 rare and 8 legendary parts, one-off but the Gold Sieve and Pile Driver (Long and Wide Drill legendary)")
+	_check(rares.filter(func(u: UpgradeData) -> bool: return not u.is_legendary()).map(func(u: UpgradeData) -> StringName: return u.id) == [&"pogo_springs", &"chainsaw_wheels", &"shop_compass", &"gold_sieve", &"pile_driver"] and rares.size() == 14 and legendary_ids == [&"long_drill", &"wide_drill", &"ejector_seat", &"flamethrower_drill", &"turbo_drill", &"helicopter_wings", &"roof_drill", &"relic_dowser", &"bedrock_breaker"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1 or u.id in [&"gold_sieve", &"pile_driver"]),
+			"Basic has 5 rare and 9 legendary parts, one-off but the Gold Sieve and Pile Driver (Long and Wide Drill legendary)")
 	var pile: UpgradeData = rares.filter(func(u: UpgradeData) -> bool: return u.id == &"pile_driver")[0]
 	_check(pile.max_level() == 5 and pile.stat == &"stomp", "Pile Driver: rare, 5 levels, damages the ground on landing")
 	var gold_sniffer: UpgradeData = commons.filter(func(u: UpgradeData) -> bool: return u.id == &"gold_sniffer")[0]
@@ -851,6 +851,18 @@ func _ready() -> void:
 	await _frames(90)
 	Input.action_release(&"fly_up")
 	_check(untouched and not terrain.has_block(roof), "Roof Drill: holding up under a ceiling drills it (not without the part)")
+	# Bedrock Breaker: bedrock can be dug, at BEDROCK_DRILL_HEALTH.
+	var bedrock_cell := terrain.cell_at(player.global_position) + Vector2i(0, 5)
+	terrain.set_block(bedrock_cell, Terrain.Block.BEDROCK)
+	var bedrock_hard := not terrain.is_diggable(bedrock_cell) and not terrain.damage_block(bedrock_cell, 1000.0) and terrain.has_block(bedrock_cell)
+	_check(shop.buy(shop.find(&"bedrock_breaker")) and not shop.buy(shop.find(&"bedrock_breaker")), "Bedrock Breaker is a one-off")
+	await _frames(1)
+	var bedrock_soft := terrain.is_diggable(bedrock_cell) and terrain.health(bedrock_cell) == Terrain.BEDROCK_DRILL_HEALTH
+	terrain.damage_block(bedrock_cell, Terrain.BEDROCK_DRILL_HEALTH - 1.0)
+	var bedrock_holds := terrain.has_block(bedrock_cell)
+	terrain.damage_block(bedrock_cell, 1.0)
+	_check(bedrock_hard and bedrock_soft and bedrock_holds and not terrain.has_block(bedrock_cell),
+			"Bedrock Breaker: bedrock can't be dug without it, with it it breaks after %d damage" % Terrain.BEDROCK_DRILL_HEALTH)
 	# Chainsaw Wheels: driving cuts the floor under the wheels.
 	var floor_row := terrain.cell_at(player.global_position).y + 1
 	var floor_x := terrain.cell_at(player.global_position).x

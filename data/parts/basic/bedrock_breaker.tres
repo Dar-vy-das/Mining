@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"bedrock_breaker"
+display_name = "Bedrock Breaker"
+description = "A glowing carbide tip on the drill: bedrock can be dug (30 hits a block)."
+order = 26
+color = Color(1, 0.72, 0.15, 1)
+rarity = 2
+stat = &"bedrock_drill"
+add = 1.0
+mult = 0.0

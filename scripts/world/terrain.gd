@@ -344,6 +344,12 @@ func has_block(cell: Vector2i) -> bool:
 	return get_cell_source_id(cell) != -1
 
 
+## Bedrock's health while the car has the Bedrock Breaker part (set by the
+## Player); 0: bedrock can't be dug.
+const BEDROCK_DRILL_HEALTH := 30
+var bedrock_health := 0
+
+
 func is_diggable(cell: Vector2i) -> bool:
 	return health(cell) > 0
 
@@ -351,6 +357,8 @@ func is_diggable(cell: Vector2i) -> bool:
 ## Health of the block at cell: damage needed to break it (0 if not diggable).
 func health(cell: Vector2i) -> int:
 	var block := get_block(cell)
+	if block == Block.BEDROCK:
+		return bedrock_health
 	return 0 if block == -1 else BLOCK_DATA[block].health
 
 
