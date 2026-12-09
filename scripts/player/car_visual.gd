@@ -32,6 +32,7 @@ var roof_drill := false
 var drill_up := false  # the roof drill is drilling
 var chainsaw := false  # Chainsaw Wheels
 var pile_driver := false  # Pile Driver: a ram plate between the wheels
+var rotor_saw := false  # Rotor Saw: saw discs on the rotor tips
 var carbide_tip := false  # Bedrock Breaker: a glowing violet tip on the drill
 var driving := false   # rolling along the floor
 var _wheel_turn := 0.0
@@ -240,7 +241,10 @@ func _draw_rotor() -> void:
 		var x := cos(_rotor_angle + PI * k) * reach
 		var tip := hub + Vector2(x, sin(_rotor_angle + PI * k) * 2.0)
 		draw_line(hub, tip, W.CHROME.darkened(0.25), 4.0)
-		draw_circle(tip, 2.5, W.HAZARD)
+		if rotor_saw:
+			_draw_saw_disc(tip, 7.0)
+		else:
+			draw_circle(tip, 2.5, W.HAZARD)
 	if flying:
 		# Motion blur disc while it screams.
 		draw_line(hub - Vector2(reach, 0), hub + Vector2(reach, 0), Color(W.CHROME, 0.25), 7.0)
@@ -248,6 +252,17 @@ func _draw_rotor() -> void:
 	# Stub wing along the hull with a hazard tip.
 	_poly([Vector2(-20, -4), Vector2(-46, 2), Vector2(-46, 6), Vector2(-20, 2)], ARMOR)
 	_poly([Vector2(-46, 2), Vector2(-40, 0.7), Vector2(-40, 4.6), Vector2(-46, 6)], W.HAZARD)
+
+
+## A small spinning saw disc (Rotor Saw blade tips).
+func _draw_saw_disc(at: Vector2, r: float) -> void:
+	var teeth := PackedVector2Array()
+	for i in 16:
+		var a := _rotor_angle * 3.0 + TAU * i / 16.0
+		teeth.append(at + Vector2.from_angle(a) * (r + (2.5 if i % 2 == 0 else 0.0)))
+	draw_colored_polygon(teeth, W.CHROME)
+	draw_circle(at, r * 0.55, ARMOR_DARK)
+	draw_circle(at, 1.5, W.HAZARD)
 
 
 ## Roof Drill: a drill cone on the bonnet pointing up (longer with Long

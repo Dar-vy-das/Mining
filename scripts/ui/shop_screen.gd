@@ -114,8 +114,9 @@ func wild_part() -> UpgradeData:
 	return _wild if _wild and _can_fit(_wild) else null
 
 
+## Not maxed, and any part it requires (UpgradeData.requires) is fitted.
 func _can_fit(data: UpgradeData) -> bool:
-	return not data.is_maxed(Run.upgrade_level(data.id))
+	return not data.is_maxed(Run.upgrade_level(data.id)) and (data.requires == &"" or Run.upgrade_level(data.requires) > 0)
 
 
 ## Makes the shop with `stock_seed` the current one: its stock is rolled on

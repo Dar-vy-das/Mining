@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"rotor_saw"
+display_name = "Rotor Saw"
+description = "Saw discs on the rotor tips: while flying, every block beside and above the car takes drill damage (no fuel or ticks per hit)."
+order = 27
+color = Color(1, 0.72, 0.15, 1)
+rarity = 2
+stat = &"rotor_saw"
+add = 1.0
+mult = 0.0
+requires = &"helicopter_wings"

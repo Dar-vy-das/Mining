@@ -52,9 +52,14 @@ func has(id: StringName) -> bool:
 func available() -> Array[ArtifactData]:
 	var result: Array[ArtifactData] = []
 	for data in Artifacts.all():
-		if not has(data.id) and not loose.has(data):
+		if not has(data.id) and not loose.has(data) and unlocked(data):
 			result.append(data)
 	return result
+
+
+## Whether an artifact can turn up yet: the part it needs (requires) is fitted.
+static func unlocked(data: ArtifactData) -> bool:
+	return data.requires == &"" or Run.upgrade_level(data.requires) > 0
 
 
 ## A random artifact not owned yet, or null when none is left. With

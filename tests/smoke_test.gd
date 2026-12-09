@@ -4,8 +4,8 @@ extends Node
 ## Exits with code 0 on success, 1 on failure.
 
 const GAME := preload("res://scenes/game/game.tscn")
-## A bare car (with Twin Tanks) down a fuel column is guaranteed to make it
-## this deep.
+## Each fuel cache holds enough to dig down its fuel column to the next one,
+## checked down to this depth (cans give only part of it: fuel_gain).
 const GUARANTEED_ROWS := 720
 
 var _failures := 0
@@ -213,7 +213,7 @@ func _ready() -> void:
 					tank -= terrain.health(side)
 					if terrain.get_block(side) == Terrain.Block.FUEL:
 						tightest = minf(tightest, tank)
-						tank = minf(tank + terrain.fuel_amount(side.y), player.max_fuel())
+						tank = minf(tank + terrain.fuel_amount(side.y), player.max_fuel())  # the full cache
 				continue
 			if not terrain.is_diggable(cell):
 				worst = "x%d y%d blocked (%d)" % [x, y, block]
@@ -224,8 +224,8 @@ func _ready() -> void:
 				break
 			if block == Terrain.Block.FUEL:
 				tightest = minf(tightest, tank)
-				tank = minf(tank + terrain.fuel_amount(y), player.max_fuel())  # with Twin Tanks (full cache)
-	_check(columns >= 5 and worst == "", "with Twin Tanks, a bare car digging down any fuel column never runs dry above %d m (%d columns, lowest %.0f fuel) %s" % [GUARANTEED_ROWS, columns, tightest, worst])
+				tank = minf(tank + terrain.fuel_amount(y), player.max_fuel())  # the full cache
+	_check(columns >= 5 and worst == "", "a full fuel cache pays for digging down its column to the next one, above %d m (%d columns, lowest %.0f fuel) %s" % [GUARANTEED_ROWS, columns, tightest, worst])
 	_check(stray_fuel == 0, "fuel only appears in fuel columns")
 	_check(terrain.fuel_amount(10) < terrain.fuel_amount(100) and terrain.fuel_amount(100) <= player.max_fuel(), "caches refill more deeper (%d / %d)" % [terrain.fuel_amount(10), terrain.fuel_amount(100)])
 	var tough_cell := Vector2i(-300, 300)
@@ -265,10 +265,10 @@ func _ready() -> void:
 	_check(Run.money == money_plain, "without relics dirt, clay, stone and granite pay nothing")
 	_check(not "level" in Run and not "xp" in Run, "no XP or levels in a run")
 	var all_artifacts := Artifacts.all()
-	_check(all_artifacts.size() == 12, "ground artifacts: 2 price rares, 1 legendary, 2 fuel, 4 digging and 3 base-value relics (%d)" % all_artifacts.size())
+	_check(all_artifacts.size() == 13, "ground artifacts: 2 price rares, 1 legendary, 2 fuel, 4 digging, 3 base-value relics and the Gyro Bore (%d)" % all_artifacts.size())
 	_check(all_artifacts.all(func(data: ArtifactData) -> bool: return data.item == &"" and not String(data.stat).trim_prefix("value_").trim_prefix("base_") in Items.DATA),
 			"no ground artifact boosts a single ore or crystal (those are the Miner's)")
-	_check(is_equal_approx(player.stats.get_value(&"fuel_gain"), 0.5), "without Twin Tanks fuel cans give half their fuel")
+	_check(is_equal_approx(player.stats.get_value(&"fuel_gain"), 0.35), "without Twin Tanks fuel cans give 35% of their cache")
 	var ids := {}
 	var forms := {}
 	var per_rarity := {}
@@ -295,10 +295,12 @@ func _ready() -> void:
 			ArtifactData.Rarity.LEGENDARY:
 				if data.id == &"mother_lode_map":
 					rarity_ok = rarity_ok and data.stat == &"base_all" and is_equal_approx(data.add, 0.12)
+				elif data.id == &"gyro_bore":
+					rarity_ok = rarity_ok and data.stat == &"fly_side_dig" and data.requires == &"helicopter_wings"
 				else:
 					rarity_ok = rarity_ok and data.stat == &"value_all" and is_equal_approx(data.mult, 0.5)
 	_check(ids.size() == all_artifacts.size() and forms.size() == all_artifacts.size(), "every artifact is unique and has its own look")
-	_check(rarity_ok and per_rarity.get(ArtifactData.Rarity.RARE) == 7 and per_rarity.get(ArtifactData.Rarity.LEGENDARY) == 2,
+	_check(rarity_ok and per_rarity.get(ArtifactData.Rarity.RARE) == 7 and per_rarity.get(ArtifactData.Rarity.LEGENDARY) == 3,
 			"common: fuel / digging money; rare: ores or crystals +50%; legendary: both +50%")
 	var generated_ok := not artifacts.blocks.is_empty()
 	for cell: Vector2i in artifacts.blocks:
@@ -672,8 +674,8 @@ func _ready() -> void:
 	var common_ids := commons.map(func(u: UpgradeData) -> StringName: return u.id)
 	_check(common_ids == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup", &"shock_absorbers", &"magnet", &"cargo_rack", &"gold_sniffer"], "Basic's common parts: %s" % str(common_ids))
 	var legendary_ids := legendaries.map(func(u: UpgradeData) -> StringName: return u.id)
-	_check(rares.filter(func(u: UpgradeData) -> bool: return not u.is_legendary()).map(func(u: UpgradeData) -> StringName: return u.id) == [&"pogo_springs", &"chainsaw_wheels", &"shop_compass", &"gold_sieve", &"pile_driver"] and rares.size() == 14 and legendary_ids == [&"long_drill", &"wide_drill", &"ejector_seat", &"flamethrower_drill", &"turbo_drill", &"helicopter_wings", &"roof_drill", &"relic_dowser", &"bedrock_breaker"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1 or u.id in [&"gold_sieve", &"pile_driver"]),
-			"Basic has 5 rare and 9 legendary parts, one-off but the Gold Sieve and Pile Driver (Long and Wide Drill legendary)")
+	_check(rares.filter(func(u: UpgradeData) -> bool: return not u.is_legendary()).map(func(u: UpgradeData) -> StringName: return u.id) == [&"pogo_springs", &"chainsaw_wheels", &"shop_compass", &"gold_sieve", &"pile_driver"] and rares.size() == 15 and legendary_ids == [&"long_drill", &"wide_drill", &"ejector_seat", &"flamethrower_drill", &"turbo_drill", &"helicopter_wings", &"roof_drill", &"relic_dowser", &"bedrock_breaker", &"rotor_saw"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1 or u.id in [&"gold_sieve", &"pile_driver"]),
+			"Basic has 5 rare and 10 legendary parts, one-off but the Gold Sieve and Pile Driver (Long and Wide Drill legendary)")
 	var pile: UpgradeData = rares.filter(func(u: UpgradeData) -> bool: return u.id == &"pile_driver")[0]
 	_check(pile.max_level() == 5 and pile.stat == &"stomp", "Pile Driver: rare, 5 levels, damages the ground on landing")
 	var gold_sniffer: UpgradeData = commons.filter(func(u: UpgradeData) -> bool: return u.id == &"gold_sniffer")[0]
@@ -758,7 +760,7 @@ func _ready() -> void:
 	terrain.set_block(can, Terrain.Block.FUEL)
 	var cash_before_can := Run.money
 	terrain.remove_block(can, &"skill")
-	_check(is_equal_approx(player.fuel, 10.0 + terrain.fuel_amount(can.y) + 20.0), "Twin Tanks + Fuel Pump: a fuel can gives its full cache + 20 (%.0f + 20)" % terrain.fuel_amount(can.y))
+	_check(is_equal_approx(player.fuel, 10.0 + terrain.fuel_amount(can.y) * 0.7 + 12.0), "Twin Tanks + Fuel Pump: a fuel can gives 70%% of its cache + 12 (%.0f + 12)" % (terrain.fuel_amount(can.y) * 0.7))
 	_check(Run.money == cash_before_can + roundi(Artifacts.FUEL_MONEY), "Golden Nozzle: a fuel can pays $%d" % roundi(Artifacts.FUEL_MONEY))
 	player.take_damage(30.0)
 	var hull0 := player.hull
@@ -952,7 +954,11 @@ func _ready() -> void:
 	Input.action_press(&"fly_up")
 	await _frames(10)
 	var grounded := absf(player.global_position.y - ground_y) < 1.0
+	var gyro := Artifacts.find(&"gyro_bore")
+	var locked := not shop._can_fit(shop.find(&"rotor_saw")) and not ArtifactManager.unlocked(gyro)
 	shop.buy(shop.find(&"helicopter_wings"))
+	_check(locked and shop._can_fit(shop.find(&"rotor_saw")) and ArtifactManager.unlocked(gyro),
+			"the Rotor Saw part and the Gyro Bore relic only turn up once Helicopter Wings are fitted")
 	await _frames(20)
 	var climbed := ground_y - player.global_position.y
 	Input.action_release(&"fly_up")
@@ -960,6 +966,57 @@ func _ready() -> void:
 	var hull_before_drop := player.hull
 	await _frames(60)
 	_check(player.is_on_floor() and is_equal_approx(player.hull, hull_before_drop), "... and it drops back down when released")
+	# Gyro Bore (owned since the All artifacts cheat): flying, drill into a side wall.
+	var fly_hits := [0]
+	var count_hit := func() -> void: fly_hits[0] += 1
+	player.drilled.connect(count_hit)
+	heli_cell = terrain.cell_at(player.global_position)
+	var wall_cells: Array[Vector2i] = []
+	for dy in range(0, 4):
+		for side in [-1, 1]:
+			wall_cells.append(heli_cell + Vector2i(side, -dy))
+	var reset_walls := func() -> void:
+		for cell: Vector2i in wall_cells:
+			terrain.set_block(cell, Terrain.Block.DIRT)
+	reset_walls.call()
+	await _frames(3)
+	player.stats.add_modifier(&"roof_drill", -player.stats.get_value(&"roof_drill"), 0.0, &"test_no_roof")  # only side hits count
+	player.stats.add_modifier(&"fly_side_dig", -1.0, 0.0, &"test_no_gyro")
+	Input.action_press(&"fly_up")
+	await _frames(6)  # airborne first: on the floor any car drills sideways
+	Input.action_press(&"move_right")
+	await _frames(40)
+	var no_gyro_dug: int = fly_hits[0]
+	Input.action_release(&"fly_up")
+	Input.action_release(&"move_right")
+	player.stats.remove_source(&"test_no_gyro")
+	await _frames(40)
+	reset_walls.call()
+	await _frames(3)
+	Input.action_press(&"fly_up")
+	await _frames(6)  # airborne first: on the floor any car drills sideways
+	Input.action_press(&"move_right")
+	await _frames(40)
+	Input.action_release(&"fly_up")
+	Input.action_release(&"move_right")
+	player.stats.remove_source(&"test_no_roof")
+	var right_dug := wall_cells.filter(func(cell: Vector2i) -> bool: return cell.x > heli_cell.x and not terrain.has_block(cell)).size()
+	_check(no_gyro_dug == 0 and fly_hits[0] >= 2 and right_dug >= 1, "Gyro Bore: flying into a wall drills through it (%d hits, %d blocks; %d hits without it)" % [fly_hits[0], right_dug, no_gyro_dug])
+	await _frames(40)
+	# Rotor Saw: flying chews the blocks beside and above, no fuel or ticks per hit.
+	reset_walls.call()
+	shop.buy(shop.find(&"rotor_saw"))
+	await _frames(3)
+	fly_hits[0] = 0
+	Input.action_press(&"fly_up")
+	await _frames(20)
+	Input.action_release(&"fly_up")
+	var sawn := wall_cells.filter(func(cell: Vector2i) -> bool: return terrain.damage_at(cell) > 0.0 or not terrain.has_block(cell)).size()
+	_check(sawn >= 2 and fly_hits[0] == 0, "Rotor Saw: flying saws the blocks beside the car (%d) without drill hits (no fuel or ticks)" % sawn)
+	player.drilled.disconnect(count_hit)
+	for cell: Vector2i in wall_cells:
+		terrain.set_block(cell, -1)
+	await _frames(40)
 	# Take the rare parts off again for the tests below.
 	for cell in player.drill_cells(down, Vector2i.DOWN):
 		terrain.set_block(cell, -1 if cell == down else Terrain.Block.DIRT)

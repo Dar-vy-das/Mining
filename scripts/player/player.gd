@@ -61,6 +61,8 @@ var stats := StatBlock.new({
 	&"drill_width": 0.0,   # extra blocks drilled on each side of the target (Wide Drill part)
 	&"extra_life": 0.0,    # deaths the car survives once each (Ejector Seat part)
 	&"bedrock_drill": 0.0, # 1+: bedrock can be dug (Bedrock Breaker part, Terrain.BEDROCK_DRILL_HEALTH)
+	&"rotor_saw": 0.0,     # 1+: while flying, blocks beside and above take drill damage, free (Rotor Saw part)
+	&"fly_side_dig": 0.0,  # 1+: while flying, drill sideways into walls (Gyro Bore relic)
 	&"roof_drill": 0.0,    # 1+: holding fly_up under a ceiling drills it (Roof Drill part)
 	&"cargo": 20.0,        # ores / crystals the inventory holds (Cargo Rack part)
 	&"gem_double": 0.0,    # chance a mined crystal drops a second gem (Idol Scale relic)
@@ -74,7 +76,7 @@ var stats := StatBlock.new({
 	&"wheel_saw": 0.0,     # share of drill damage the wheels deal to the floor while driving (Chainsaw Wheels part)
 	&"fly_speed": 0.0,     # climb speed while holding fly_up, 0 = can't fly (Helicopter Wings part)
 	&"fuel_pickup": 0.0,   # extra fuel from every fuel can (shop upgrade)
-	&"fuel_gain": 0.5,     # share of a fuel cache's amount a can gives (Twin Tanks relic: x2 = all of it)
+	&"fuel_gain": 0.35,    # share of a fuel cache's amount a can gives (Twin Tanks relic: x2 = 70%)
 	&"fuel_money": 0.0,    # money paid for every fuel can (Golden Nozzle relic)
 	&"money_per_soil": 0.0, # money per plain block dug: dirt / clay (Gravedigger Shovel relic)
 	&"money_per_rock": 0.0, # stone / granite (Rock Crusher relic)
@@ -98,6 +100,7 @@ var hull := 0.0
 var ejections := 0
 var _flying := false
 var _saw_timer := 0.0
+var _rotor_timer := 0.0
 var fuel := 0.0
 var terrain: Terrain
 var facing := 1
@@ -251,7 +254,10 @@ func _physics_process(delta: float) -> void:
 		velocity.x = 0.0
 	else:
 		velocity.x = move_toward(velocity.x, dir * move_speed, acceleration * delta)
-	if _flying:
+	if _flying and _is_digging and _dig_cell.y == _current_cell().y:
+		velocity.y = 0.0  # Gyro Bore: hover while drilling a wall
+		_fall_start_y = global_position.y
+	elif _flying:
 		velocity.y = move_toward(velocity.y, -fly_speed, FLY_ACCELERATION * delta)
 		_fall_start_y = global_position.y  # a flight never counts as a fall
 	else:
@@ -268,6 +274,7 @@ func _physics_process(delta: float) -> void:
 		_on_landed(impact_speed)
 
 	_saw_floor(delta)
+	_rotor_saw(delta)
 	_use_fuel(delta, dir)
 	_visual.facing = facing
 	_visual.drilling = _is_digging
@@ -284,6 +291,7 @@ func _physics_process(delta: float) -> void:
 	_visual.chainsaw = stats.get_value(&"wheel_saw") > 0.0
 	_visual.pile_driver = stats.get_value(&"stomp") > 0.0
 	_visual.carbide_tip = stats.get_value(&"bedrock_drill") > 0.0
+	_visual.rotor_saw = stats.get_value(&"rotor_saw") > 0.0
 	terrain.bedrock_health = Terrain.BEDROCK_DRILL_HEALTH if _visual.carbide_tip else 0
 	_visual.driving = is_on_floor() and absf(velocity.x) > 20.0
 	_visual.flying = _flying
@@ -355,6 +363,11 @@ func _find_dig_target(dir: int, dig_down: bool, up := false) -> Vector2i:
 		if terrain.is_diggable(above) and top_y() - ceiling < ROOF_REACH:
 			return above
 	if not is_on_floor():
+		# Gyro Bore: while flying, drill into the wall beside the car.
+		if _flying and dir != 0 and stats.get_value(&"fly_side_dig") > 0.0:
+			var wall := cell + Vector2i(dir, 0)
+			if terrain.is_diggable(wall) and _is_touching(wall, dir):
+				return wall
 		return NO_TARGET
 	if dig_down:
 		var below := cell + Vector2i.DOWN
@@ -414,6 +427,29 @@ func _saw_floor(delta: float) -> void:
 		for cell in wheel_cells():
 			if terrain.is_diggable(cell):
 				terrain.damage_block(cell, drill_damage(cell) * share, &"drill", Vector2i.DOWN)
+
+
+## Rotor Saw: while flying, every DRILL_TICK each block beside and above the
+## car (rotor_cells) takes drill damage. Hits cost no fuel and no ticks:
+## flying itself does (FLY_FUEL_USE, Ticks.MOVE per cell).
+func _rotor_saw(delta: float) -> void:
+	if not _flying or stats.get_value(&"rotor_saw") <= 0.0:
+		_rotor_timer = 0.0
+		return
+	_rotor_timer += delta
+	while _rotor_timer >= DRILL_TICK:
+		_rotor_timer -= DRILL_TICK
+		var here := _current_cell()
+		for cell in rotor_cells():
+			if terrain.is_diggable(cell):
+				terrain.damage_block(cell, drill_damage(cell), &"drill", cell - here)
+
+
+## The cells the Rotor Saw reaches: both sides, above, and the upper corners.
+func rotor_cells() -> Array[Vector2i]:
+	var cell := _current_cell()
+	return [cell + Vector2i.LEFT, cell + Vector2i.RIGHT, cell + Vector2i.UP,
+			cell + Vector2i(-1, -1), cell + Vector2i(1, -1)]
 
 
 ## The floor cells under the car's two wheels (one if both are on it).

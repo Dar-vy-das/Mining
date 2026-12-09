@@ -10,7 +10,7 @@ enum Form {
 	SPARK_PLUG, HOOD_ORNAMENT, GAS_MASK, GOGGLES, STEERING_WHEEL, PISTON, SAW_BLADE, HUBCAP,
 	BURNING_SKULL, WIRE_CROWN, FLAIL, LIGHTER, SPIKED_HELMET, TURBO, JUNK_TOTEM, FUEL_CAN, BLOWER,
 	TWIN_TANKS, GOLDEN_NOZZLE, GRAVEDIGGER_SHOVEL, ROCK_CRUSHER, LUCKY_DICE, IDOL_SCALE,
-	MINERS_LAMP, CUTTERS_LOUPE, LODE_MAP,
+	MINERS_LAMP, CUTTERS_LOUPE, LODE_MAP, GYRO_BORE,
 }
 ## Foil finish of a Miner's gift (Artifacts.miner_offer): RAINBOW makes the
 ## bonus +25%.
@@ -45,6 +45,8 @@ var item: StringName
 var gift := false
 var serial := 0
 var foil := Foil.NONE
+## A shop part that must be fitted before this artifact can turn up (&"": none).
+var requires: StringName
 
 
 func _init(p_id: StringName, p_name: String, p_description: String, p_rarity: Rarity, p_form: Form,

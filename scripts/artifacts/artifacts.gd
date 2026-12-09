@@ -5,12 +5,14 @@ extends RefCounted
 ## are the Miner's gifts (see below).
 ## - RARE: all ores, or all crystals, sell for +50%.
 ## - LEGENDARY: ores and crystals both sell for +50%.
-## - Fuel: Twin Tanks (RARE) doubles the fuel from fuel cans (they give half
-##   without it); Golden Nozzle (COMMON) pays money for every fuel can.
+## - Fuel: Twin Tanks (RARE) doubles the fuel from fuel cans (35% of a
+##   cache without it, 70% with); Golden Nozzle (COMMON) pays money for every fuel can.
 ## - Digging: Gravedigger Shovel (COMMON) pays for dirt / clay, Rock Crusher
 ##   (RARE) for stone / granite, Lucky Dice (COMMON) gives every block dug a
 ##   LUCKY_CHANCE to pay LUCKY_MONEY. Idol Scale (RARE): a mined crystal has
 ##   GEM_DOUBLE_CHANCE to drop a second gem.
+## - Flying: Gyro Bore (LEGENDARY) drills sideways while flying; it only
+##   turns up once Helicopter Wings are fitted (ArtifactData.requires).
 ## - Base value: Miner's Lamp (RARE, every ore) and Cutter's Loupe (RARE,
 ##   every crystal) add BASE_SHARE of the base value, Mother Lode Map
 ##   (LEGENDARY) a smaller share of everything's.
@@ -98,6 +100,11 @@ static func all() -> Array[ArtifactData]:
 		_all.append(scale)
 		for kind: StringName in [&"ore", &"crystal", &"all"]:
 			_all.append(_base_relic(kind))
+		var gyro := ArtifactData.new(&"gyro_bore", "Gyro Bore", "While flying, drill sideways into walls. Only turns up once Helicopter Wings are fitted.",
+				R.LEGENDARY, F.GYRO_BORE, Color(0.85, 0.62, 0.25), &"fly_side_dig", 0.0)
+		gyro.add = 1.0
+		gyro.requires = &"helicopter_wings"
+		_all.append(gyro)
 	return _all
 
 

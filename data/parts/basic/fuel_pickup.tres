@@ -6,10 +6,10 @@
 script = ExtResource("1_upgrade")
 id = &"fuel_pickup"
 display_name = "Fuel Pump"
-description = "Fuel cans give +20 fuel each per level."
+description = "Fuel cans give +12 fuel each per level."
 order = 3
 color = Color(1, 0.75, 0.2, 1)
 stat = &"fuel_pickup"
-add = 20.0
+add = 12.0
 mult = 0.0
 levels = 5

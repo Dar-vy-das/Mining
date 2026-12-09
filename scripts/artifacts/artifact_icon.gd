@@ -113,6 +113,7 @@ func _draw_artifact() -> void:
 		F.MINERS_LAMP: _miners_lamp(c)
 		F.CUTTERS_LOUPE: _cutters_loupe(c)
 		F.LODE_MAP: _lode_map(c)
+		F.GYRO_BORE: _gyro_bore(c)
 
 
 ## A block of packed earth with the relic stuck in it at an angle, mostly
@@ -871,6 +872,39 @@ func _nugget(at: Vector2, r: float, c: Color, gem: bool) -> void:
 	_poly([at + Vector2(-r, -r * 0.3), at + Vector2(-r * 0.3, -r), at + Vector2(r * 0.7, -r * 0.7),
 			at + Vector2(r, r * 0.2), at + Vector2(r * 0.3, r), at + Vector2(-r * 0.8, r * 0.6)], c)
 	draw_circle(at + Vector2(-r * 0.3, -r * 0.35), r * 0.22, c.lightened(0.4))
+
+
+## A brass gyroscope: two rings spinning on crossed axes around a hub, a
+## drill bit jutting out sideways and a little rotor turning on top.
+func _gyro_bore(c: Color) -> void:
+	# Drill bit out to the right, spinning stripes.
+	_poly([Vector2(18, -8), Vector2(18, 10), Vector2(52, 1)], STEEL.lightened(0.1))
+	for i in 3:
+		var t := fmod(i / 3.0 + _time * 1.5, 1.0)
+		draw_line(Vector2(18, -8).lerp(Vector2(52, 1), t), Vector2(18, 10).lerp(Vector2(52, 1), t), STEEL.darkened(0.4), 2)
+	# Rings.
+	for k in 2:
+		var turn := _time * (2.2 if k == 0 else -1.6)
+		var squash := absf(cos(turn))
+		var pts := PackedVector2Array()
+		for i in 33:
+			var a := TAU * i / 32.0
+			var p := Vector2(cos(a) * 30.0 * (squash if k == 0 else 1.0), sin(a) * 30.0 * (1.0 if k == 0 else squash))
+			pts.append(p)
+		draw_polyline(pts, OUTLINE, 7)
+		draw_polyline(pts, c.lightened(0.1 * k), 4)
+	# Hub.
+	draw_circle(Vector2.ZERO, 11, OUTLINE)
+	draw_circle(Vector2.ZERO, 9, GOLD)
+	draw_circle(Vector2(-3, -3), 3, Color(1, 1, 1, 0.7))
+	# Rotor mast and blades.
+	draw_line(Vector2(0, -30), Vector2(0, -42), OUTLINE, 4)
+	var blade := cos(_time * 14.0) * 26.0
+	draw_line(Vector2(-blade, -43), Vector2(blade, -43), STEEL, 4)
+	draw_circle(Vector2(0, -43), 3, W.RUST)
+	# Base.
+	_poly([Vector2(-20, 32), Vector2(20, 32), Vector2(14, 44), Vector2(-14, 44)], STEEL.darkened(0.3))
+	_rust(Vector2(0, 38), 10, 3)
 
 
 ## A dented carbide miner's lamp in a scrap cage, its flame throwing light
