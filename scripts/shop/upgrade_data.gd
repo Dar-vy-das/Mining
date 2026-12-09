@@ -26,17 +26,23 @@ const PARTS_DIR := "res://data/parts/"
 @export var stat: StringName
 @export var add := 0.0
 @export var mult := 0.0
-## How many times the part can be fitted (rare and legendary parts: once).
-## The price depends on the shop and the rarity (ShopScreen.price()).
+## How many times the part can be fitted (rare and legendary parts: usually
+## once); 0 = no limit. The price depends on the shop and the rarity (ShopScreen.price()).
 @export var levels := 1
+## Show the stat as a percentage (0.5 = "50%") in the shop.
+@export var percent := false
 
 
 func max_level() -> int:
 	return levels
 
 
+func is_unlimited() -> bool:
+	return levels <= 0
+
+
 func is_maxed(level: int) -> bool:
-	return level >= max_level()
+	return not is_unlimited() and level >= max_level()
 
 
 ## A one-off part (rare or legendary): one level, bought once.

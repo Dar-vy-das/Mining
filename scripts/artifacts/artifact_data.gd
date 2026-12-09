@@ -10,7 +10,13 @@ enum Form {
 	SPARK_PLUG, HOOD_ORNAMENT, GAS_MASK, GOGGLES, STEERING_WHEEL, PISTON, SAW_BLADE, HUBCAP,
 	BURNING_SKULL, WIRE_CROWN, FLAIL, LIGHTER, SPIKED_HELMET, TURBO, JUNK_TOTEM, FUEL_CAN, BLOWER,
 	TWIN_TANKS, GOLDEN_NOZZLE, GRAVEDIGGER_SHOVEL, ROCK_CRUSHER, LUCKY_DICE, IDOL_SCALE,
+	ASSAY_PICK, MINERS_LAMP, CUTTERS_LOUPE, LODE_MAP,
 }
+## Foil finish of a Miner's gift (Artifacts.miner_offer): RAINBOW makes the
+## bonus +25%, COLD (all silver, rarer) +50%.
+enum Foil { NONE, RAINBOW, COLD }
+const FOIL_BONUS := {Foil.NONE: 0.0, Foil.RAINBOW: 0.25, Foil.COLD: 0.5}
+const FOIL_NAME := {Foil.NONE: "", Foil.RAINBOW: "RAINBOW FOIL", Foil.COLD: "COLD FOIL"}
 
 ## Chance weight of each rarity when an artifact is dug up.
 const RARITY_WEIGHT := {Rarity.COMMON: 10.0, Rarity.RARE: 3.0, Rarity.LEGENDARY: 1.0}
@@ -34,6 +40,11 @@ var mult := 0.0
 var add := 0.0
 ## Item whose price it raises, or &"" for ore / crystal / everything.
 var item: StringName
+## A Miner's gift: never in the ground, can be owned any number of times
+## (each copy has its own `serial`), and may be foiled.
+var gift := false
+var serial := 0
+var foil := Foil.NONE
 
 
 func _init(p_id: StringName, p_name: String, p_description: String, p_rarity: Rarity, p_form: Form,
@@ -58,4 +69,12 @@ func rarity_color() -> Color:
 
 ## Modifier source of this artifact's bonus in the player's StatBlock.
 func source() -> StringName:
-	return StringName("artifact_" + id)
+	return StringName("artifact_%s_%d" % [id, serial]) if gift else StringName("artifact_" + id)
+
+
+func is_foil() -> bool:
+	return foil != Foil.NONE
+
+
+func foil_name() -> String:
+	return FOIL_NAME[foil]

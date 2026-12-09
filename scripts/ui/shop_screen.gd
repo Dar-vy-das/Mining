@@ -348,7 +348,9 @@ func _make_row(data: UpgradeData) -> PanelContainer:
 	title.text = data.display_name.to_upper()
 	info.add_child(W.title(title, 28, data.color.lightened(0.2)))
 	var pips := Label.new()
-	if data.is_rare():
+	if data.is_rare() and data.is_unlimited():
+		pips.text = "%s PART · LV %d    %s" % [data.rarity_name(), level, _effect_text(data, level)]
+	elif data.is_rare():
 		pips.text = "%s%s PART" % ["FOIL " if foil else "", data.rarity_name()]
 	else:
 		pips.text = "LV %d/%d    %s" % [level, data.max_level(), _effect_text(data, level)]
@@ -387,6 +389,8 @@ func _effect_text(data: UpgradeData, level: int) -> String:
 
 func _fmt(data: UpgradeData, value: float) -> String:
 	# Multiplier stats (around 1) read as "x0.85"; big ones (speed) as plain numbers.
+	if data.percent:
+		return "%d%%" % roundi(value * 100.0)
 	return "x%s" % String.num(value, 2) if data.mult != 0.0 and absf(value) < 10.0 else str(roundi(value))
 
 

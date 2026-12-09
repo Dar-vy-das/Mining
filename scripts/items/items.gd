@@ -52,14 +52,19 @@ static func color(id: StringName) -> Color:
 
 
 ## Money paid for mining one unit:
-##   (base value + income_<item>) x value_<item> x value_<material> x value_all x machine_value
+##   (base value x (1 + base_<item> + base_<material> + base_all) + income_<item>)
+##     x value_<item> x value_<material> x value_all x machine_value
+## base_* are the Miner's gifts: shares of the base value, added up (linear,
+## however many you own).
 ## income_<item> are flat bonuses (none yet); value_<item> is the machine's
 ## per-item multiplier (e.g. Basic: gold x2); the other value_* stats are
 ## multipliers from artifacts and machines (artifacts add +100% to
 ## value_<item>, +50% to value_ore / value_crystal / value_all).
 static func value_of(id: StringName, stats: StatBlock) -> int:
 	var def: Dictionary = DATA[id]
-	var flat: float = def.value + stats.get_value(StringName("income_" + id))
+	var base_share := stats.get_value(StringName("base_" + id)) + stats.get_value(StringName("base_" + def.material)) \
+			+ stats.get_value(&"base_all")
+	var flat: float = def.value * (1.0 + base_share) + stats.get_value(StringName("income_" + id))
 	var mult := stats.get_value(StringName("value_" + id)) * stats.get_value(StringName("value_" + def.material)) * stats.get_value(&"value_all") \
 			* stats.get_value(&"machine_value")
 	return maxi(1, roundi(flat * mult))

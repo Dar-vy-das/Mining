@@ -74,6 +74,11 @@ const FUEL_MAX_GAP := FUEL_ROW_SPACING + 1
 ## the chunk, never in a fuel column or a shop cave.
 const EYE_CHANCE := 0.15
 const EYE_MIN_ROW := 12
+## Miner camps: a chunk without an eye holds one with MINER_CHANCE (none
+## above MINER_MIN_ROW): an open 3 x 2 pocket on a bedrock floor inside the
+## chunk where an old miner sits (Miners), never in a fuel column or a shop cave.
+const MINER_CHANCE := 0.12
+const MINER_MIN_ROW := 20
 ## Shop caves: a small (SHOP_HALF_WIDTH * 2 + 1) x SHOP_HEIGHT pocket centred on a fuel column
 ## (so digging down a fuel column passes through them). None above
 ## SHOP_FIRST_ROW (minimum depth); below it, every band of SHOP_SPACING rows
@@ -148,6 +153,7 @@ var shops: Array[Rect2i] = []
 var _noise := FastNoiseLite.new()
 var _seed := 0
 var _chunks: Dictionary = {}  # Vector2i chunk -> true, for generated (not pruned) chunks
+var _miner_cache: Dictionary = {}  # Vector2i chunk -> Rect2i miner camp (empty: none)
 var _pruned_to := 0     # first row not pruned yet (a chunk boundary); nothing above it generates
 var _bottom_row := 0    # first row below every generated chunk
 var _min_chunk_x := 0   # range of generated chunk columns (for the background)
@@ -179,6 +185,7 @@ func setup(world_seed: int) -> void:
 	_noise.seed = world_seed
 	_noise.frequency = 0.07
 	_chunks.clear()
+	_miner_cache.clear()
 	_pruned_to = -ceiling_rows
 	_bottom_row = -ceiling_rows
 	_min_chunk_x = 0
@@ -222,6 +229,10 @@ func ensure_cell(cell: Vector2i) -> void:
 
 func is_generated(cell: Vector2i) -> bool:
 	return _chunks.has(chunk_of(cell))
+
+
+func is_chunk_generated(chunk: Vector2i) -> bool:
+	return _chunks.has(chunk)
 
 
 static func chunk_of(cell: Vector2i) -> Vector2i:
@@ -468,12 +479,54 @@ func _generate_chunk(chunk: Vector2i) -> void:
 			for dx in range(-1, 2):
 				if eye + Vector2i(dx, -dy) != artifact:
 					erase_cell(eye + Vector2i(dx, -dy))
+	var camp := miner_rect(chunk)
+	if camp.has_area():
+		for x in range(camp.position.x, camp.end.x):
+			for y in range(camp.position.y, camp.end.y):
+				erase_cell(Vector2i(x, y))
+			set_cell(Vector2i(x, camp.end.y), 0, tile_of(Vector2i(x, camp.end.y), Block.BEDROCK))
 	_bottom_row = maxi(_bottom_row, origin.y + CHUNK_SIZE)
 	_min_chunk_x = mini(_min_chunk_x, chunk.x)
 	_max_chunk_x = maxi(_max_chunk_x, chunk.x)
 	_register_shops(chunk)
 	_background.queue_redraw()
 	chunk_generated.emit(chunk)
+
+
+## The miner camp (open pocket) of a chunk, inside it, or an empty Rect2i.
+func miner_rect(chunk: Vector2i) -> Rect2i:
+	if not _miner_cache.has(chunk):
+		_miner_cache[chunk] = _find_miner(chunk)
+	return _miner_cache[chunk]
+
+
+## The miner camp containing cell, or an empty Rect2i.
+func miner_at(cell: Vector2i) -> Rect2i:
+	var camp := miner_rect(chunk_of(cell))
+	return camp if camp.has_point(cell) else Rect2i()
+
+
+func _find_miner(chunk: Vector2i) -> Rect2i:
+	var origin := chunk * CHUNK_SIZE
+	if origin.y + CHUNK_SIZE <= MINER_MIN_ROW or eye_cell(chunk) != NO_CELL:
+		return Rect2i()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([_seed, &"miner", chunk.x, chunk.y])
+	if rng.randf() >= MINER_CHANCE:
+		return Rect2i()
+	var floor_cell := origin + Vector2i(rng.randi_range(1, CHUNK_SIZE - 2), rng.randi_range(2, CHUNK_SIZE - 1))
+	if floor_cell.y < MINER_MIN_ROW:
+		return Rect2i()
+	var artifact := _artifact_in(chunk)
+	for dx in range(-1, 2):
+		if is_fuel_column(floor_cell.x + dx):
+			return Rect2i()
+		for dy in range(0, 3):
+			var cell := floor_cell + Vector2i(dx, -dy)
+			var shop := _shop_rect_for(cell)
+			if cell == artifact or (shop.has_area() and shop.grow(1).has_point(cell)):
+				return Rect2i()
+	return Rect2i(floor_cell.x - 1, floor_cell.y - 2, 3, 2)
 
 
 func _generate_cell(cell: Vector2i, rng: RandomNumberGenerator) -> void:

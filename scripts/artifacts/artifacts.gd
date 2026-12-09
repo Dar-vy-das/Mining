@@ -11,6 +11,9 @@ extends RefCounted
 ##   (RARE) for stone / granite, Lucky Dice (COMMON) gives every block dug a
 ##   LUCKY_CHANCE to pay LUCKY_MONEY. Idol Scale (RARE): a mined crystal has
 ##   GEM_DOUBLE_CHANCE to drop a second gem.
+## The Miner's gifts (miner_offer) are separate: never in the ground, owned
+## any number of times, each adds a share of the base value of one item
+## (COMMON), all ores or all crystals (RARE) or everything (LEGENDARY).
 
 const F := ArtifactData.Form
 const R := ArtifactData.Rarity
@@ -49,6 +52,16 @@ const ITEM_FORMS := {
 	&"platinum": [F.TURBO, "Turbo"],
 }
 
+## Miner's gifts: share of the base value added per copy, by kind.
+const MINER_SHARE := {&"item": 0.4, &"ore": 0.2, &"crystal": 0.2, &"all": 0.12}
+const MINER_OFFER := 3
+## Chance weight of each rarity in an offer (there are many item gifts).
+const MINER_RARITY_WEIGHT := {R.COMMON: 10.0, R.RARE: 8.0, R.LEGENDARY: 4.0}
+## Item gifts on offer: items found down to this many metres below the camp.
+const MINER_LOOKAHEAD := 40
+## One gift in every offer is foiled; this share of foils is COLD, the rest RAINBOW.
+const COLD_FOIL_CHANCE := 0.25
+
 static var _all: Array[ArtifactData] = []
 
 
@@ -86,6 +99,68 @@ static func all() -> Array[ArtifactData]:
 		scale.add = GEM_DOUBLE_CHANCE
 		_all.append(scale)
 	return _all
+
+
+## The Miner's MINER_OFFER gifts to choose from at a depth: different ones,
+## one of them foiled (COLD with COLD_FOIL_CHANCE, else RAINBOW).
+static func miner_offer(rng: RandomNumberGenerator, depth: int) -> Array[ArtifactData]:
+	var pool: Array[ArtifactData] = []
+	for item: StringName in Items.CRYSTALS + Items.ORES:
+		if Items.min_depth(item) <= depth + MINER_LOOKAHEAD:
+			pool.append(miner_gift(&"item", item))
+	for kind: StringName in [&"ore", &"crystal", &"all"]:
+		pool.append(miner_gift(kind))
+	var offer: Array[ArtifactData] = []
+	while offer.size() < MINER_OFFER and not pool.is_empty():
+		var weights := pool.map(func(data: ArtifactData) -> float: return MINER_RARITY_WEIGHT[data.rarity])
+		offer.append(pool.pop_at(WeightedRandom.pick_index(weights, rng)))
+	var foiled := offer[rng.randi_range(0, offer.size() - 1)]
+	set_foil(foiled, ArtifactData.Foil.COLD if rng.randf() < COLD_FOIL_CHANCE else ArtifactData.Foil.RAINBOW)
+	return offer
+
+
+## A new Miner's gift: kind &"item" (for `item`), &"ore", &"crystal" or &"all".
+static func miner_gift(kind: StringName, item: StringName = &"") -> ArtifactData:
+	var data: ArtifactData
+	match kind:
+		&"item":
+			var item_name := Items.display_name(item).trim_suffix(" Ore")
+			data = ArtifactData.new(StringName("gift_" + item), item_name + " Assay Pick", "", R.COMMON,
+					F.ASSAY_PICK, Items.color(item), StringName("base_" + item), 0.0)
+			data.item = item
+		&"ore":
+			data = ArtifactData.new(&"gift_ore", "Miner's Lamp", "", R.RARE, F.MINERS_LAMP,
+					Items.color(&"copper"), &"base_ore", 0.0)
+		&"crystal":
+			data = ArtifactData.new(&"gift_crystal", "Cutter's Loupe", "", R.RARE, F.CUTTERS_LOUPE,
+					Items.color(&"amethyst"), &"base_crystal", 0.0)
+		_:
+			data = ArtifactData.new(&"gift_all", "Mother Lode Map", "", R.LEGENDARY, F.LODE_MAP,
+					Color(0.85, 0.7, 0.45), &"base_all", 0.0)
+	data.gift = true
+	data.add = MINER_SHARE[kind]
+	_describe_gift(data)
+	return data
+
+
+## Foils a gift: its bonus grows by the foil's share (+25% / +50%).
+static func set_foil(data: ArtifactData, foil: ArtifactData.Foil) -> void:
+	data.foil = foil
+	data.add = MINER_SHARE[&"item" if data.item else String(data.stat).trim_prefix("base_")] \
+			* (1.0 + ArtifactData.FOIL_BONUS[foil])
+	_describe_gift(data)
+
+
+static func _describe_gift(data: ArtifactData) -> void:
+	var share := roundi(data.add * 100.0)
+	match data.stat:
+		&"base_ore": data.description = "Every ore sells for +%d%% of its base value." % share
+		&"base_crystal": data.description = "Every crystal sells for +%d%% of its base value." % share
+		&"base_all": data.description = "Every ore and crystal sells for +%d%% of its base value." % share
+		_:
+			var money: float = Items.DATA[data.item].value * data.add
+			data.description = "%s sells for +%d%% of its base value (+$%s)." % [Items.display_name(data.item), share,
+					str(roundi(money)) if is_equal_approx(money, roundf(money)) else "%.1f" % money]
 
 
 static func find(id: StringName) -> ArtifactData:

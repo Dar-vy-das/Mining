@@ -51,6 +51,8 @@ var stats := StatBlock.new({
 	&"roof_drill": 0.0,    # 1+: holding fly_up under a ceiling drills it (Roof Drill part)
 	&"cargo": 20.0,        # ores / crystals the inventory holds (Cargo Rack part)
 	&"gem_double": 0.0,    # chance a mined crystal drops a second gem (Idol Scale relic)
+	# double_<item>: chance a mined <item> drops one more (above 1: more than one);
+	# Basic machine: double_gold 0.5, raised by the Gold Sieve part. Unset = 0.
 	&"shop_compass": 0.0,  # 1+: an arrow points to the nearest shop (Trader's Compass part)
 	&"relic_compass": 0.0, # 1+: an arrow points to the nearest relic block (Relic Dowser part)
 	&"gold_finder": 0.0,   # blocks within which an arrow points to the nearest gold ore (Gold Sniffer part)

@@ -63,7 +63,7 @@ func _ready() -> void:
 	_check(not machines.is_empty() and machines[0].id == &"basic", "machines loaded, Basic first (%d)" % machines.size())
 	_check(player.machine != null and player.machine.id == &"basic", "run uses the selected machine (Basic)")
 	_check(player.uses_fuel and is_equal_approx(player.max_fuel(), 250.0) and player.fuel > 240.0, "Basic runs on fuel with a 250 tank")
-	_check(is_equal_approx(player.stats.get_value(&"value_gold"), 2.0) and is_equal_approx(player.stats.get_value(&"value_iron"), 1.0), "Basic: gold x2, other items x1")
+	_check(is_equal_approx(player.stats.get_value(&"value_gold"), 1.0) and is_equal_approx(player.stats.get_value(&"double_gold"), 0.5), "Basic: gold sells at its normal price, but drops twice 50% of the time")
 
 	# --- Movement & digging ---
 	var x0 := player.global_position.x
@@ -380,14 +380,16 @@ func _ready() -> void:
 	shop.sell_all()
 	_check(Run.money - money_before == roundi(100 * 2.0 * 1.5 * 1.5), "ruby pays 100 x2 (Ruby Steering Wheel) x1.5 (Crystal Fuel Can) x1.5 (Molten Blower) = $450 (got $%d)" % (Run.money - money_before))
 	money_before = Run.money
+	player.stats.add_modifier(&"double_gold", -0.5, 0.0, &"test_no_double")  # one gold for the sums
 	terrain.set_block(probe, Terrain.Block.GOLD)
 	terrain.remove_block(probe, &"skill")
 	drops.collect_all()
+	player.stats.remove_source(&"test_no_double")
 	var gold_sale := shop.sell_all()
 	_check(gold_sale.size() == 1 and gold_sale[0].count == 1 and Run.cargo_count() == 0, "selling empties the inventory")
 	# Idol Scale: a crystal can drop a second gem.
 	player.stats.remove_source(&"test_no_idol")
-	player.stats.add_modifier(&"gem_double", 1.0, 0.0, &"test_idol")
+	player.stats.add_modifier(&"gem_double", 1.0 - player.stats.get_value(&"gem_double"), 0.0, &"test_idol")  # exactly 100%
 	terrain.set_block(probe, Terrain.Block.QUARTZ)
 	terrain.remove_block(probe, &"skill")
 	_check(drops.count() == 2, "Idol Scale: a lucky crystal drops two gems")
@@ -399,7 +401,21 @@ func _ready() -> void:
 	player.stats.remove_source(&"test_idol")
 	drops._drops.clear()
 	money_before += roundi(Artifacts.ROCK_MONEY) + 2 * roundi(Artifacts.SOIL_MONEY)  # gold in rock, two quartz in dirt
-	_check(Run.money - money_before == roundi(50 * 2.0 * 2.0 * 1.5 * 1.5), "Basic: gold pays 50 x2 (machine) x2 (Gold Spiked Helmet) x1.5 x1.5 = $450 (got $%d)" % (Run.money - money_before))
+	_check(Run.money - money_before == roundi(50 * 2.0 * 1.5 * 1.5), "Basic: gold pays 50 x2 (Gold Spiked Helmet) x1.5 x1.5 = $225 (got $%d)" % (Run.money - money_before))
+	# Basic: gold can drop twice (double_gold); over 100% (Gold Sieve) one more for sure.
+	player.stats.add_modifier(&"double_gold", 0.5, 0.0, &"test_double")
+	terrain.set_block(probe, Terrain.Block.GOLD)
+	terrain.remove_block(probe, &"skill")
+	var sure_two := drops.count()
+	player.stats.add_modifier(&"double_gold", 0.5, 0.0, &"test_double_more")
+	for i in 20:
+		terrain.set_block(probe, Terrain.Block.GOLD)
+		terrain.remove_block(probe, &"skill")
+	player.stats.remove_source(&"test_double")
+	player.stats.remove_source(&"test_double_more")
+	var many := drops.count() - sure_two
+	_check(sure_two == 2 and many > 40 and many < 60, "double_gold 100%%: gold drops two; 150%%: two plus a 50%% third (%d from 20)" % many)
+	drops._drops.clear()
 	money_before = Run.money
 	for b in [Terrain.Block.DIRT, Terrain.Block.STONE, Terrain.Block.GRANITE, Terrain.Block.CLAY]:
 		terrain.set_block(probe, b)
@@ -509,6 +525,78 @@ func _ready() -> void:
 	player.global_position.x += Terrain.BLOCK_SIZE  # off the eye, still in the pocket
 	await _frames(90)
 	_check(is_equal_approx(eye_zoom, 0.5) and is_equal_approx(eye_camera.zoom.x, 1.0), "standing on the eye zooms out to x0.5, leaving it zooms back (x%s)" % String.num(eye_zoom, 2))
+
+	# --- Old miner: camps, gifts and foils ---
+	var camps: Array[Rect2i] = []
+	var camps_ok := true
+	for cy in range(0, 45):
+		for cx in range(Terrain.chunk_of(Vector2i(strip_x, 0)).x, Terrain.chunk_of(Vector2i(strip_x + 47, 0)).x + 1):
+			var chunk := Vector2i(cx, cy)
+			var camp := terrain.miner_rect(chunk)
+			if not camp.has_area():
+				continue
+			camps.append(camp)
+			camps_ok = camps_ok and camp.size == Vector2i(3, 2) and camp.position.y >= Terrain.MINER_MIN_ROW - 2 and terrain.eye_cell(chunk) == Terrain.NO_CELL
+			for x in range(camp.position.x, camp.end.x):
+				camps_ok = camps_ok and not terrain.is_fuel_column(x) and terrain.get_block(Vector2i(x, camp.end.y)) == Terrain.Block.BEDROCK
+				for y in range(camp.position.y, camp.end.y):
+					camps_ok = camps_ok and not terrain.has_block(Vector2i(x, y)) and terrain.shop_at(Vector2i(x, y)) == -1
+	_check(camps.size() >= 8 and camps_ok, "miner camps: open 3 x 2 pockets on bedrock, not in fuel columns, shops or eye chunks (%d in ~64 x 720 m)" % camps.size())
+	_check(Artifacts.all().all(func(data: ArtifactData) -> bool: return not data.gift), "the miner's gifts are never found in the ground")
+	var gift_rng := RandomNumberGenerator.new()
+	gift_rng.seed = 7
+	var offers_ok := true
+	var colds := 0
+	var kinds := {}
+	for i in 200:
+		var offer := Artifacts.miner_offer(gift_rng, 120)
+		var offer_ids := offer.map(func(data: ArtifactData) -> StringName: return data.id)
+		var foiled := offer.filter(func(data: ArtifactData) -> bool: return data.is_foil())
+		offers_ok = offers_ok and offer.size() == 3 and foiled.size() == 1 and offer_ids[0] != offer_ids[1] and offer_ids[1] != offer_ids[2] and offer_ids[0] != offer_ids[2]
+		for data: ArtifactData in offer:
+			kinds[data.stat] = true
+			offers_ok = offers_ok and data.gift and String(data.stat).begins_with("base_") and data.mult == 0.0
+			if data.item:
+				offers_ok = offers_ok and Items.min_depth(data.item) <= 120 + Artifacts.MINER_LOOKAHEAD
+			var share: float = Artifacts.MINER_SHARE[&"item" if data.item else String(data.stat).trim_prefix("base_")]
+			offers_ok = offers_ok and is_equal_approx(data.add, share * (1.0 + ArtifactData.FOIL_BONUS[data.foil]))
+		if foiled[0].foil == ArtifactData.Foil.COLD:
+			colds += 1
+	_check(offers_ok and kinds.has(&"base_ore") and kinds.has(&"base_all") and not kinds.has(&"base_platinum"), "an offer: 3 different gifts for that depth, exactly one foiled (rainbow +25%, cold +50%)")
+	_check(colds > 25 and colds < 80, "cold foil is the rarer one (%d of 200)" % colds)
+	# Gifts add shares of the base value: linear, however many.
+	var price_stats := StatBlock.new({&"value_gold": 1.0, &"value_ore": 1.0, &"value_all": 1.0, &"machine_value": 1.0})
+	var gold_gift := Artifacts.miner_gift(&"item", &"gold")
+	price_stats.add_modifier(gold_gift.stat, gold_gift.add, 0.0, &"g1")
+	price_stats.add_modifier(gold_gift.stat, gold_gift.add, 0.0, &"g2")
+	var two_picks := Items.value_of(&"gold", price_stats)
+	var lode := Artifacts.miner_gift(&"all")
+	Artifacts.set_foil(lode, ArtifactData.Foil.COLD)
+	price_stats.add_modifier(lode.stat, lode.add, 0.0, &"lode")
+	_check(two_picks == 90 and Items.value_of(&"gold", price_stats) == 99, "gifts add up linearly from the base value: gold 50 + 2 x 40%% = $%d, + cold Lode Map 18%% = $%d" % [two_picks, Items.value_of(&"gold", price_stats)])
+	# Landing in a camp opens the gift; taking one stacks it and the miner dozes off.
+	var miner_screen: MinerScreen = game.get_node("MinerScreen")
+	var miners: Miners = game.get_node("Miners")
+	var camp: Rect2i = camps[0]
+	var gifts_before := artifacts.gifts().size()
+	var gold_value := Items.value_of(&"gold", player.stats)
+	player.global_position = terrain.cell_center(camp.position + Vector2i(1, 1))
+	player.velocity = Vector2.ZERO
+	await _frames(30)
+	_check(miner_screen.is_open() and miner_screen.offer().size() == 3 and get_tree().paused, "landing in a miner camp opens his gift (game paused)")
+	var picked := Artifacts.miner_gift(&"item", &"gold")
+	miner_screen._offer[0] = picked
+	miner_screen.pick(0)
+	_check(not miner_screen.is_open() and not get_tree().paused and artifacts.gifts().size() == gifts_before + 1 and not miners.has_gift(camp), "taking one closes it, keeps the gift and uses up the camp")
+	_check(Items.value_of(&"gold", player.stats) > gold_value, "the gold gift raises gold's price ($%d -> $%d)" % [gold_value, Items.value_of(&"gold", player.stats)])
+	artifacts.grant(Artifacts.miner_gift(&"item", &"gold"))
+	_check(artifacts.gifts().size() == gifts_before + 2, "the same gift can be owned again")
+	player.global_position += Vector2(Terrain.BLOCK_SIZE * 0.6, 0)
+	await _frames(20)
+	_check(not miner_screen.is_open(), "the camp doesn't open again")
+	for data in artifacts.gifts():
+		player.stats.remove_source(data.source())
+		artifacts.owned.erase(data)
 	var basic_parts := UpgradeData.load_for(&"basic")
 	var commons := basic_parts.filter(func(u: UpgradeData) -> bool: return not u.is_rare())
 	var rares := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_rare())
@@ -516,8 +604,10 @@ func _ready() -> void:
 	var common_ids := commons.map(func(u: UpgradeData) -> StringName: return u.id)
 	_check(common_ids == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup", &"shock_absorbers", &"fuel_injector", &"magnet", &"cargo_rack", &"gold_sniffer"], "Basic's common parts: %s" % str(common_ids))
 	var legendary_ids := legendaries.map(func(u: UpgradeData) -> StringName: return u.id)
-	_check(rares.filter(func(u: UpgradeData) -> bool: return not u.is_legendary()).map(func(u: UpgradeData) -> StringName: return u.id) == [&"pogo_springs", &"chainsaw_wheels", &"shop_compass"] and rares.size() == 11 and legendary_ids == [&"long_drill", &"wide_drill", &"ejector_seat", &"flamethrower_drill", &"turbo_drill", &"helicopter_wings", &"roof_drill", &"relic_dowser"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1),
-			"Basic has 3 rare and 8 legendary one-off parts (Long and Wide Drill legendary)")
+	_check(rares.filter(func(u: UpgradeData) -> bool: return not u.is_legendary()).map(func(u: UpgradeData) -> StringName: return u.id) == [&"pogo_springs", &"chainsaw_wheels", &"shop_compass", &"gold_sieve"] and rares.size() == 12 and legendary_ids == [&"long_drill", &"wide_drill", &"ejector_seat", &"flamethrower_drill", &"turbo_drill", &"helicopter_wings", &"roof_drill", &"relic_dowser"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1 or u.id == &"gold_sieve"),
+			"Basic has 4 rare and 8 legendary parts, one-off but the Gold Sieve (Long and Wide Drill legendary)")
+	var sieve: UpgradeData = rares.filter(func(u: UpgradeData) -> bool: return u.id == &"gold_sieve")[0]
+	_check(sieve.is_unlimited() and not sieve.is_maxed(99) and sieve.stat == &"double_gold" and sieve.percent, "Gold Sieve: rare, no level limit, raises the gold double-drop chance")
 	_check(UpgradeData.load_for(&"no_such_machine").is_empty(), "parts are per machine (a machine without a parts folder has none)")
 	var first_shop := shallowest
 	Run.take_inventory()

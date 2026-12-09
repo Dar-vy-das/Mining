@@ -15,9 +15,11 @@ const MACHINE_DIR := "res://data/machines/"
 ## bar and fuel caches give it nothing.
 @export var uses_fuel := true
 ## Base stat overrides on top of Player defaults, e.g. {&"max_fuel": 150.0}.
+## double_<item> is the chance a mined <item> drops a second one (Basic: gold 50%).
 @export var stats: Dictionary = {}
 ## Price multiplier per item id, applied after flat bonuses,
 ## e.g. {&"gold": 2.0} doubles gold (stacks with the Gold Spiked Helmet artifact).
+## No machine uses it now.
 @export var item_value: Dictionary = {}
 
 
@@ -25,6 +27,10 @@ const MACHINE_DIR := "res://data/machines/"
 func abilities() -> PackedStringArray:
 	var lines := PackedStringArray()
 	lines.append("Runs on fuel (%d tank)" % int(stats.get(&"max_fuel", 100.0)) if uses_fuel else "No fuel needed")
+	for stat: StringName in stats:
+		if String(stat).begins_with("double_"):
+			var item := StringName(String(stat).trim_prefix("double_"))
+			lines.append("%s: %d%% chance to drop twice" % [Items.display_name(item), roundi(float(stats[stat]) * 100.0)])
 	for item: StringName in item_value:
 		lines.append("%s pays x%s" % [Items.display_name(item), String.num(float(item_value[item]))])
 	return lines

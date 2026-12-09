@@ -38,8 +38,9 @@ func setup(player: Player, terrain: Terrain, run_seed: int) -> void:
 	terrain.rows_pruned.connect(_on_rows_pruned)
 
 
+## Whether a ground artifact (not a Miner's gift) is owned.
 func has(id: StringName) -> bool:
-	return owned.any(func(data: ArtifactData) -> bool: return data.id == id)
+	return owned.any(func(data: ArtifactData) -> bool: return data.id == id and not data.gift)
 
 
 ## Artifacts not owned yet.
@@ -85,7 +86,29 @@ func place(cell: Vector2i, data: ArtifactData) -> void:
 	block_changed.emit(cell, data)
 
 
+## Takes a Miner's gift: any number of the same can be owned.
+func grant_gift(data: ArtifactData) -> void:
+	data.serial = owned.size()
+	owned.append(data)
+	_player.stats.add_modifier(data.stat, data.add, data.mult, data.source())
+	found.emit(data)
+	Events.publish(&"artifact_found", {"id": data.id})
+	Dev.print_line("Miner's gift: %s %s - %s" % [data.foil_name(), data.display_name, data.description])
+
+
+## Gifts owned (Miner's artifacts), in the order taken.
+func gifts() -> Array[ArtifactData]:
+	var result: Array[ArtifactData] = []
+	for data in owned:
+		if data.gift:
+			result.append(data)
+	return result
+
+
 func grant(data: ArtifactData) -> void:
+	if data.gift:
+		grant_gift(data)
+		return
 	if has(data.id):
 		return
 	owned.append(data)

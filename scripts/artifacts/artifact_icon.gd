@@ -9,6 +9,8 @@ extends Control
 ## `buried`: still in the ground - a block of earth with the relic only
 ## faintly showing through, and a glint of its rarity colour now and then.
 ## Drawn in a 100x100 box centred on the control and scaled to fit.
+## A foiled Miner's gift is drawn through the foil shader (rainbow sheen, or
+## all frosty silver for COLD foil).
 
 const W := preload("res://scripts/ui/wasteland.gd")
 const F := ArtifactData.Form
@@ -19,10 +21,12 @@ const RUBBER := Color(0.13, 0.12, 0.12)
 const LEATHER := Color(0.42, 0.25, 0.14)
 const STEEL := Color(0.55, 0.57, 0.6)
 const EARTH := Color(0.36, 0.24, 0.15)
+const FOIL_SHADER := preload("res://shaders/foil.gdshader")
 
 var data: ArtifactData:
 	set(value):
 		data = value
+		_apply_foil()
 		queue_redraw()
 ## Glow / rays behind the artifact.
 var aura := true
@@ -40,6 +44,16 @@ func _init(p_data: ArtifactData = null, size_px := 64.0) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
+func _apply_foil() -> void:
+	if data == null or not data.is_foil():
+		material = null
+		return
+	var foil := ShaderMaterial.new()
+	foil.shader = FOIL_SHADER
+	foil.set_shader_parameter(&"mode", 2 if data.foil == ArtifactData.Foil.COLD else 1)
+	material = foil
+
+
 func _process(delta: float) -> void:
 	_time += delta
 	if is_visible_in_tree():
@@ -52,6 +66,8 @@ func _draw() -> void:
 	if buried:
 		_draw_buried()
 		return
+	if material is ShaderMaterial:
+		(material as ShaderMaterial).set_shader_parameter(&"scale", 2.2 / maxf(1.0, minf(size.x, size.y)))
 	if framed:
 		_draw_frame()
 	_xform()
@@ -94,6 +110,10 @@ func _draw_artifact() -> void:
 		F.ROCK_CRUSHER: _rock_crusher(c)
 		F.LUCKY_DICE: _lucky_dice(c)
 		F.IDOL_SCALE: _idol_scale(c)
+		F.ASSAY_PICK: _assay_pick(c)
+		F.MINERS_LAMP: _miners_lamp(c)
+		F.CUTTERS_LOUPE: _cutters_loupe(c)
+		F.LODE_MAP: _lode_map(c)
 
 
 ## A block of packed earth with the relic stuck in it at an angle, mostly
@@ -833,3 +853,130 @@ func _rock_crusher(c: Color) -> void:
 			draw_rect(Rect2(p, Vector2(4, 4)), c.lightened(0.2))
 		else:
 			_coin(p, 4.0 * absf(cos(_time * 9.0 + i)) + 1.0, 4.0, GOLD)
+
+
+# --- Miner's gifts ---
+
+## A chunk of ore or a gem (item drawing): gems are cut, ores lumpy.
+func _nugget(at: Vector2, r: float, c: Color, gem: bool) -> void:
+	if gem:
+		_gem(at, r, c)
+		return
+	_poly([at + Vector2(-r, -r * 0.3), at + Vector2(-r * 0.3, -r), at + Vector2(r * 0.7, -r * 0.7),
+			at + Vector2(r, r * 0.2), at + Vector2(r * 0.3, r), at + Vector2(-r * 0.8, r * 0.6)], c)
+	draw_circle(at + Vector2(-r * 0.3, -r * 0.35), r * 0.22, c.lightened(0.4))
+
+
+## A battered prospector's pick with a chunk of its item wired to the head and
+## a brass assay tag swinging off it; the chunk glints and coins hop out.
+func _assay_pick(c: Color) -> void:
+	var gem: bool = data.item != &"" and Items.DATA[data.item].material == &"crystal"
+	var swing := sin(_time * 2.0) * 0.08
+	_xform(swing)
+	# Handle.
+	draw_line(Vector2(-30, 46), Vector2(14, -26), OUTLINE, 11)
+	draw_line(Vector2(-30, 46), Vector2(14, -26), LEATHER, 7)
+	for k in 3:  # tape wraps
+		var p := Vector2(-30, 46).lerp(Vector2(14, -26), 0.12 + k * 0.08)
+		draw_line(p + Vector2(-5, -2), p + Vector2(5, 2), RUBBER, 3)
+	# Curved steel head.
+	var head := Vector2(14, -26)
+	_poly([head + Vector2(-46, 2), head + Vector2(-20, -12), head + Vector2(0, -8), head + Vector2(26, -14),
+			head + Vector2(40, 0), head + Vector2(22, -2), head + Vector2(0, 8), head + Vector2(-22, 2)], STEEL.darkened(0.1))
+	_rust(head + Vector2(-8, -2), 10, 3)
+	W.rivet(self, head, 3.2)
+	# The item chunk wired on.
+	_nugget(head + Vector2(-2, -24), 13, c, gem)
+	draw_line(head + Vector2(-12, -18), head + Vector2(8, -14), W.CHROME.darkened(0.2), 2)
+	# Assay tag on a string.
+	var tag := head + Vector2(30, 22) + Vector2(sin(_time * 2.7) * 4.0, 0)
+	draw_line(head + Vector2(24, 0), tag, BONE.darkened(0.3), 1.5)
+	_poly([tag + Vector2(-9, 0), tag + Vector2(9, 0), tag + Vector2(9, 16), tag + Vector2(-9, 16)], GOLD)
+	draw_line(tag + Vector2(-5, 6), tag + Vector2(5, 6), OUTLINE, 2)
+	draw_line(tag + Vector2(-5, 11), tag + Vector2(3, 11), OUTLINE, 2)
+	_xform()
+	for i in 3:
+		var t := fposmod(_time * 1.2 + i / 3.0, 1.0)
+		var p := Vector2(-6 + i * 10, -36) + Vector2(-20 + i * 20, -t * 20.0 + t * t * 30.0) * t
+		_coin(p + Vector2(0, -10), 4.5 * absf(cos(_time * 8.0 + i)) + 1.0, 4.5, GOLD)
+
+
+## A dented carbide miner's lamp in a scrap cage, its flame throwing light
+## over a heap of ore nuggets.
+func _miners_lamp(c: Color) -> void:
+	var glow := 0.8 + 0.2 * sin(_time * 13.0) * sin(_time * 5.0)
+	for i in 3:
+		draw_circle(Vector2(0, -6), (44.0 - i * 10.0) * glow, Color(W.BLAZE, 0.07 + i * 0.03))
+	# Ore heap at its foot.
+	var ores: Array[Color] = [c, Items.color(&"iron"), Items.color(&"gold"), Items.color(&"silver"), Items.color(&"coal")]
+	for i in ores.size():
+		_nugget(Vector2(-34 + i * 17, 40 + (i % 2) * 4), 9, ores[i], false)
+	# Body: a tank with a reflector dish.
+	_poly([Vector2(-16, 34), Vector2(16, 34), Vector2(13, 4), Vector2(-13, 4)], STEEL.darkened(0.2))
+	_rust(Vector2(0, 20), 9)
+	_poly([Vector2(-22, 4), Vector2(22, 4), Vector2(18, -2), Vector2(-18, -2)], GOLD.darkened(0.15))
+	# Cage and glass with the flame.
+	_poly([Vector2(-12, -2), Vector2(12, -2), Vector2(10, -34), Vector2(-10, -34)], Color(1, 0.9, 0.6, 0.35))
+	_flame(Vector2(0, -6), Vector2.UP, 12, 24, 1.0)
+	for x: float in [-11.0, 0.0, 11.0]:
+		draw_line(Vector2(x, -2), Vector2(x * 0.85, -34), OUTLINE, 3)
+		draw_line(Vector2(x, -2), Vector2(x * 0.85, -34), STEEL, 1.5)
+	_poly([Vector2(-14, -34), Vector2(14, -34), Vector2(6, -42), Vector2(-6, -42)], STEEL.darkened(0.2))
+	# Bail handle, swinging a little.
+	var sway := sin(_time * 1.8) * 4.0
+	draw_arc(Vector2(sway * 0.3, -42), 14, PI, TAU, 12, OUTLINE, 5)
+	draw_arc(Vector2(sway * 0.3, -42), 14, PI, TAU, 12, W.CHROME.darkened(0.15), 2.5)
+
+
+## A jeweller's loupe the size of a fist, a gem magnified huge behind the
+## lens, sparkling; a tiny chipped gem beside it.
+func _cutters_loupe(c: Color) -> void:
+	var at := Vector2(-6, -6)
+	# Handle.
+	draw_line(at + Vector2(24, 24), Vector2(44, 44), OUTLINE, 13)
+	draw_line(at + Vector2(24, 24), Vector2(44, 44), LEATHER, 8)
+	W.rivet(self, at + Vector2(28, 28), 3)
+	# The gem behind the lens, big; a small one outside.
+	_gem(Vector2(30, -34), 8, c)
+	draw_circle(at, 34, Color(0.75, 0.9, 1.0, 0.25))
+	_gem(at + Vector2(0, 2), 22 + sin(_time * 2.0) * 1.5, c)
+	# Lens glare and the brass rim.
+	draw_arc(at, 26, -2.6, -1.6, 10, Color(1, 1, 1, 0.55), 4)
+	_ring(at, 34, GOLD, 6)
+	for i in 6:
+		W.rivet(self, at + Vector2.from_angle(TAU * i / 6.0 + 0.3) * 34.0, 2.2)
+	var twinkle := maxf(0.0, sin(_time * 2.3)) ** 6
+	if twinkle > 0.05:
+		_spikes(at + Vector2(10, -10), 2.0, 4.0 + 12.0 * twinkle, 4, Color(1, 1, 1, twinkle), 0.0, 0.3)
+
+
+## A scorched scrap of map with a dashed trail from a skull to a red X
+## over a hoard of gems and ore.
+func _lode_map(c: Color) -> void:
+	var curl := sin(_time * 1.5) * 2.0
+	_poly([Vector2(-44, -36 + curl), Vector2(40, -40), Vector2(46, 34 - curl), Vector2(-40, 38)], c)
+	# Burnt, ragged edges.
+	for i in 7:
+		draw_circle(Vector2(-44 + i * 14, -38 + curl * (1.0 - i / 6.0)), 3.5, W.RUST_DARK)
+		draw_circle(Vector2(-40 + i * 14, 37 - curl * i / 6.0), 3.0, W.RUST_DARK)
+	draw_line(Vector2(-30, -20), Vector2(-8, -24), c.darkened(0.35), 2)  # ridges
+	draw_line(Vector2(-14, 10), Vector2(8, 6), c.darkened(0.35), 2)
+	# Skull start and dashed trail to the X.
+	_disc(Vector2(-28, 20), 7, BONE)
+	draw_circle(Vector2(-30, 19), 1.6, OUTLINE)
+	draw_circle(Vector2(-26, 19), 1.6, OUTLINE)
+	var trail: Array[Vector2] = [Vector2(-20, 14), Vector2(-6, 0), Vector2(-14, -14), Vector2(6, -18), Vector2(22, -6)]
+	var lit := int(_time * 4.0) % 8
+	for i in trail.size() - 1:
+		for k in 3:
+			var a := trail[i].lerp(trail[i + 1], k / 3.0)
+			var b := trail[i].lerp(trail[i + 1], (k + 0.5) / 3.0)
+			draw_line(a, b, W.BLOOD if (i * 3 + k) % 8 == lit else c.darkened(0.55), 2.5)
+	var x := Vector2(24, -6)
+	draw_line(x + Vector2(-7, -7), x + Vector2(7, 7), W.BLOOD, 4)
+	draw_line(x + Vector2(-7, 7), x + Vector2(7, -7), W.BLOOD, 4)
+	# The hoard spilling over the bottom corner.
+	_gem(Vector2(30, 28), 8, Items.color(&"ruby"))
+	_gem(Vector2(16, 34), 7, Items.color(&"emerald"))
+	_nugget(Vector2(40, 40), 7, Items.color(&"gold"), false)
+	_coin(Vector2(26, 42), 5.0 * absf(cos(_time * 5.0)) + 1.0, 5.0, GOLD)

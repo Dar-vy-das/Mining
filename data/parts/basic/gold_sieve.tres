@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"gold_sieve"
+display_name = "Gold Sieve"
+description = "A rattling scrap sieve under the drill: +15% chance a gold ore drops one more. No limit."
+order = 16
+color = Color(1, 0.82, 0.2, 1)
+rarity = 1
+stat = &"double_gold"
+add = 0.15
+mult = 0.0
+levels = 0
+percent = true

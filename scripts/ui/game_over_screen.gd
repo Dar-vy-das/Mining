@@ -27,7 +27,8 @@ func show_result(reason: String, artifacts: Array[ArtifactData]) -> void:
 	var minutes := int(Run.elapsed) / 60
 	var seconds := int(Run.elapsed) % 60
 	_stats.text = "MAX DEPTH  %d m\nARTIFACTS  %d / %d\nTIME  %d:%02d\nSCRAP CASH  $%d" % [
-		Run.max_depth, artifacts.size(), Artifacts.all().size(), minutes, seconds, Run.money_earned]
+		Run.max_depth, artifacts.filter(func(data: ArtifactData) -> bool: return not data.gift).size(),
+		Artifacts.all().size(), minutes, seconds, Run.money_earned]
 	for child in _relics.get_children():
 		child.queue_free()
 	for data in artifacts:

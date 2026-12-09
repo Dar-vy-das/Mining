@@ -1,7 +1,8 @@
 extends Node2D
 ## Gameplay scene: runs one dive. Wires terrain, worm, player, artifacts,
 ## shops and UI, awards money, reveals a unique artifact for every artifact
-## block dug, opens the shop in shop caves and ends the run on death.
+## block dug, opens the shop in shop caves, the old miner's gift in miner
+## camps, and ends the run on death.
 ## The worm takes one step toward the player for every cell the player moves.
 
 ## Rows generated ahead of (below) the player.
@@ -45,6 +46,8 @@ const SPEEDS: Array[float] = [1.0, 2.0, 4.0, 0.25, 0.5]
 @onready var _hud = $HUD
 @onready var _artifact_screen: ArtifactScreen = $ArtifactScreen
 @onready var _shop: ShopScreen = $ShopScreen
+@onready var _miners: Miners = $Miners
+@onready var _miner_screen: MinerScreen = $MinerScreen
 @onready var _game_over: GameOverScreen = $GameOverScreen
 
 var _player_cell := Vector2i.ZERO
@@ -53,6 +56,8 @@ var _player_cell := Vector2i.ZERO
 ## Stored as the rect, not the index: the worm can destroy shops.
 const NO_SHOP := Rect2i(0, 0, 0, 0)
 var _in_shop := NO_SHOP
+## Miner camp whose gift is on screen.
+var _miner_camp := Rect2i()
 ## Camera zoom without the All-Seeing Eye (cheats change it).
 var _base_zoom := 1.0
 var _on_eye := false
@@ -72,6 +77,8 @@ func _ready() -> void:
 	_terrain.setup(Run.seed)
 	_dig_edges.setup(_terrain)
 	_shops.setup(_terrain)
+	_miners.setup(_terrain)
+	_miner_screen.chosen.connect(_on_gift_chosen)
 
 	_player.terrain = _terrain
 	_player.global_position = _terrain.spawn_position()
@@ -131,6 +138,7 @@ func _physics_process(delta: float) -> void:
 		_player.die("Eaten by the worm", true)  # nothing saves you from the worm
 		return
 	_check_shop(cell)
+	_check_miner(cell)
 
 
 ## Generates the terrain the camera shows now, and a little more ahead (below
@@ -158,6 +166,30 @@ func _check_shop(cell: Vector2i) -> void:
 	elif _terrain.shops[shop] != _in_shop and _player.is_on_floor() and not get_tree().paused:
 		_in_shop = _terrain.shops[shop]
 		_shop.open(hash(_in_shop))
+
+
+## Shows the old miner's gift once the car has landed in his camp (once per camp).
+func _check_miner(cell: Vector2i) -> void:
+	var camp := _terrain.miner_at(cell)
+	if not _miners.has_gift(camp) or not _player.is_on_floor() or get_tree().paused:
+		return
+	_miner_camp = camp
+	_open_gift(camp.end.y + 1, hash([Run.seed, camp]))
+
+
+func _open_gift(depth: int, gift_seed: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = gift_seed
+	_miner_screen.open(Artifacts.miner_offer(rng, depth))
+
+
+func _on_gift_chosen(data: ArtifactData) -> void:
+	_miners.mark_used(_miner_camp)
+	_artifacts.grant_gift(data)
+	var at := _player.global_position + Vector2(0, -60)
+	var color := Color(0.85, 0.95, 1.0) if data.foil == ArtifactData.Foil.COLD else data.rarity_color()
+	Fx.burst(self, at, 70.0, color, 0.5)
+	Fx.float_text(self, at, data.display_name, color, 34)
 
 
 func _on_block_dug(payload: Dictionary) -> void:
@@ -194,12 +226,18 @@ func _on_block_dug(payload: Dictionary) -> void:
 	if data.has("item"):
 		# Ores and crystals drop as pickups, collected into the inventory and
 		# sold at the next shop.
-		_drops.spawn(data.item, at)
+		# double_<item> (Basic: gold) and the Idol Scale (gems) can drop more:
+		# a chance above 1 drops one for sure and rolls for the rest.
+		var chance := stats.get_value(StringName("double_" + data.item))
 		if data.has("gem"):
 			Fx.burst(self, at, 40.0, data.gem)
-			if randf() < stats.get_value(&"gem_double"):
-				_drops.spawn(data.item, at)
-				Fx.float_text(self, at + Vector2(0, -42), "x2!", Color(1, 0.8, 0.3), 30)
+			chance += stats.get_value(&"gem_double")
+		chance = maxf(0.0, chance)
+		var count := 1 + floori(chance) + (1 if randf() < fposmod(chance, 1.0) else 0)
+		for i in count:
+			_drops.spawn(data.item, at)
+		if count > 1:
+			Fx.float_text(self, at + Vector2(0, -42), "x%d!" % count, Color(1, 0.8, 0.3), 30)
 
 
 ## A dropped ore / crystal was picked up into the inventory.
@@ -233,6 +271,7 @@ func _on_run_ended(reason: String) -> void:
 	Dev.print_line("Run ended at %d m: %s" % [Run.max_depth, reason])
 	_artifact_screen.close()
 	_shop.close()
+	_miner_screen.close()
 	get_tree().paused = true
 	Profile.record_run(Run.max_depth)
 	_game_over.show_result(reason, _artifacts.owned)
@@ -287,6 +326,10 @@ func _add_cheats() -> void:
 		for found in Artifacts.all():
 			_artifacts.grant(found))
 	Dev.add_cheat(self, "Open shop", func() -> void: _shop.open())
+	Dev.add_cheat(self, "Miner's gift", func() -> void:
+		_miner_camp = Rect2i()
+		Dev.close()
+		_open_gift(Run.depth, randi()))
 	Dev.add_cheat(self, "Teleport down 10 m", func() -> void: _teleport_down(10))
 	Dev.add_cheat(self, "Teleport down 50 m", func() -> void: _teleport_down(50))
 	Dev.add_cheat(self, "Die", func() -> void: _player.die("Self-destruct (cheat)", true))
