@@ -26,6 +26,8 @@ signal shop_placed(rect: Rect2i)
 signal block_broken(cell: Vector2i, block: int, source: StringName, direction: Vector2i)
 ## A shop cave was eaten by the worm and is gone (no stall, no shop).
 signal shop_destroyed(rect: Rect2i)
+## A seller packed up and left after your visit (close_shop).
+signal shop_closed(rect: Rect2i)
 
 ## Chunk edge in blocks. 16 x 80 px = 1280 px: the 720 x 1558 portrait view
 ## (9 x ~20 blocks) spans at most 2 x 3 chunks, and a chunk (256 blocks) is
@@ -69,26 +71,33 @@ const FUEL_FIRST_ROW := 6
 const FUEL_MARGIN := 1.25
 ## Most a trip between caches can be: an artifact can push a cache one row up.
 const FUEL_MAX_GAP := FUEL_ROW_SPACING + 1
+## Sellers, miners and eye totems each stand in one tile (their anchor) of a
+## small random cave (_cave_shape): 1..CAVE_MAX_SIDE columns to each side of
+## the anchor (4-7 wide), 3 tall over the anchor, lower towards the ends, on a
+## flat solid floor (row anchor.y + 1).
+const CAVE_MAX_SIDE := 3
+## Places tried for an eye or miner cave in a chunk before giving up.
+const FEATURE_TRIES := 8
 ## All-Seeing Eyes: a chunk holds one with EYE_CHANCE (none above
-## EYE_MIN_ROW): an eye stone in the floor of an open EYE pocket (3 x 2) inside
-## the chunk, never in a fuel column or a shop cave.
-const EYE_CHANCE := 0.15
+## EYE_MIN_ROW): a totem in a small cave inside the chunk, standing on an
+## unbreakable EYE base stone (eye_cell), never in a fuel column or near a shop.
+const EYE_CHANCE := 0.1
 const EYE_MIN_ROW := 12
 ## Miner camps: a chunk without an eye holds one with MINER_CHANCE (none
-## above MINER_MIN_ROW): an open 3 x 2 pocket on a bedrock floor inside the
-## chunk where an old miner sits (Miners), never in a fuel column or a shop cave.
+## above MINER_MIN_ROW): a small cave inside the chunk where an old miner
+## sits in one tile (miner_cell; drawn by Miners), never in a fuel column or near a shop.
 const MINER_CHANCE := 0.12
 const MINER_MIN_ROW := 20
-## Shop caves: a small (SHOP_HALF_WIDTH * 2 + 1) x SHOP_HEIGHT pocket centred on a fuel column
-## (so digging down a fuel column passes through them). None above
-## SHOP_FIRST_ROW (minimum depth); below it, every band of SHOP_SPACING rows
-## holds one shop in every stretch of SHOP_SEGMENT columns (3 fuel columns),
-## in one of its fuel columns picked at random.
+## Shops: a crazy seller in one tile (the shop "rect", 1 x 1) of a small cave
+## on a fuel column (so digging down a fuel column passes through them),
+## SHOP_ROW rows into its band. None above SHOP_FIRST_ROW; below it, every band
+## of SHOP_SPACING rows holds one shop in every stretch of SHOP_SEGMENT columns
+## (3 fuel columns), on one of its fuel columns picked at random. After a
+## visit the seller leaves (close_shop).
 const SHOP_FIRST_ROW := 30
 const SHOP_SPACING := 20
 const SHOP_SEGMENT := 24
-const SHOP_HALF_WIDTH := 1
-const SHOP_HEIGHT := 2
+const SHOP_ROW := 2
 
 ## Per-block data, keyed by Block.
 ##   health: drill hits (of 1 damage) to break it; each hit costs fuel. <= 0: unbreakable.  material: soil / rock / crystal / ore (per-material stats).
@@ -136,8 +145,8 @@ const BLOCK_DATA := {
 	# Tough deep rock: basalt from Deep Rock down, obsidian from the Magma Belt.
 	Block.BASALT: {"color": Color(0.24, 0.24, 0.27), "health": 24, "material": &"rock"},
 	Block.OBSIDIAN: {"color": Color(0.13, 0.08, 0.18), "health": 36, "material": &"rock"},
-	# All-Seeing Eye: a carved stone eye set in the floor of a small pocket;
-	# unbreakable. Standing on it zooms the view out (see Game).
+	# All-Seeing Eye: the carved plinth the eye totem (Totems) stands on, in
+	# a small cave; unbreakable. Standing on it zooms the view out (see Game).
 	Block.EYE: {"color": Color(0.4, 0.37, 0.34), "health": 0, "material": &"rock"},
 }
 
@@ -153,7 +162,8 @@ var shops: Array[Rect2i] = []
 var _noise := FastNoiseLite.new()
 var _seed := 0
 var _chunks: Dictionary = {}  # Vector2i chunk -> true, for generated (not pruned) chunks
-var _miner_cache: Dictionary = {}  # Vector2i chunk -> Rect2i miner camp (empty: none)
+var _features: Dictionary = {}  # Vector2i chunk -> {eye, eye_cave, miner, miner_cave} (_features_of)
+var _shop_caves: Dictionary = {}  # shop Rect2i -> Array[Vector2i] cave cells
 var _pruned_to := 0     # first row not pruned yet (a chunk boundary); nothing above it generates
 var _bottom_row := 0    # first row below every generated chunk
 var _min_chunk_x := 0   # range of generated chunk columns (for the background)
@@ -185,7 +195,8 @@ func setup(world_seed: int) -> void:
 	_noise.seed = world_seed
 	_noise.frequency = 0.07
 	_chunks.clear()
-	_miner_cache.clear()
+	_features.clear()
+	_shop_caves.clear()
 	_pruned_to = -ceiling_rows
 	_bottom_row = -ceiling_rows
 	_min_chunk_x = 0
@@ -348,14 +359,16 @@ func depth_at(global_pos: Vector2) -> int:
 	return maxi(0, cell_at(global_pos).y + 1)
 
 
-## Index in `shops` of the shop cave containing cell, or -1.
+## Index in `shops` of the shop whose seller stands in cell, or -1.
 func shop_at(cell: Vector2i) -> int:
 	var rect := _shop_rect_for(cell)
 	return shops.find(rect) if rect.has_point(cell) else -1
 
 
+## Whether cell is open ground of a shop cave (seller there or gone).
 func is_shop_cell(cell: Vector2i) -> bool:
-	return shop_at(cell) != -1
+	var rect := _shop_rect_for(cell)
+	return rect.has_area() and shop_cave(rect).has(cell)
 
 
 func spawn_cell() -> Vector2i:
@@ -472,19 +485,12 @@ func _generate_chunk(chunk: Vector2i) -> void:
 				set_cell(cell, 0, tile_of(cell, Block.ARTIFACT))
 			else:
 				_generate_cell(cell, rng)
-	var eye := eye_cell(chunk)
-	if eye != NO_CELL:
-		set_cell(eye, 0, tile_of(eye, Block.EYE))
-		for dy in range(1, 3):
-			for dx in range(-1, 2):
-				if eye + Vector2i(dx, -dy) != artifact:
-					erase_cell(eye + Vector2i(dx, -dy))
-	var camp := miner_rect(chunk)
-	if camp.has_area():
-		for x in range(camp.position.x, camp.end.x):
-			for y in range(camp.position.y, camp.end.y):
-				erase_cell(Vector2i(x, y))
-			set_cell(Vector2i(x, camp.end.y), 0, tile_of(Vector2i(x, camp.end.y), Block.BEDROCK))
+	var features := _features_of(chunk)
+	if features.eye != NO_CELL:
+		_carve_cave(features.eye_cave, features.eye + Vector2i.UP)
+		set_cell(features.eye, 0, tile_of(features.eye, Block.EYE))
+	if features.miner != NO_CELL:
+		_carve_cave(features.miner_cave, features.miner)
 	_bottom_row = maxi(_bottom_row, origin.y + CHUNK_SIZE)
 	_min_chunk_x = mini(_min_chunk_x, chunk.x)
 	_max_chunk_x = maxi(_max_chunk_x, chunk.x)
@@ -493,52 +499,147 @@ func _generate_chunk(chunk: Vector2i) -> void:
 	chunk_generated.emit(chunk)
 
 
-## The miner camp (open pocket) of a chunk, inside it, or an empty Rect2i.
-func miner_rect(chunk: Vector2i) -> Rect2i:
-	if not _miner_cache.has(chunk):
-		_miner_cache[chunk] = _find_miner(chunk)
-	return _miner_cache[chunk]
+## The tile the old miner sits in, in a chunk, or NO_CELL.
+func miner_cell(chunk: Vector2i) -> Vector2i:
+	return _features_of(chunk).miner
 
 
-## The miner camp containing cell, or an empty Rect2i.
-func miner_at(cell: Vector2i) -> Rect2i:
-	var camp := miner_rect(chunk_of(cell))
-	return camp if camp.has_point(cell) else Rect2i()
+## The open cells of a chunk's miner cave (empty: none).
+func miner_cave(chunk: Vector2i) -> Array[Vector2i]:
+	return _features_of(chunk).miner_cave
 
 
-func _find_miner(chunk: Vector2i) -> Rect2i:
-	var origin := chunk * CHUNK_SIZE
-	if origin.y + CHUNK_SIZE <= MINER_MIN_ROW or eye_cell(chunk) != NO_CELL:
-		return Rect2i()
+## The miner tile if `cell` is one, else NO_CELL.
+func miner_at(cell: Vector2i) -> Vector2i:
+	var miner := miner_cell(chunk_of(cell))
+	return miner if miner == cell else NO_CELL
+
+
+## The open cells of a chunk's eye totem cave (empty: none).
+func eye_cave(chunk: Vector2i) -> Array[Vector2i]:
+	return _features_of(chunk).eye_cave
+
+
+## The open cells of a shop's cave (the seller's tile is one of them).
+func shop_cave(rect: Rect2i) -> Array[Vector2i]:
+	if not _shop_caves.has(rect):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([_seed, &"shop_cave", rect.position.x, rect.position.y])
+		_shop_caves[rect] = _cave_shape(rect.position, rng)
+	return _shop_caves[rect]
+
+
+## The seller packs up and leaves after a visit: the shop is gone for good.
+func close_shop(rect: Rect2i) -> void:
+	if shops.has(rect):
+		shops.erase(rect)
+		_eaten_shops[rect] = true
+		shop_closed.emit(rect)
+
+
+## A small random cave around `anchor` (see CAVE_MAX_SIDE): its open cells.
+static func _cave_shape(anchor: Vector2i, rng: RandomNumberGenerator) -> Array[Vector2i]:
+	var left := rng.randi_range(1, CAVE_MAX_SIDE)
+	var right := rng.randi_range(1, CAVE_MAX_SIDE)
+	if left + right < 3:
+		right += 1
+	var cells: Array[Vector2i] = []
+	for dx in range(-left, right + 1):
+		var height := 3
+		if dx == -left or dx == right:
+			height = rng.randi_range(1, 2)
+		elif dx != 0:
+			height = rng.randi_range(2, 3)
+		for k in height:
+			cells.append(anchor + Vector2i(dx, -k))
+	return cells
+
+
+## Columns (x) of a cave.
+static func cave_columns(cave: Array[Vector2i]) -> Array[int]:
+	var columns: Array[int] = []
+	for cell in cave:
+		if not columns.has(cell.x):
+			columns.append(cell.x)
+	columns.sort()
+	return columns
+
+
+## Empties a cave and gives every column a solid floor (row anchor.y + 1).
+func _carve_cave(cave: Array[Vector2i], anchor: Vector2i) -> void:
+	for cell in cave:
+		erase_cell(cell)
+	for x in cave_columns(cave):
+		var floor_cell := Vector2i(x, anchor.y + 1)
+		if get_block(floor_cell) == -1:
+			set_cell(floor_cell, 0, tile_of(floor_cell, Block.STONE if floor_cell.y > 40 else Block.DIRT))
+
+
+## A chunk's eye totem and miner camp (each fully inside it, caves included):
+## {eye: base stone or NO_CELL, eye_cave, miner: tile or NO_CELL, miner_cave}.
+func _features_of(chunk: Vector2i) -> Dictionary:
+	if _features.has(chunk):
+		return _features[chunk]
+	var none: Array[Vector2i] = []
+	var result := {"eye": NO_CELL, "eye_cave": none, "miner": NO_CELL, "miner_cave": none}
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([_seed, &"miner", chunk.x, chunk.y])
-	if rng.randf() >= MINER_CHANCE:
-		return Rect2i()
-	var floor_cell := origin + Vector2i(rng.randi_range(1, CHUNK_SIZE - 2), rng.randi_range(2, CHUNK_SIZE - 1))
-	if floor_cell.y < MINER_MIN_ROW:
-		return Rect2i()
+	rng.seed = hash([_seed, &"eye", chunk.x, chunk.y])
+	if rng.randf() < EYE_CHANCE:
+		for attempt in FEATURE_TRIES:
+			var anchor := _feature_anchor(chunk, rng)
+			var cave := _cave_shape(anchor, rng)
+			if anchor.y + 1 >= EYE_MIN_ROW and _cave_fits(cave, anchor, chunk):
+				result.eye = anchor + Vector2i.DOWN
+				result.eye_cave = cave
+				break
+	if result.eye == NO_CELL:
+		rng.seed = hash([_seed, &"miner", chunk.x, chunk.y])
+		if rng.randf() < MINER_CHANCE:
+			for attempt in FEATURE_TRIES:
+				var anchor := _feature_anchor(chunk, rng)
+				var cave := _cave_shape(anchor, rng)
+				if anchor.y >= MINER_MIN_ROW and _cave_fits(cave, anchor, chunk):
+					result.miner = anchor
+					result.miner_cave = cave
+					break
+	_features[chunk] = result
+	return result
+
+
+## A random anchor whose cave and floor fit inside the chunk.
+func _feature_anchor(chunk: Vector2i, rng: RandomNumberGenerator) -> Vector2i:
+	return chunk * CHUNK_SIZE + Vector2i(rng.randi_range(CAVE_MAX_SIDE, CHUNK_SIZE - 1 - CAVE_MAX_SIDE),
+			rng.randi_range(3, CHUNK_SIZE - 2))
+
+
+## Whether a cave (and its floor) stays out of fuel columns, the chunk's
+## artifact and the area around any shop cave.
+func _cave_fits(cave: Array[Vector2i], anchor: Vector2i, chunk: Vector2i) -> bool:
 	var artifact := _artifact_in(chunk)
-	for dx in range(-1, 2):
-		if is_fuel_column(floor_cell.x + dx):
-			return Rect2i()
-		for dy in range(0, 3):
-			var cell := floor_cell + Vector2i(dx, -dy)
-			var shop := _shop_rect_for(cell)
-			if cell == artifact or (shop.has_area() and shop.grow(1).has_point(cell)):
-				return Rect2i()
-	return Rect2i(floor_cell.x - 1, floor_cell.y - 2, 3, 2)
+	var cells := cave.duplicate()
+	for x in cave_columns(cave):
+		cells.append(Vector2i(x, anchor.y + 1))
+	for cell: Vector2i in cells:
+		if is_fuel_column(cell.x) or cell == artifact:
+			return false
+		var shop := _shop_rect_for(cell)
+		if shop.has_area() and Rect2i(shop.position - Vector2i(CAVE_MAX_SIDE + 1, 3), Vector2i(CAVE_MAX_SIDE * 2 + 3, 6)).has_point(cell):
+			return false
+	return true
 
 
 func _generate_cell(cell: Vector2i, rng: RandomNumberGenerator) -> void:
 	var fuel_column := is_fuel_column(cell.x)
 	var block := _natural_block(cell, rng, fuel_column)
 	var shop := _shop_rect_for(cell)
-	if shop.has_point(cell):
+	var cave := shop_cave(shop) if shop.has_area() else ([] as Array[Vector2i])
+	if cave.has(cell):
 		block = -1
-	elif shop.has_area() and cell.y == shop.end.y and cell.x >= shop.position.x and cell.x < shop.end.x:
+	elif cell.y == shop.position.y + 1 and cave.has(cell + Vector2i.UP):
 		# Shop floor: always diggable. A fuel cache that would fall inside the
-		# cave moves down into the floor under its centre.
-		if fuel_column and (is_fuel_cache(cell + Vector2i.UP) or is_fuel_cache(cell + Vector2i.UP * 2)):
+		# cave moves down into the floor under the seller.
+		if fuel_column and (is_fuel_cache(cell + Vector2i.UP) or is_fuel_cache(cell + Vector2i.UP * 2) \
+				or is_fuel_cache(cell + Vector2i.UP * 3)):
 			block = Block.FUEL
 		elif block == -1 or BLOCK_DATA[block].health <= 0:
 			block = Block.STONE
@@ -562,27 +663,10 @@ func _natural_block(cell: Vector2i, rng: RandomNumberGenerator, fuel_column: boo
 	return block
 
 
-## The All-Seeing Eye stone of a chunk (its 3 x 2 pocket is right above it,
-## inside the chunk), or NO_CELL.
+## The All-Seeing Eye totem's base stone in a chunk (the totem stands in the
+## open tile above it), or NO_CELL.
 func eye_cell(chunk: Vector2i) -> Vector2i:
-	var origin := chunk * CHUNK_SIZE
-	if origin.y + CHUNK_SIZE <= EYE_MIN_ROW:
-		return NO_CELL
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([_seed, &"eye", chunk.x, chunk.y])
-	if rng.randf() >= EYE_CHANCE:
-		return NO_CELL
-	var cell := origin + Vector2i(rng.randi_range(1, CHUNK_SIZE - 2), rng.randi_range(2, CHUNK_SIZE - 1))
-	if cell.y < EYE_MIN_ROW or cell == _artifact_in(chunk):
-		return NO_CELL
-	for dx in range(-1, 2):
-		if is_fuel_column(cell.x + dx):
-			return NO_CELL
-		for dy in range(0, 3):
-			var shop := _shop_rect_for(cell + Vector2i(dx, -dy))
-			if shop.has_area() and shop.grow(1).has_point(cell + Vector2i(dx, -dy)):
-				return NO_CELL
-	return cell
+	return _features_of(chunk).eye
 
 
 ## The artifact block generated in a chunk, or NO_CELL (it may have been dug since).
@@ -610,7 +694,7 @@ func _artifact_in(chunk: Vector2i) -> Vector2i:
 	if is_fuel_column(cell.x):
 		cell.x += 1 if cell.x < origin.x + CHUNK_SIZE - 1 else -1
 	var shop := _shop_rect_for(cell)
-	if shop.has_area() and shop.grow_individual(0, 0, 0, 1).has_point(cell):
+	if shop.has_area() and (shop_cave(shop).has(cell) or shop_cave(shop).has(cell + Vector2i.UP)):
 		return NO_CELL
 	return cell
 
@@ -630,22 +714,22 @@ func _shop_rect_for(cell: Vector2i) -> Rect2i:
 		var x := _segment_origin() + segment * SHOP_SEGMENT + FUEL_COLUMN_SPACING / 2 \
 				+ rng.randi_range(0, fuel_columns - 1) * FUEL_COLUMN_SPACING
 		var top := SHOP_FIRST_ROW + band * SHOP_SPACING
-		_shop_cache[key] = Rect2i(x - SHOP_HALF_WIDTH, top, SHOP_HALF_WIDTH * 2 + 1, SHOP_HEIGHT)
+		_shop_cache[key] = Rect2i(x, top + SHOP_ROW, 1, 1)
 	return _shop_cache[key]
 
 
-## The open interior of the shop cave nearest to `cell` (generated yet or
-## not, not eaten or pruned), or an empty Rect2i if none is near.
+## The seller tile of the shop nearest to `cell` at or below its row
+## (generated yet or not, not visited, eaten or pruned), or an empty Rect2i.
 func nearest_shop(cell: Vector2i) -> Rect2i:
 	var band := floori((cell.y - SHOP_FIRST_ROW) / float(SHOP_SPACING))
 	var segment := floori((cell.x - _segment_origin()) / float(SHOP_SEGMENT))
 	var best := Rect2i()
 	var best_distance := INF
-	for b in range(maxi(band - 2, 0), maxi(band + 3, 1)):
-		for s in range(segment - 2, segment + 3):
+	for b in range(maxi(band, 0), maxi(band + 4, 4)):
+		for s in range(segment - 3, segment + 4):
 			var probe := Vector2i(_segment_origin() + s * SHOP_SEGMENT, SHOP_FIRST_ROW + b * SHOP_SPACING)
 			var rect := _shop_rect_for(probe)
-			if not rect.has_area() or _eaten_shops.has(rect) or rect.position.y < _pruned_to:
+			if not rect.has_area() or _eaten_shops.has(rect) or rect.position.y < maxi(_pruned_to, cell.y):
 				continue
 			var distance := Vector2(rect.get_center() - cell).length()
 			if distance < best_distance:
@@ -654,21 +738,52 @@ func nearest_shop(cell: Vector2i) -> Rect2i:
 	return best
 
 
+## The nearest cell holding `block` at or below `from`'s row, among the
+## chunks generated so far, or NO_CELL.
+func nearest_block_below(from: Vector2i, block: int) -> Vector2i:
+	var chunks: Array = []
+	for chunk: Vector2i in _chunks:
+		if (chunk.y + 1) * CHUNK_SIZE > from.y:
+			chunks.append([_rect_distance(Rect2i(chunk * CHUNK_SIZE, Vector2i.ONE * CHUNK_SIZE), from), chunk])
+	chunks.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var best := NO_CELL
+	var best_distance := INF
+	for entry: Array in chunks:
+		if entry[0] >= best_distance:
+			break
+		var origin: Vector2i = entry[1] * CHUNK_SIZE
+		for y in range(maxi(origin.y, from.y), origin.y + CHUNK_SIZE):
+			for x in range(origin.x, origin.x + CHUNK_SIZE):
+				var cell := Vector2i(x, y)
+				if get_block(cell) == block:
+					var distance := Vector2(cell - from).length()
+					if distance < best_distance:
+						best_distance = distance
+						best = cell
+	return best
+
+
+static func _rect_distance(rect: Rect2i, cell: Vector2i) -> float:
+	var dx := maxi(0, maxi(rect.position.x - cell.x, cell.x - (rect.end.x - 1)))
+	var dy := maxi(0, maxi(rect.position.y - cell.y, cell.y - (rect.end.y - 1)))
+	return Vector2(dx, dy).length()
+
+
 ## Left edge of shop segment 0: fuel columns sit FUEL_COLUMN_SPACING / 2 in
 ## from each segment's edges, so a shop never straddles two segments.
 func _segment_origin() -> int:
 	return spawn_cell().x - FUEL_COLUMN_SPACING / 2
 
 
-## Lists the shop caves whose top centre cell lies in a newly generated chunk.
+## Lists the shops whose seller tile lies in a newly generated chunk.
 func _register_shops(chunk: Vector2i) -> void:
 	var origin := chunk * CHUNK_SIZE
 	for y in range(origin.y, origin.y + CHUNK_SIZE):
-		if y < SHOP_FIRST_ROW or posmod(y - SHOP_FIRST_ROW, SHOP_SPACING) != 0:
+		if y < SHOP_FIRST_ROW + SHOP_ROW or posmod(y - SHOP_FIRST_ROW - SHOP_ROW, SHOP_SPACING) != 0:
 			continue
 		for x in range(origin.x, origin.x + CHUNK_SIZE):
 			var rect := _shop_rect_for(Vector2i(x, y))
-			if rect.position + Vector2i(SHOP_HALF_WIDTH, 0) == Vector2i(x, y) \
+			if rect.position == Vector2i(x, y) \
 					and not _eaten_shops.has(rect) and not shops.has(rect):
 				shops.append(rect)
 				shop_placed.emit(rect)
@@ -915,23 +1030,23 @@ func _draw_tile(image: Image, block: int, variant: int, rng: RandomNumberGenerat
 			fill.call(a - 4, 22, 4, 4, Color(0.75, 0.6, 1.0))
 			fill.call(77 - a, 47, 3, 3, Color(0.75, 0.6, 1.0))
 		Block.EYE:
-			# A carved eye: rays, an almond of pale stone, a glowing iris.
-			for k in 8:
-				var a := TAU * k / 8.0
-				var from := Vector2(40, 40) + Vector2.from_angle(a) * 26.0
-				for t in 3:
-					var p := from + Vector2.from_angle(a) * t * 3.0
-					fill.call(int(p.x) - 1, int(p.y) - 1, 3, 3, base.lightened(0.25))
-			for dy in range(-13, 14):
-				var half := int(26.0 * (1.0 - pow(dy / 13.0, 2.0)))
-				fill.call(40 - half - 2, 40 + dy, half * 2 + 4, 1, base.darkened(0.45))
-			for dy in range(-11, 12):
-				var half := int(23.0 * (1.0 - pow(dy / 11.0, 2.0)))
-				fill.call(40 - half, 40 + dy, half * 2, 1, Color(0.9, 0.85, 0.72))
-			diamond.call(40, 40, 10, Color(0.95, 0.6, 0.1))
-			diamond.call(40, 40, 7, Color(1.0, 0.85, 0.3))
-			diamond.call(40, 40, 4, Color(0.05, 0.03, 0.02))
-			fill.call(36, 35, 3, 3, Color.WHITE)
+			# The eye totem's plinth: a stepped, carved slab with a lip on top
+			# and a row of glowing amber runes.
+			fill.call(0, 0, BLOCK_SIZE, 10, base.lightened(0.3))
+			fill.call(0, 10, BLOCK_SIZE, 3, base.darkened(0.4))
+			fill.call(6, 13, BLOCK_SIZE - 12, BLOCK_SIZE - 13, base.lightened(0.08))
+			fill.call(6, BLOCK_SIZE - 8, BLOCK_SIZE - 12, 2, base.darkened(0.35))
+			var rune := Color(1.0, 0.7, 0.2)
+			for i in 4:
+				var x := 14 + i * 15
+				fill.call(x, 30, 3, 20, rune.darkened(0.5))
+				fill.call(x, 30, 3, 18, rune)
+				match i % 3:
+					0: fill.call(x + 3, 30, 6, 3, rune)
+					1: fill.call(x - 5, 39, 8, 3, rune)
+					2: fill.call(x + 3, 45, 6, 3, rune)
+			diamond.call(40, 60, 5, Color(0.95, 0.85, 0.65))
+			diamond.call(40, 60, 2, Color(0.05, 0.03, 0.02))
 		Block.BEDROCK:
 			for i in 6:
 				var q := Vector2i(rng.randi_range(6, BLOCK_SIZE - 26), rng.randi_range(6, BLOCK_SIZE - 26))

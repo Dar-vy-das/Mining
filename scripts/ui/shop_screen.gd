@@ -348,8 +348,9 @@ func _make_row(data: UpgradeData) -> PanelContainer:
 	title.text = data.display_name.to_upper()
 	info.add_child(W.title(title, 28, data.color.lightened(0.2)))
 	var pips := Label.new()
-	if data.is_rare() and data.is_unlimited():
-		pips.text = "%s PART · LV %d    %s" % [data.rarity_name(), level, _effect_text(data, level)]
+	if data.is_rare() and data.max_level() != 1:
+		var levels := "LV %d" % level if data.is_unlimited() else "LV %d/%d" % [level, data.max_level()]
+		pips.text = "%s PART · %s    %s" % [data.rarity_name(), levels, _effect_text(data, level)]
 	elif data.is_rare():
 		pips.text = "%s%s PART" % ["FOIL " if foil else "", data.rarity_name()]
 	else:

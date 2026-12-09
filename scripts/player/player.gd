@@ -5,6 +5,8 @@ extends CharacterBody2D
 ## Has hull (HP) and fuel; all tunable numbers live in `stats` so artifacts,
 ## machines and difficulty can modify them.
 
+## Pogo Springs bounced the car off a long fall.
+signal bounced
 signal hull_changed(hull: float, max_hull: float)
 signal fuel_changed(fuel: float, max_fuel: float)
 signal died(reason: String)
@@ -23,6 +25,14 @@ const ROOF_REACH := 30.0
 ## Landing faster than this (units/s) damages the hull.
 const SAFE_LANDING_SPEED := 1000.0
 const FALL_DAMAGE_PER_SPEED := 0.06
+## Pile Driver: shorter falls (in blocks) don't hammer the ground.
+const STOMP_MIN_FALL := 0.9
+## Pogo Springs: a landing from at least POGO_MIN_FALL blocks bounces the car
+## back up at POGO_BOUNCE of its impact speed, at most POGO_MAX_SPEED (a small
+## hop, well under a block).
+const POGO_MIN_FALL := 2.0
+const POGO_BOUNCE := 0.4
+const POGO_MAX_SPEED := 600.0
 ## Seconds between drill hits. Each hit deals drill_damage() and costs fuel_per_hit.
 const DRILL_TICK := 0.1
 
@@ -55,8 +65,9 @@ var stats := StatBlock.new({
 	# Basic machine: double_gold 0.5, raised by the Gold Sieve part. Unset = 0.
 	&"shop_compass": 0.0,  # 1+: an arrow points to the nearest shop (Trader's Compass part)
 	&"relic_compass": 0.0, # 1+: an arrow points to the nearest relic block (Relic Dowser part)
-	&"gold_finder": 0.0,   # blocks within which an arrow points to the nearest gold ore (Gold Sniffer part)
+	&"gold_finder": 0.0,   # 1+: an arrow points to the nearest gold ore below (Gold Sniffer part)
 	&"magnet_range": 0.0,  # blocks around the car dropped ore / gems fly in from (Magnet part)
+	&"stomp": 0.0,         # damage dealt to the ground under the wheels per block fallen on landing (Pile Driver part)
 	&"wheel_saw": 0.0,     # share of drill damage the wheels deal to the floor while driving (Chainsaw Wheels part)
 	&"fly_speed": 0.0,     # climb speed while holding fly_up, 0 = can't fly (Helicopter Wings part)
 	&"fuel_pickup": 0.0,   # extra fuel from every fuel can (shop upgrade)
@@ -267,6 +278,7 @@ func _physics_process(delta: float) -> void:
 	_visual.roof_drill = stats.get_value(&"roof_drill") > 0.0
 	_visual.drill_up = _is_digging and _dig_cell.y < _current_cell().y
 	_visual.chainsaw = stats.get_value(&"wheel_saw") > 0.0
+	_visual.pile_driver = stats.get_value(&"stomp") > 0.0
 	_visual.driving = is_on_floor() and absf(velocity.x) > 20.0
 	_visual.flying = _flying
 
@@ -290,6 +302,16 @@ func _on_landed(impact_speed: float) -> void:
 	})
 	var damage := maxf(0.0, impact_speed - SAFE_LANDING_SPEED) * FALL_DAMAGE_PER_SPEED
 	take_damage(damage * stats.get_value(&"fall_damage"), "Fell too far")
+	# Pogo Springs (no fall damage): a long fall bounces the car a little.
+	if stats.get_value(&"fall_damage") <= 0.0 and fall_blocks >= POGO_MIN_FALL and not is_dead:
+		velocity.y = -minf(impact_speed * POGO_BOUNCE, POGO_MAX_SPEED)
+		bounced.emit()
+	# Pile Driver: the landing hammers the blocks under the wheels, harder
+	# the further the car fell (a full block at least).
+	var stomp := stats.get_value(&"stomp")
+	if stomp > 0.0 and fall_blocks >= STOMP_MIN_FALL and terrain != null and not is_dead:
+		for cell in wheel_cells():
+			terrain.damage_block(cell, stomp * fall_blocks, &"drill", Vector2i.DOWN)
 
 
 ## Idle/driving fuel use over time. Drilling instead pays per hit (see _hit).

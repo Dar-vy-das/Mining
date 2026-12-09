@@ -6,7 +6,7 @@
 script = ExtResource("1_upgrade")
 id = &"relic_dowser"
 display_name = "Relic Dowser"
-description = "A forked dowsing rod on the bonnet: an arrow points to the nearest relic."
+description = "A forked dowsing rod on the bonnet: an arrow points to the nearest relic below."
 order = 25
 color = Color(1, 0.72, 0.15, 1)
 rarity = 2

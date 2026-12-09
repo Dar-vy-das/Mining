@@ -6,8 +6,10 @@ extends Control
 ## ArtifactData.Form has its own animated drawing. Behind it: a rarity aura
 ## (`aura`: rare crackles, legendary has turning fire rays) and/or a
 ## rarity-framed plate (`framed`, for shelves).
-## `buried`: still in the ground - a block of earth with the relic only
-## faintly showing through, and a glint of its rarity colour now and then.
+## `buried`: still in the ground - a block of earth with the relic showing
+## through, framed by a pulsing border of its rarity colour with glowing
+## corner studs, a glint running over it now and then, so relic blocks stand
+## out from ore and rock.
 ## Drawn in a 100x100 box centred on the control and scaled to fit.
 ## A foiled Miner's gift is drawn through the foil shader (rainbow sheen, or
 ## all frosty silver for COLD foil).
@@ -126,22 +128,29 @@ func _draw_buried() -> void:
 	_xform(0.5, Vector2(4, 6), 0.72)
 	_draw_artifact()
 	draw_set_transform(Vector2.ZERO)
-	# Earth over it: a veil, then solid clumps leaving only bits uncovered.
-	draw_rect(rect, Color(EARTH, 0.66))
-	var clumps := [Vector2(18, 20), Vector2(78, 16), Vector2(84, 74), Vector2(20, 82), Vector2(50, 92), Vector2(8, 50)]
+	# Earth over it: a thin veil and a few clumps at the edges.
+	draw_rect(rect, Color(EARTH, 0.35))
+	var clumps := [Vector2(10, 12), Vector2(90, 10), Vector2(92, 88), Vector2(8, 90)]
 	for i in clumps.size():
-		draw_circle(clumps[i] * s, (12.0 + (i % 3) * 4.0) * s, EARTH.darkened(0.08 * (i % 2)))
+		draw_circle(clumps[i] * s, (10.0 + (i % 2) * 3.0) * s, EARTH.darkened(0.08 * (i % 2)))
 	for i in 9:  # pebbles
 		var p := Vector2(fposmod(i * 37.0, 92.0) + 4, fposmod(i * 53.0, 92.0) + 4) * s
 		draw_rect(Rect2(p, Vector2(5, 4) * s), EARTH.lightened(0.12) if i % 2 else EARTH.darkened(0.25))
-	# Every couple of seconds a glint of the rarity colour runs over it.
-	var t := fposmod(_time + float(hash(data.id) % 100) / 37.0, 2.6)
+	# Every second or so a glint of the rarity colour runs over it.
+	var t := fposmod(_time + float(hash(data.id) % 100) / 37.0, 1.4)
 	if t < 0.5:
 		var at := Vector2(30 + t * 80.0, 70 - t * 80.0) * s
 		var glint := Color(data.rarity_color(), sin(t / 0.5 * PI))
 		draw_line(at + Vector2(-6, 0) * s, at + Vector2(6, 0) * s, glint, 2.0 * s)
 		draw_line(at + Vector2(0, -6) * s, at + Vector2(0, 6) * s, glint, 2.0 * s)
-	draw_rect(rect, EARTH.darkened(0.35), false, 2.0 * s)
+	# Pulsing frame in the rarity colour, glowing studs in the corners.
+	var rc := data.rarity_color()
+	var pulse := 0.5 + 0.5 * sin(_time * 3.0 + float(hash(data.id) % 7))
+	draw_rect(rect.grow(-2.0 * s), Color(rc, 0.12 + 0.12 * pulse), false, 10.0 * s)
+	draw_rect(rect.grow(-3.0 * s), Color(rc, 0.65 + 0.35 * pulse), false, 4.0 * s)
+	for corner: Vector2 in [Vector2(9, 9), Vector2(91, 9), Vector2(9, 91), Vector2(91, 91)]:
+		draw_circle(corner * s, 6.0 * s, Color(rc, 0.3 * pulse))
+		draw_circle(corner * s, 3.5 * s, rc.lightened(0.3))
 
 
 func _draw_frame() -> void:

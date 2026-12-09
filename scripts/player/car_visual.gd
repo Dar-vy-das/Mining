@@ -31,6 +31,7 @@ var rotor := false   # Helicopter Wings
 var roof_drill := false
 var drill_up := false  # the roof drill is drilling
 var chainsaw := false  # Chainsaw Wheels
+var pile_driver := false  # Pile Driver: a ram plate between the wheels
 var driving := false   # rolling along the floor
 var _wheel_turn := 0.0
 var flying := false
@@ -119,6 +120,8 @@ func _draw() -> void:
 					c + Vector2.from_angle(a + 0.4) * 4.0, c + Vector2.from_angle(a) * 8.0]), W.CHROME)
 	if springs:
 		_draw_springs()
+	if pile_driver:
+		_draw_pile_driver()
 	if rotor:
 		_draw_rotor()
 	for i in mini(ejector_seats, 2):
@@ -181,6 +184,14 @@ func _draw_springs() -> void:
 		for k in 7:
 			points.append(Vector2(wx + (5.0 if k % 2 else -5.0), 4.0 + k * 1.8 + bounce * k / 6.0))
 		draw_polyline(points, Color(0.3, 1, 0.95), 2.5)
+
+
+## Pile Driver: a hydraulic ram between the wheels ending in a hazard-striped plate.
+func _draw_pile_driver() -> void:
+	var pump := absf(sin(_time * 3.0)) * 2.0
+	draw_rect(Rect2(-2, 8, 4, 10 + pump), W.CHROME)
+	draw_rect(Rect2(-7, 18 + pump, 14, 8), Color(0.15, 0.15, 0.15))
+	W.hazard_stripes(self, Rect2(-6, 19 + pump, 12, 6), 4.0)
 
 
 ## Ejector Seat: a red rocket seat strapped to the back at x, nozzle down.

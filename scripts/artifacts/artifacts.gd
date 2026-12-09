@@ -11,9 +11,12 @@ extends RefCounted
 ##   (RARE) for stone / granite, Lucky Dice (COMMON) gives every block dug a
 ##   LUCKY_CHANCE to pay LUCKY_MONEY. Idol Scale (RARE): a mined crystal has
 ##   GEM_DOUBLE_CHANCE to drop a second gem.
-## The Miner's gifts (miner_offer) are separate: never in the ground, owned
-## any number of times, each adds a share of the base value of one item
-## (COMMON), all ores or all crystals (RARE) or everything (LEGENDARY).
+## - Base value: Miner's Lamp (RARE, every ore) and Cutter's Loupe (RARE,
+##   every crystal) add BASE_SHARE of the base value, Mother Lode Map
+##   (LEGENDARY) a smaller share of everything's.
+## The Miner's gifts (miner_offer) are separate: Assay Picks, never in the
+## ground, owned any number of times, each adds BASE_SHARE.item of one
+## item's base value; one in every offer is foiled.
 
 const F := ArtifactData.Form
 const R := ArtifactData.Rarity
@@ -52,11 +55,10 @@ const ITEM_FORMS := {
 	&"platinum": [F.TURBO, "Turbo"],
 }
 
-## Miner's gifts: share of the base value added per copy, by kind.
-const MINER_SHARE := {&"item": 0.4, &"ore": 0.2, &"crystal": 0.2, &"all": 0.12}
+## Share of the base value added: per Assay Pick (item, the Miner's gift)
+## and by the ground relics for ores, crystals and everything.
+const BASE_SHARE := {&"item": 0.4, &"ore": 0.2, &"crystal": 0.2, &"all": 0.12}
 const MINER_OFFER := 3
-## Chance weight of each rarity in an offer (there are many item gifts).
-const MINER_RARITY_WEIGHT := {R.COMMON: 10.0, R.RARE: 8.0, R.LEGENDARY: 4.0}
 ## Item gifts on offer: items found down to this many metres below the camp.
 const MINER_LOOKAHEAD := 40
 ## One gift in every offer is foiled; this share of foils is COLD, the rest RAINBOW.
@@ -98,47 +100,35 @@ static func all() -> Array[ArtifactData]:
 				R.RARE, F.IDOL_SCALE, Color(0.85, 0.62, 0.25), &"gem_double", 0.0)
 		scale.add = GEM_DOUBLE_CHANCE
 		_all.append(scale)
+		for kind: StringName in [&"ore", &"crystal", &"all"]:
+			_all.append(_base_relic(kind))
 	return _all
 
 
-## The Miner's MINER_OFFER gifts to choose from at a depth: different ones,
-## one of them foiled (COLD with COLD_FOIL_CHANCE, else RAINBOW).
+## The Miner's MINER_OFFER gifts to choose from at a depth: Assay Picks for
+## different items found down to MINER_LOOKAHEAD below, one of them foiled
+## (COLD with COLD_FOIL_CHANCE, else RAINBOW).
 static func miner_offer(rng: RandomNumberGenerator, depth: int) -> Array[ArtifactData]:
-	var pool: Array[ArtifactData] = []
+	var items: Array[StringName] = []
 	for item: StringName in Items.CRYSTALS + Items.ORES:
 		if Items.min_depth(item) <= depth + MINER_LOOKAHEAD:
-			pool.append(miner_gift(&"item", item))
-	for kind: StringName in [&"ore", &"crystal", &"all"]:
-		pool.append(miner_gift(kind))
+			items.append(item)
 	var offer: Array[ArtifactData] = []
-	while offer.size() < MINER_OFFER and not pool.is_empty():
-		var weights := pool.map(func(data: ArtifactData) -> float: return MINER_RARITY_WEIGHT[data.rarity])
-		offer.append(pool.pop_at(WeightedRandom.pick_index(weights, rng)))
+	while offer.size() < MINER_OFFER and not items.is_empty():
+		offer.append(miner_gift(items.pop_at(rng.randi_range(0, items.size() - 1))))
 	var foiled := offer[rng.randi_range(0, offer.size() - 1)]
 	set_foil(foiled, ArtifactData.Foil.COLD if rng.randf() < COLD_FOIL_CHANCE else ArtifactData.Foil.RAINBOW)
 	return offer
 
 
-## A new Miner's gift: kind &"item" (for `item`), &"ore", &"crystal" or &"all".
-static func miner_gift(kind: StringName, item: StringName = &"") -> ArtifactData:
-	var data: ArtifactData
-	match kind:
-		&"item":
-			var item_name := Items.display_name(item).trim_suffix(" Ore")
-			data = ArtifactData.new(StringName("gift_" + item), item_name + " Assay Pick", "", R.COMMON,
-					F.ASSAY_PICK, Items.color(item), StringName("base_" + item), 0.0)
-			data.item = item
-		&"ore":
-			data = ArtifactData.new(&"gift_ore", "Miner's Lamp", "", R.RARE, F.MINERS_LAMP,
-					Items.color(&"copper"), &"base_ore", 0.0)
-		&"crystal":
-			data = ArtifactData.new(&"gift_crystal", "Cutter's Loupe", "", R.RARE, F.CUTTERS_LOUPE,
-					Items.color(&"amethyst"), &"base_crystal", 0.0)
-		_:
-			data = ArtifactData.new(&"gift_all", "Mother Lode Map", "", R.LEGENDARY, F.LODE_MAP,
-					Color(0.85, 0.7, 0.45), &"base_all", 0.0)
+## A new Miner's gift: an Assay Pick for `item`.
+static func miner_gift(item: StringName) -> ArtifactData:
+	var item_name := Items.display_name(item).trim_suffix(" Ore")
+	var data := ArtifactData.new(StringName("gift_" + item), item_name + " Assay Pick", "", R.COMMON,
+			F.ASSAY_PICK, Items.color(item), StringName("base_" + item), 0.0)
+	data.item = item
 	data.gift = true
-	data.add = MINER_SHARE[kind]
+	data.add = BASE_SHARE[&"item"]
 	_describe_gift(data)
 	return data
 
@@ -146,9 +136,26 @@ static func miner_gift(kind: StringName, item: StringName = &"") -> ArtifactData
 ## Foils a gift: its bonus grows by the foil's share (+25% / +50%).
 static func set_foil(data: ArtifactData, foil: ArtifactData.Foil) -> void:
 	data.foil = foil
-	data.add = MINER_SHARE[&"item" if data.item else String(data.stat).trim_prefix("base_")] \
-			* (1.0 + ArtifactData.FOIL_BONUS[foil])
+	data.add = BASE_SHARE[&"item"] * (1.0 + ArtifactData.FOIL_BONUS[foil])
 	_describe_gift(data)
+
+
+## A ground relic adding a share of the base value: kind &"ore", &"crystal" or &"all".
+static func _base_relic(kind: StringName) -> ArtifactData:
+	var data: ArtifactData
+	match kind:
+		&"ore":
+			data = ArtifactData.new(&"miners_lamp", "Miner's Lamp", "", R.RARE, F.MINERS_LAMP,
+					Items.color(&"copper"), &"base_ore", 0.0)
+		&"crystal":
+			data = ArtifactData.new(&"cutters_loupe", "Cutter's Loupe", "", R.RARE, F.CUTTERS_LOUPE,
+					Items.color(&"amethyst"), &"base_crystal", 0.0)
+		_:
+			data = ArtifactData.new(&"mother_lode_map", "Mother Lode Map", "", R.LEGENDARY, F.LODE_MAP,
+					Color(0.85, 0.7, 0.45), &"base_all", 0.0)
+	data.add = BASE_SHARE[kind]
+	_describe_gift(data)
+	return data
 
 
 static func _describe_gift(data: ArtifactData) -> void:

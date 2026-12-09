@@ -1,10 +1,11 @@
 class_name Compass
 extends Node2D
-## Arrows around the car pointing at things, from car parts:
-## - Trader's Compass (shop_compass): the nearest shop cave (pink).
+## Arrows around the car pointing at things, from car parts. No range limit,
+## but only things at or below the car's row count (you dig down, so nothing
+## points back up):
+## - Trader's Compass (shop_compass): the nearest seller (pink).
 ## - Relic Dowser (relic_compass): the nearest relic block (its rarity colour).
-## - Gold Sniffer (gold_finder = range in blocks): the nearest gold ore block
-##   within range (gold).
+## - Gold Sniffer (gold_finder): the nearest gold ore block generated so far (gold).
 ## Targets are looked up every RETARGET seconds; an arrow hides once its
 ## target is next to the car.
 
@@ -59,13 +60,14 @@ func _retarget() -> void:
 	if stats.get_value(&"shop_compass") > 0.0:
 		var shop := _terrain.nearest_shop(cell)
 		if shop.has_area():
-			var floor_cell := Vector2i(shop.position.x + Terrain.SHOP_HALF_WIDTH, shop.end.y - 1)
-			_targets.append({"kind": "shop", "at": _terrain.cell_center(floor_cell), "color": SHOP_COLOR})
+			_targets.append({"kind": "shop", "at": _terrain.cell_center(shop.position), "color": SHOP_COLOR})
 	if stats.get_value(&"relic_compass") > 0.0:
 		var best := Vector2i.ZERO
 		var best_distance := INF
 		var color := Color.WHITE
 		for relic: Vector2i in _artifacts.blocks:
+			if relic.y < cell.y:
+				continue
 			var distance := Vector2(relic - cell).length()
 			if distance < best_distance:
 				best_distance = distance
@@ -74,20 +76,10 @@ func _retarget() -> void:
 				color = data.rarity_color() if data else Color(1, 0.8, 0.3)
 		if best_distance < INF:
 			_targets.append({"kind": "relic", "at": _terrain.cell_center(best), "color": color})
-	var reach := int(stats.get_value(&"gold_finder"))
-	if reach > 0:
-		var best := Vector2i.ZERO
-		var best_distance := INF
-		for y in range(cell.y - reach, cell.y + reach + 1):
-			for x in range(cell.x - reach, cell.x + reach + 1):
-				var probe := Vector2i(x, y)
-				if _terrain.get_block(probe) == Terrain.Block.GOLD:
-					var distance := Vector2(probe - cell).length()
-					if distance <= reach and distance < best_distance:
-						best_distance = distance
-						best = probe
-		if best_distance < INF:
-			_targets.append({"kind": "gold", "at": _terrain.cell_center(best), "color": GOLD_COLOR})
+	if stats.get_value(&"gold_finder") > 0.0:
+		var gold := _terrain.nearest_block_below(cell, Terrain.Block.GOLD)
+		if gold != Terrain.NO_CELL:
+			_targets.append({"kind": "gold", "at": _terrain.cell_center(gold), "color": GOLD_COLOR})
 
 
 func _draw() -> void:

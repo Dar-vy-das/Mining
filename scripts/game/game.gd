@@ -47,17 +47,18 @@ const SPEEDS: Array[float] = [1.0, 2.0, 4.0, 0.25, 0.5]
 @onready var _artifact_screen: ArtifactScreen = $ArtifactScreen
 @onready var _shop: ShopScreen = $ShopScreen
 @onready var _miners: Miners = $Miners
+@onready var _totems: Totems = $Totems
 @onready var _miner_screen: MinerScreen = $MinerScreen
 @onready var _game_over: GameOverScreen = $GameOverScreen
 
 var _player_cell := Vector2i.ZERO
-## Shop cave (its Terrain.shops rect) the car is in, NO_SHOP outside. The
-## shop opens on entering one; leave the cave to be able to reopen it.
-## Stored as the rect, not the index: the worm can destroy shops.
+## Seller tile (its Terrain.shops rect) the car is in, NO_SHOP outside. The
+## shop opens on entering it; leaving the tile sends the seller away for good
+## (Terrain.close_shop). Stored as the rect, not the index: the worm can destroy shops.
 const NO_SHOP := Rect2i(0, 0, 0, 0)
 var _in_shop := NO_SHOP
-## Miner camp whose gift is on screen.
-var _miner_camp := Rect2i()
+## Miner tile the car is in (gift on screen or taken), or NO_CELL.
+var _miner_camp := Terrain.NO_CELL
 ## Camera zoom without the All-Seeing Eye (cheats change it).
 var _base_zoom := 1.0
 var _on_eye := false
@@ -78,6 +79,7 @@ func _ready() -> void:
 	_dig_edges.setup(_terrain)
 	_shops.setup(_terrain)
 	_miners.setup(_terrain)
+	_totems.setup(_terrain, _player)
 	_miner_screen.chosen.connect(_on_gift_chosen)
 
 	_player.terrain = _terrain
@@ -162,19 +164,27 @@ func _on_ejected(reason: String) -> void:
 func _check_shop(cell: Vector2i) -> void:
 	var shop := _terrain.shop_at(cell)
 	if shop == -1:
-		_in_shop = NO_SHOP
+		if _in_shop != NO_SHOP:
+			_terrain.close_shop(_in_shop)  # the seller packs up and leaves
+			_in_shop = NO_SHOP
 	elif _terrain.shops[shop] != _in_shop and _player.is_on_floor() and not get_tree().paused:
 		_in_shop = _terrain.shops[shop]
 		_shop.open(hash(_in_shop))
 
 
-## Shows the old miner's gift once the car has landed in his camp (once per camp).
+## Shows the old miner's gift once the car has landed in his tile; leaving
+## the tile after taking it sends him away.
 func _check_miner(cell: Vector2i) -> void:
-	var camp := _terrain.miner_at(cell)
-	if not _miners.has_gift(camp) or not _player.is_on_floor() or get_tree().paused:
+	var miner := _terrain.miner_at(cell)
+	if miner == Terrain.NO_CELL:
+		if _miner_camp != Terrain.NO_CELL and _miners.is_used(_miner_camp):
+			_miners.leave(_miner_camp)
+		_miner_camp = Terrain.NO_CELL
 		return
-	_miner_camp = camp
-	_open_gift(camp.end.y + 1, hash([Run.seed, camp]))
+	if not _miners.has_gift(miner) or not _player.is_on_floor() or get_tree().paused:
+		return
+	_miner_camp = miner
+	_open_gift(miner.y + 1, hash([Run.seed, miner]))
 
 
 func _open_gift(depth: int, gift_seed: int) -> void:
@@ -194,6 +204,10 @@ func _on_gift_chosen(data: ArtifactData) -> void:
 
 func _on_block_dug(payload: Dictionary) -> void:
 	var data: Dictionary = Terrain.BLOCK_DATA[payload.block]
+	# A seller whose floor is dug out from under him runs off.
+	var seller := _terrain.shop_at(payload.cell + Vector2i.UP)
+	if seller != -1:
+		_terrain.close_shop(_terrain.shops[seller])
 	var stats := _player.stats
 	var at := _terrain.cell_center(payload.cell)
 	var fuel: float = stats.get_value(StringName("fuel_per_" + data.material))
@@ -327,7 +341,7 @@ func _add_cheats() -> void:
 			_artifacts.grant(found))
 	Dev.add_cheat(self, "Open shop", func() -> void: _shop.open())
 	Dev.add_cheat(self, "Miner's gift", func() -> void:
-		_miner_camp = Rect2i()
+		_miner_camp = Terrain.NO_CELL
 		Dev.close()
 		_open_gift(Run.depth, randi()))
 	Dev.add_cheat(self, "Teleport down 10 m", func() -> void: _teleport_down(10))
