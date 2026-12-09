@@ -67,8 +67,13 @@ func _ready() -> void:
 
 	# --- Movement & digging ---
 	var x0 := player.global_position.x
+	var ticks0 := Run.ticks
 	await _hold(&"move_right", 0.5)
 	_check(player.global_position.x > x0 + 50.0, "moves right")
+	_check(Run.ticks > ticks0 and (Run.ticks - ticks0) % Ticks.MOVE == 0, "every cell driven spends %d ticks (%d)" % [Ticks.MOVE, Run.ticks - ticks0])
+	var idle_ticks := Run.ticks
+	await _frames(30)
+	_check(Run.ticks == idle_ticks, "standing still spends no ticks")
 	var x1 := player.global_position.x
 	await _hold(&"move_left", 0.5)
 	_check(player.global_position.x < x1 - 50.0, "moves left")
@@ -100,6 +105,7 @@ func _ready() -> void:
 	await _frames(5)
 	player.add_fuel(1000.0)
 	var fuel_start := player.fuel
+	var dig_ticks := Run.ticks
 	Input.action_press(&"dig_down")
 	var hits := 0
 	while terrain.get_block(clay_cell) == Terrain.Block.CLAY and hits < 600:
@@ -108,6 +114,7 @@ func _ready() -> void:
 	Input.action_release(&"dig_down")
 	var used := fuel_start - player.fuel
 	_check(not terrain.has_block(clay_cell) and absf(used - 5.0) < 0.05, "drilling a 5-health block uses 5 fuel (used %.2f)" % used)
+	_check(Run.ticks - dig_ticks == 5 * Ticks.DRILL_HIT, "... and 5 drill hits spend %d ticks (%d)" % [5 * Ticks.DRILL_HIT, Run.ticks - dig_ticks])
 	await _frames(30)
 	# Damage stays on a block when the drill turns away.
 	var dented := terrain.cell_at(player.global_position) + Vector2i.DOWN
@@ -987,21 +994,30 @@ func _ready() -> void:
 	worm.turns = 0
 	var before := worm.head
 	var path_from := worm.path.size()
-	worm.on_player_moved(here + Vector2i.UP, here)
-	_check(worm.head == before + Vector2i(2 * side, 0), "1st move: the worm goes 2 along x, not along y")
-	worm.on_player_moved(here + Vector2i.UP, here)
-	_check(worm.head == before + Vector2i(2 * side, 1), "2nd move: only 1 row along y, not along x")
-	worm.on_player_moved(here + Vector2i.UP, here)
-	_check(worm.head == before + Vector2i(4 * side, 1), "3rd move: 2 along x again, not along y")
+	worm.ticks = 0
+	worm.add_ticks(Worm.TICKS_PER_TURN - 1, here)
+	_check(worm.head == before and worm.ticks == Worm.TICKS_PER_TURN - 1, "the worm waits until %d ticks are spent" % Worm.TICKS_PER_TURN)
+	var turned := [0]
+	worm.turned.connect(func() -> void: turned[0] += 1)
+	worm.add_ticks(1, here)
+	_check(worm.head == before + Vector2i(2 * side, 0) and worm.ticks == 0 and turned[0] == 1, "1st turn: the worm goes 2 along x, not along y")
+	worm.add_ticks(Worm.TICKS_PER_TURN, here)
+	_check(worm.head == before + Vector2i(2 * side, 1), "2nd turn: only 1 row along y, not along x")
+	worm.add_ticks(Worm.TICKS_PER_TURN + 3, here)
+	_check(worm.head == before + Vector2i(4 * side, 1) and worm.ticks == 3, "3rd turn: 2 along x again, not along y (3 ticks carried over)")
 	var straight := true
 	for i in worm.path.size() - 1:
 		var hop := worm.path[i] - worm.path[i + 1]
 		straight = straight and absi(hop.x) + absi(hop.y) <= 1
 	_check(straight and path_from > 0, "the worm never moves diagonally (%d path cells)" % worm.path.size())
 	var deep_turns := worm.turns
-	worm.on_player_moved(Vector2i(here.x, 330), Vector2i(here.x, 331))
+	worm.add_ticks(Worm.TICKS_PER_TURN * 2, Vector2i(here.x, 331))
 	worm.head = here + Vector2i(-10 * side, -8)
-	_check(worm.turns - deep_turns == 1, "the worm takes 1 turn per move at any depth")
+	_check(worm.turns - deep_turns == 2, "the worm takes 1 turn per %d ticks at any depth" % Worm.TICKS_PER_TURN)
+	var game_ticks := worm.turns
+	worm.ticks = 0
+	game.spend_ticks(Worm.TICKS_PER_TURN)
+	_check(worm.turns == game_ticks + 1, "ticks the car spends reach the worm")
 	worm.head = here + Vector2i(-side, -6)
 	worm.turns = 0
 	worm.step_toward(here)

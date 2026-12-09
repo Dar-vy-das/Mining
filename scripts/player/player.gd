@@ -7,6 +7,8 @@ extends CharacterBody2D
 
 ## Pogo Springs bounced the car off a long fall.
 signal bounced
+## One drill hit (it spends Ticks.DRILL_HIT).
+signal drilled
 signal hull_changed(hull: float, max_hull: float)
 signal fuel_changed(fuel: float, max_fuel: float)
 signal died(reason: String)
@@ -385,6 +387,7 @@ func _hit(cell: Vector2i) -> void:
 	_spend_fuel(stats.get_value(&"fuel_per_hit"))
 	if is_dead:
 		return
+	drilled.emit()
 	var direction := cell - _current_cell()
 	if terrain.health(cell) - terrain.damage_at(cell) <= drill_damage(cell) + 0.001:
 		_is_digging = false

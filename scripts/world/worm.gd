@@ -1,8 +1,9 @@
 class_name Worm
 extends Node2D
-## A giant worm chasing the player through the rock. It is turn-based: for
-## every cell the player moves (left, right or down) the worm takes one turn
-## toward the player, moving either horizontally or vertically, never both:
+## A giant worm chasing the player through the rock. It is tick-based: the
+## car's moves and drill hits spend ticks (see Ticks), and for every
+## TICKS_PER_TURN ticks the worm takes one turn toward the player (add_ticks),
+## moving either horizontally or vertically, never both:
 ## every Y_EVERY-th turn 1 row along y, every other turn X_STEP cells along x
 ## (just 1 if the x gap is 1, none in the player's column). Its head is HEAD_SIZE cells wide
 ## and eats every block it passes through (except the side walls). It starts
@@ -16,6 +17,8 @@ const HEAD_RADIUS := 2  # cells from the head's centre to its edge
 ## turn is a vertical one: 1 row along y and nothing along x.
 const X_STEP := 2
 const Y_EVERY := 2
+## Ticks spent by the player per worm turn.
+const TICKS_PER_TURN := 10
 ## Body segments (past head cells) drawn behind the head.
 const BODY_LENGTH := 14
 ## How fast the drawn worm slides along its path, in cells per second.
@@ -39,11 +42,16 @@ var active := true
 var head := Vector2i.ZERO
 ## Turns taken; the worm moves along y on every Y_EVERY-th one.
 var turns := 0
+## Ticks spent toward the next turn (0 .. TICKS_PER_TURN - 1).
+var ticks := 0
 ## Past head cells, newest first (body segments).
 var body: Array[Vector2i] = []
 ## Every cell the head has passed through, newest first, each next to the
 ## one before (no diagonal hops). The drawn worm follows it.
 var path: Array[Vector2i] = []
+
+## The worm took a turn (add_ticks).
+signal turned
 
 var _terrain: Terrain
 var _target_cell := Vector2i.ZERO
@@ -67,6 +75,7 @@ func start(terrain: Terrain, target_cell: Vector2i) -> void:
 	# player's row, so the tunnel floor is the cave floor.
 	head = Vector2i(target_cell.x - start_gap, target_cell.y - HEAD_RADIUS)
 	turns = 0
+	ticks = 0
 	body.clear()
 	for i in BODY_LENGTH:
 		body.append(head + Vector2i(-(i + 1), 0))
@@ -79,13 +88,20 @@ func start(terrain: Terrain, target_cell: Vector2i) -> void:
 	queue_redraw()
 
 
-## Called whenever the player's cell changes. The worm takes one step per cell
-## the player moved (a fall of 3 rows = 3 steps).
-func on_player_moved(from: Vector2i, to: Vector2i) -> void:
-	var steps := absi(to.x - from.x) + absi(to.y - from.y)
-	_target_cell = to
-	for i in steps:
-		step_toward(to)
+## The player spent `amount` ticks (now at `target`): one turn toward it
+## for every TICKS_PER_TURN collected.
+func add_ticks(amount: int, target: Vector2i) -> void:
+	_target_cell = target
+	ticks += amount
+	while ticks >= TICKS_PER_TURN:
+		ticks -= TICKS_PER_TURN
+		step_toward(target)
+		turned.emit()
+
+
+## How far along the next turn is (0..1).
+func turn_progress() -> float:
+	return ticks / float(TICKS_PER_TURN)
 
 
 ## One turn toward `cell`, either vertical or horizontal: every Y_EVERY-th

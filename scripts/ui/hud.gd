@@ -1,7 +1,8 @@
 extends CanvasLayer
 ## In-game HUD: depth, money, cargo (inventory / hold size, red when full),
-## hull, fuel, distance to the worm and a shelf of the artifacts found this
-## run (in the order found).
+## hull, fuel, distance to the worm, the worm's tick meter (pips filling with
+## the ticks you spend toward its next turn; they flash when it moves) and a
+## shelf of the artifacts found this run (in the order found).
 ## Wasteland styled, over a dusty, scorched vignette.
 
 const WORM_WARNING_CELLS := 4
@@ -17,6 +18,9 @@ var _worm: Worm
 @onready var _money_label: Label = %MoneyLabel
 @onready var _relics: HFlowContainer = %Relics
 var _cargo_label := Label.new()
+var _tick_meter := Control.new()
+## 1 right after the worm took a turn, fading to 0.
+var _tick_flash := 0.0
 
 
 func _ready() -> void:
@@ -30,6 +34,32 @@ func _ready() -> void:
 		bar.text_color = W.SAND.lightened(0.3)
 	_hull_bar.fill_color = W.BLOOD.lightened(0.1)
 	_fuel_bar.fill_color = W.FIRE
+	_tick_meter.position = Vector2(0, 104)
+	_tick_meter.size = Vector2(220, 20)
+	_tick_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tick_meter.draw.connect(_draw_ticks)
+	_worm_label.get_parent().add_child(_tick_meter)
+
+
+## Worm.TICKS_PER_TURN pips, right-aligned: the ticks spent toward the
+## worm's next turn, turning red as it nears; all flash red when it moves.
+func _draw_ticks() -> void:
+	if _worm == null:
+		return
+	var count := Worm.TICKS_PER_TURN
+	var pip := Vector2(14, 14)
+	var gap := 6.0
+	var x0 := _tick_meter.size.x - count * (pip.x + gap) + gap
+	for i in count:
+		var rect := Rect2(Vector2(x0 + i * (pip.x + gap), 3), pip)
+		var lit := i < _worm.ticks
+		var color := Color(W.OIL, 0.8)
+		if _tick_flash > 0.0:
+			color = W.BLOOD.lerp(Color(W.OIL, 0.8), 1.0 - _tick_flash)
+		elif lit:
+			color = W.SAND.lerp(W.BLOOD, float(i) / (count - 1))
+		_tick_meter.draw_rect(rect.grow(2), Color.BLACK)
+		_tick_meter.draw_rect(rect, color)
 
 
 ## Dusty orange haze darkening the screen edges, under the HUD.
@@ -61,6 +91,7 @@ func bind(player: Player, worm: Worm, artifacts: ArtifactManager) -> void:
 	player.fuel_changed.connect(_on_fuel_changed)
 	Run.money_changed.connect(_on_money_changed)
 	artifacts.found.connect(_add_relic)
+	worm.turned.connect(func() -> void: _tick_flash = 1.0)
 	_on_money_changed(Run.money)
 	for data in artifacts.owned:
 		_add_relic(data)
@@ -70,7 +101,7 @@ func bind(player: Player, worm: Worm, artifacts: ArtifactManager) -> void:
 	_process(0.0)  # fill depth and worm distance before the first frame
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if _player == null:
 		return
 	_depth_label.text = "%d m" % Run.depth
@@ -80,6 +111,8 @@ func _process(_delta: float) -> void:
 	_cargo_label.modulate = Color(1, 0.35, 0.25) if load >= hold else Color.WHITE
 	var gap := _worm.gap_to(_worm_target())
 	_worm_label.text = "WORM\n%d m" % gap
+	_tick_flash = maxf(0.0, _tick_flash - delta * 3.0)
+	_tick_meter.queue_redraw()
 	if gap < WORM_WARNING_CELLS:
 		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 90.0)
 		_worm_label.modulate = Color(1, 0.25 + 0.3 * pulse, 0.2)

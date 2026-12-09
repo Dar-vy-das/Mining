@@ -3,7 +3,8 @@ extends Node2D
 ## shops and UI, awards money, reveals a unique artifact for every artifact
 ## block dug, opens the shop in shop caves, the old miner's gift in miner
 ## camps, and ends the run on death.
-## The worm takes one step toward the player for every cell the player moves.
+## Tick-based: the car's moves and drill hits spend ticks (Ticks); the worm
+## takes a turn for every Worm.TICKS_PER_TURN ticks.
 
 ## Rows generated ahead of (below) the player.
 const GENERATE_AHEAD := 40
@@ -95,6 +96,7 @@ func _ready() -> void:
 	_shop.player = _player
 	_hud.bind(_player, _worm, _artifacts)
 	_player.ejected.connect(_on_ejected)
+	_player.drilled.connect(func() -> void: spend_ticks(Ticks.DRILL_HIT))
 
 	_camera.limit_top = int(_terrain.top_y())
 	# The scene is drawn once before any _process runs: put the camera on the
@@ -130,9 +132,9 @@ func _physics_process(delta: float) -> void:
 		if off_center > COLUMN_SNAP * Terrain.BLOCK_SIZE:
 			cell.x = _player_cell.x
 	if cell != _player_cell:
-		if _worm.active:
-			_worm.on_player_moved(_player_cell, cell)
+		var cells := absi(cell.x - _player_cell.x) + absi(cell.y - _player_cell.y)
 		_player_cell = cell
+		spend_ticks(cells * Ticks.MOVE)
 	_terrain.prune_above(mini(cell.y, _worm.head.y) - ceili(KEEP_BEHIND * view_scale))
 	# The worm eats the drops its head passes over.
 	var head_half := (Worm.HEAD_RADIUS + 0.5) * Terrain.BLOCK_SIZE
@@ -142,6 +144,13 @@ func _physics_process(delta: float) -> void:
 		return
 	_check_shop(cell)
 	_check_miner(cell)
+
+
+## The car spent `amount` ticks: the worm catches up (see Ticks).
+func spend_ticks(amount: int) -> void:
+	Run.ticks += amount
+	if _worm.active:
+		_worm.add_ticks(amount, _player_cell)
 
 
 ## Generates the terrain the camera shows now, and a little more ahead (below

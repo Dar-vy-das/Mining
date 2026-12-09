@@ -25,6 +25,8 @@ var upgrades: Dictionary = {}
 ## the next shop; lost if the run ends.
 var inventory: Dictionary = {}
 var end_reason := ""
+## Ticks spent this run (moves and drill hits, see Ticks).
+var ticks := 0
 
 
 func reset(run_seed: int = 0) -> void:
@@ -36,6 +38,7 @@ func reset(run_seed: int = 0) -> void:
 	end_reason = ""
 	money = 0
 	money_earned = 0
+	ticks = 0
 	artifacts = 0
 	upgrades.clear()
 	inventory.clear()
