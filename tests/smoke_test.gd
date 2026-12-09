@@ -307,13 +307,37 @@ func _ready() -> void:
 				and relic_blocks.icon_at(cell) != null and relic_blocks.icon_at(cell).data == held
 	_check(generated_ok, "every generated artifact block holds an artifact and is drawn as it (%d blocks)" % artifacts.blocks.size())
 	var probe := terrain.cell_at(player.global_position) + Vector2i(0, 6)
+	var drops: Drops = game.get_node("Drops")
 	var money_before := Run.money
 	terrain.set_block(probe, Terrain.Block.ARTIFACT)
 	var shown := artifacts.at(probe)
 	_check(shown != null and relic_blocks.icon_at(probe).data == shown, "a new artifact block shows its artifact in the world (%s)" % shown.display_name)
 	terrain.remove_block(probe, &"skill")
 	await _frames(2)
-	_check(Run.artifacts == 1 and artifacts.owned.size() == 1 and Run.money == money_before, "digging an artifact block grants one artifact (and pays no money)")
+	_check(Run.artifacts == 0 and artifacts.owned.is_empty() and drops.relic_count() == 1 and artifacts.loose == [shown] and not artifact_screen.is_open(),
+			"a dug artifact drops as a pickup (not owned until picked up)")
+	var loose_unique := true
+	for i in 50:
+		loose_unique = loose_unique and artifacts.roll() != shown
+	_check(loose_unique, "... and no other block can show it meanwhile")
+	var hold_room := player.stats.get_value(&"cargo") - Run.cargo_count()
+	player.stats.add_modifier(&"cargo", -hold_room, 0.0, &"test_full_hold")
+	var car_home := player.global_position
+	player.global_position = drops.to_global(drops._drops[drops._drops.size() - 1].pos)
+	player.velocity = Vector2.ZERO
+	await get_tree().create_timer(Drops.PICKUP_DELAY + 0.1).timeout
+	await _frames(2)
+	player.global_position = car_home
+	player.velocity = Vector2.ZERO
+	player.stats.remove_source(&"test_full_hold")
+	_check(Run.artifacts == 1 and artifacts.owned.size() == 1 and Run.money == money_before and drops.relic_count() == 0,
+			"driving into it picks it up, even with a full hold (and pays no money)")
+	var eaten := artifacts.roll()
+	var eaten_at := terrain.cell_center(probe + Vector2i(3, 0))
+	artifacts.loose.append(eaten)
+	drops.spawn_relic(eaten, eaten_at)
+	drops.eat_in(Rect2(eaten_at - Vector2(60, 60), Vector2(120, 120)))
+	_check(drops.relic_count() == 0 and not artifacts.loose.has(eaten) and artifacts.available().has(eaten), "a relic pickup the worm eats goes back to the pool")
 	var first: ArtifactData = artifacts.owned[0]
 	_check(first == shown and relic_blocks.icon_at(probe) == null, "digging grants exactly the artifact the block showed")
 	_check(artifact_screen.is_open() and get_tree().paused and artifact_screen.current() == first, "the artifact is revealed and the game paused (%s, %s)" % [first.display_name, first.rarity_name()])
@@ -326,6 +350,7 @@ func _ready() -> void:
 	for i in 2:
 		terrain.set_block(probe, Terrain.Block.ARTIFACT)
 		terrain.remove_block(probe, &"skill")
+	drops.collect_relics()
 	await get_tree().create_timer(ArtifactScreen.INPUT_DELAY + 0.1, true).timeout
 	artifact_screen.claim()
 	await get_tree().create_timer(ArtifactScreen.INPUT_DELAY + 0.1, true).timeout
@@ -360,6 +385,7 @@ func _ready() -> void:
 	terrain.set_block(probe, Terrain.Block.ARTIFACT)
 	terrain.remove_block(probe, &"skill")
 	player.stats.remove_source(&"test_scrap_luck")
+	drops.collect_relics()
 	await _frames(2)
 	_check(Run.money == money_before + ArtifactManager.SPARE_VALUE and not artifact_screen.is_open(), "with every artifact owned, a relic sells for scrap ($%d)" % ArtifactManager.SPARE_VALUE)
 
@@ -391,7 +417,6 @@ func _ready() -> void:
 	_check(Run.money - money_before == Artifacts.LUCKY_MONEY + roundi(Artifacts.SOIL_MONEY), "Lucky Dice: a lucky block pays $%d (+ the shovel's $%d)" % [Artifacts.LUCKY_MONEY, Artifacts.SOIL_MONEY])
 	player.stats.remove_source(&"test_luck")
 	player.stats.add_modifier(&"lucky_chance", -1.0, 0.0, &"test_luck")
-	var drops: Drops = game.get_node("Drops")
 	drops._drops.clear()  # ore dug by earlier steps may be lying around or carried
 	Run.take_inventory()
 	player.stats.add_modifier(&"gem_double", -1.0, 0.0, &"test_no_idol")  # Idol Scale is owned: no second gem here

@@ -92,6 +92,10 @@ func _ready() -> void:
 	_break_fx.setup(_terrain)
 	_drops.setup(_terrain, _player)
 	_drops.collected.connect(_on_drop_collected)
+	_drops.relic_collected.connect(_collect_artifact)
+	_drops.relic_lost.connect(func(data: ArtifactData) -> void:
+		if data != null:
+			_artifacts.release_loose(data))
 	_compass.setup(_terrain, _player, _artifacts)
 	_shop.player = _player
 	_hud.bind(_player, _worm, _artifacts)
@@ -238,7 +242,10 @@ func _on_block_dug(payload: Dictionary) -> void:
 	elif data.has("ore"):
 		Fx.burst(self, at, 30.0, data.ore)
 	if data.has("artifact"):
-		_collect_artifact(at, _artifacts.take(payload.cell))
+		# The artifact drops as a pickup; picking it up grants and reveals it.
+		var relic := _artifacts.take(payload.cell)
+		_drops.spawn_relic(relic, at)
+		Fx.burst(self, at, 50.0, relic.rarity_color() if relic else Color(1, 0.8, 0.3), 0.4)
 	elif payload.block != Terrain.Block.FUEL:
 		# The ground pays only with a relic (money_per_<material>): ores and
 		# gems count as the soil / rock they sit in (their host).
@@ -270,9 +277,9 @@ func _on_drop_collected(item: StringName, at: Vector2) -> void:
 	Fx.float_text(self, at, "+1 " + Items.display_name(item), _readable(Items.color(item)), 28)
 
 
-## Grants the artifact a dug block held and reveals it; a plain relic
-## (nothing left to find) is sold for scrap instead.
-func _collect_artifact(at: Vector2, found: ArtifactData) -> void:
+## Grants a picked-up artifact and reveals it; a plain relic (nothing left
+## to find) is sold for scrap instead.
+func _collect_artifact(found: ArtifactData, at: Vector2) -> void:
 	Run.add_artifact()
 	if found == null:
 		Run.add_money(ArtifactManager.SPARE_VALUE)
@@ -345,7 +352,7 @@ func _add_cheats() -> void:
 		_showcase_next = true
 		Dev.close()
 		_restart())
-	Dev.add_cheat(self, "+1 artifact", func() -> void: _collect_artifact(_player.global_position, _artifacts.roll()))
+	Dev.add_cheat(self, "+1 artifact", func() -> void: _collect_artifact(_artifacts.roll(), _player.global_position))
 	Dev.add_cheat(self, "All artifacts", func() -> void:
 		for found in Artifacts.all():
 			_artifacts.grant(found))

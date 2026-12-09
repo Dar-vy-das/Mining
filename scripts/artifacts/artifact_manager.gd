@@ -9,6 +9,9 @@ extends Node
 ## - collecting one re-rolls every other block holding it;
 ## - once every artifact is owned, blocks are plain relics, sold for scrap.
 ## Blocks eaten by the worm or pruned give their artifact back to the pool.
+## A dug artifact drops as a pickup (Drops.spawn_relic) and is `loose` until
+## picked up: no other block may show it meanwhile; a lost one (eaten,
+## pruned) goes back to the pool (release_loose).
 
 signal found(data: ArtifactData)
 ## A block now holds `data` (null: a plain relic).
@@ -22,6 +25,8 @@ const SPARE_VALUE := 100
 var owned: Array[ArtifactData] = []
 ## Artifact block cell -> ArtifactData (null for a plain relic).
 var blocks: Dictionary = {}
+## Dug artifacts lying as pickups, not owned yet.
+var loose: Array[ArtifactData] = []
 
 var _rng := RandomNumberGenerator.new()
 var _player: Player
@@ -47,7 +52,7 @@ func has(id: StringName) -> bool:
 func available() -> Array[ArtifactData]:
 	var result: Array[ArtifactData] = []
 	for data in Artifacts.all():
-		if not has(data.id):
+		if not has(data.id) and not loose.has(data):
 			result.append(data)
 	return result
 
@@ -72,11 +77,23 @@ func at(cell: Vector2i) -> ArtifactData:
 
 
 ## Removes the block's record and returns what it held (null: plain relic).
+## The artifact is now loose (a pickup): other blocks showing it re-roll.
 func take(cell: Vector2i) -> ArtifactData:
 	var data: ArtifactData = blocks.get(cell)
 	if blocks.erase(cell):
 		block_removed.emit(cell)
-	return data if data != null and not has(data.id) else null
+	if data == null or has(data.id) or loose.has(data):
+		return null
+	loose.append(data)
+	for other: Vector2i in blocks.keys():
+		if blocks[other] == data:
+			_assign(other)
+	return data
+
+
+## A loose artifact was lost before being picked up: back to the pool.
+func release_loose(data: ArtifactData) -> void:
+	loose.erase(data)
 
 
 ## Makes the artifact block at cell hold `data` (cheats): places the block if needed.
@@ -109,6 +126,7 @@ func grant(data: ArtifactData) -> void:
 	if data.gift:
 		grant_gift(data)
 		return
+	loose.erase(data)
 	if has(data.id):
 		return
 	owned.append(data)
