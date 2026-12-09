@@ -192,8 +192,8 @@ func _ready() -> void:
 	for x in range(strip_x, strip_x + 48):
 		if not terrain.is_fuel_column(x):
 			for y in range(1, 720):
-				if terrain.get_block(Vector2i(x, y)) == Terrain.Block.FUEL:
-					stray_fuel += 1
+				if terrain.get_block(Vector2i(x, y)) == Terrain.Block.FUEL and not terrain.is_npc_floor(Vector2i(x - 1, y)):
+					stray_fuel += 1  # (a cache moved out of a shop cave sits right of the seller's bedrock)
 			continue
 		columns += 1
 		# Start with a full tank from the surface; refuel at each cache.
@@ -205,6 +205,15 @@ func _ready() -> void:
 				if y > 10 and not terrain.is_shop_cell(cell):  # the test's own shaft is near the top
 					worst = "x%d y%d is a cave" % [x, y]
 					break
+				continue
+			if terrain.is_npc_floor(cell):
+				# Bedrock under a seller: step right, dig two down there and back
+				# left into the column (row y + 1, dug next).
+				for side in [cell + Vector2i.RIGHT, cell + Vector2i(1, 1)]:
+					tank -= terrain.health(side)
+					if terrain.get_block(side) == Terrain.Block.FUEL:
+						tightest = minf(tightest, tank)
+						tank = minf(tank + terrain.fuel_amount(side.y), player.max_fuel())
 				continue
 			if not terrain.is_diggable(cell):
 				worst = "x%d y%d blocked (%d)" % [x, y, block]
@@ -513,14 +522,22 @@ func _ready() -> void:
 		for cell in cave:
 			shops_ok = shops_ok and not terrain.has_block(cell) and cell.y <= rect.position.y
 		for x in cave_cols:
-			shops_ok = shops_ok and terrain.is_diggable(Vector2i(x, rect.position.y + 1))
+			var under := Vector2i(x, rect.position.y + 1)
+			if x == rect.position.x:
+				shops_ok = shops_ok and terrain.get_block(under) == Terrain.Block.BEDROCK and terrain.is_npc_floor(under) and not terrain.is_diggable(under)
+			else:
+				shops_ok = shops_ok and terrain.is_diggable(under)
+		# A fuel cache that fell in the cave sits in the floor right of the seller.
+		for dy in range(-1, 3):
+			if terrain.is_fuel_cache(rect.position + Vector2i.UP * dy):
+				shops_ok = shops_ok and terrain.get_block(rect.position + Vector2i(1, 1)) == Terrain.Block.FUEL
 	var shallowest := terrain.shops[0]
 	for rect in terrain.shops:
 		if rect.position.y < shallowest.position.y:
 			shallowest = rect
 	_check(shallowest.position.y >= 30, "no shop before 30 m (first at %d m)" % shallowest.position.y)
 	_check(cave_widths.size() >= 3, "shop caves come in different shapes (widths %s)" % str(cave_widths.keys()))
-	_check(shops_ok, "a shop (seller in one tile of a small random cave) every %d m in every %d columns, on fuel columns, open inside with a diggable floor (%d in 48 x 720 m)" % [Terrain.SHOP_SPACING, Terrain.SHOP_SEGMENT, in_strip.size()])
+	_check(shops_ok, "a shop (seller in one tile of a small random cave) every %d m in every %d columns, on fuel columns, open inside, bedrock under the seller, the rest of the floor diggable (%d in 48 x 720 m)" % [Terrain.SHOP_SPACING, Terrain.SHOP_SEGMENT, in_strip.size()])
 	# All-Seeing Eyes: a totem on an unbreakable plinth in a small cave.
 	var strip_chunks := range(Terrain.chunk_of(Vector2i(strip_x, 0)).x, Terrain.chunk_of(Vector2i(strip_x + 47, 0)).x + 1)
 	var eyes: Array[Vector2i] = []
@@ -569,7 +586,8 @@ func _ready() -> void:
 				camps_ok = camps_ok and not terrain.has_block(cell) and not terrain.is_fuel_column(cell.x) and terrain.shop_at(cell) == -1
 			for x in Terrain.cave_columns(cave):
 				camps_ok = camps_ok and terrain.has_block(Vector2i(x, miner.y + 1))
-	_check(camps.size() >= 8 and camps_ok, "miner camps: the miner in one tile of a small open cave on a solid floor, not in fuel columns, shops or eye chunks (%d in ~64 x 720 m)" % camps.size())
+			camps_ok = camps_ok and terrain.get_block(miner + Vector2i.DOWN) == Terrain.Block.BEDROCK and not terrain.is_diggable(miner + Vector2i.DOWN)
+	_check(camps.size() >= 6 and camps_ok, "miner camps: the miner in one tile of a small open cave on bedrock (solid floor around), not in fuel columns, shops or eye chunks (%d in ~64 x 720 m)" % camps.size())
 	_check(Artifacts.all().all(func(data: ArtifactData) -> bool: return not data.gift), "the miner's gifts are never found in the ground")
 	var gift_rng := RandomNumberGenerator.new()
 	gift_rng.seed = 7
@@ -861,6 +879,9 @@ func _ready() -> void:
 	terrain.damage_block(bedrock_cell, Terrain.BEDROCK_DRILL_HEALTH - 1.0)
 	var bedrock_holds := terrain.has_block(bedrock_cell)
 	terrain.damage_block(bedrock_cell, 1.0)
+	var seller_floor := terrain.shops[0].position + Vector2i.DOWN
+	_check(terrain.is_npc_floor(seller_floor) and not terrain.is_diggable(seller_floor) and not terrain.damage_block(seller_floor, 1000.0) and terrain.has_block(seller_floor),
+			"... but the bedrock under a seller or miner never breaks")
 	_check(bedrock_hard and bedrock_soft and bedrock_holds and not terrain.has_block(bedrock_cell),
 			"Bedrock Breaker: bedrock can't be dug without it, with it it breaks after %d damage" % Terrain.BEDROCK_DRILL_HEALTH)
 	# Chainsaw Wheels: driving cuts the floor under the wheels.

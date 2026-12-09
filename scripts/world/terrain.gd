@@ -358,13 +358,21 @@ func is_diggable(cell: Vector2i) -> bool:
 func health(cell: Vector2i) -> int:
 	var block := get_block(cell)
 	if block == Block.BEDROCK:
-		return bedrock_health
+		return 0 if is_npc_floor(cell) else bedrock_health
 	return 0 if block == -1 else BLOCK_DATA[block].health
 
 
 ## Depth in metres (blocks below the surface) at a world position.
 func depth_at(global_pos: Vector2) -> int:
 	return maxi(0, cell_at(global_pos).y + 1)
+
+
+## Whether cell is the bedrock under a seller's or miner's tile: never
+## breakable (not even with the Bedrock Breaker), so landing hard on them
+## (Pile Driver) or sawing along (Chainsaw Wheels) can't break it.
+func is_npc_floor(cell: Vector2i) -> bool:
+	var above := cell + Vector2i.UP
+	return _shop_rect_for(above).has_point(above) or miner_cell(chunk_of(above)) == above
 
 
 ## Index in `shops` of the shop whose seller stands in cell, or -1.
@@ -499,6 +507,7 @@ func _generate_chunk(chunk: Vector2i) -> void:
 		set_cell(features.eye, 0, tile_of(features.eye, Block.EYE))
 	if features.miner != NO_CELL:
 		_carve_cave(features.miner_cave, features.miner)
+		set_cell(features.miner + Vector2i.DOWN, 0, tile_of(features.miner + Vector2i.DOWN, Block.BEDROCK))  # is_npc_floor
 	_bottom_row = maxi(_bottom_row, origin.y + CHUNK_SIZE)
 	_min_chunk_x = mini(_min_chunk_x, chunk.x)
 	_max_chunk_x = maxi(_max_chunk_x, chunk.x)
@@ -644,10 +653,14 @@ func _generate_cell(cell: Vector2i, rng: RandomNumberGenerator) -> void:
 	if cave.has(cell):
 		block = -1
 	elif cell.y == shop.position.y + 1 and cave.has(cell + Vector2i.UP):
-		# Shop floor: always diggable. A fuel cache that would fall inside the
-		# cave moves down into the floor under the seller.
-		if fuel_column and (is_fuel_cache(cell + Vector2i.UP) or is_fuel_cache(cell + Vector2i.UP * 2) \
-				or is_fuel_cache(cell + Vector2i.UP * 3)):
+		# Shop floor: unbreakable bedrock under the seller (is_npc_floor),
+		# diggable elsewhere. A fuel cache that would fall inside the cave (in
+		# the seller's fuel column) moves into the floor right of him.
+		var seller := shop.position
+		if cell.x == seller.x:
+			block = Block.BEDROCK
+		elif cell.x == seller.x + 1 and (is_fuel_cache(cell + Vector2i.LEFT) or is_fuel_cache(seller) or is_fuel_cache(seller + Vector2i.UP) \
+				or is_fuel_cache(seller + Vector2i.UP * 2)):
 			block = Block.FUEL
 		elif block == -1 or BLOCK_DATA[block].health <= 0:
 			block = Block.STONE
