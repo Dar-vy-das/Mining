@@ -30,6 +30,7 @@ const EYE_ZOOM_SPEED := 1.5
 ## Cheat game speeds (Engine.time_scale), cycled by one button.
 const SPEEDS: Array[float] = [1.0, 2.0, 4.0, 0.25, 0.5]
 const W_NEON := Color(1.0, 0.25, 0.6)
+const W_BLOOD := Color(1.0, 0.35, 0.3)
 
 ## 0 = random seed each run.
 @export var run_seed := 0
@@ -59,8 +60,13 @@ var _player_cell := Vector2i.ZERO
 ## (Terrain.close_shop). Stored as the rect, not the index: the worm can destroy shops.
 const NO_SHOP := Rect2i(0, 0, 0, 0)
 var _in_shop := NO_SHOP
-## Miner tile the car is in (gift on screen or taken), or NO_CELL.
-var _miner_camp := Terrain.NO_CELL
+## NPC kind (Terrain.NPC_KINDS) -> its tile the car stands in, once its
+## screen has opened there (gift, spin, game), until the car steps out.
+var _npc_visit: Dictionary = {}
+var _wheels: LuckyWheels
+var _gamblers: Gamblers
+var _wheel_screen: LuckyWheelScreen
+var _gambler_screen: GamblerScreen
 ## Camera zoom without the All-Seeing Eye (cheats change it).
 var _base_zoom := 1.0
 var _on_eye := false
@@ -81,6 +87,22 @@ func _ready() -> void:
 	_dig_edges.setup(_terrain)
 	_shops.setup(_terrain)
 	_miners.setup(_terrain)
+	_wheels = LuckyWheels.new()
+	_wheels.name = "Wheels"
+	_miners.add_sibling(_wheels)
+	_wheels.setup(_terrain)
+	_gamblers = Gamblers.new()
+	_gamblers.name = "Gamblers"
+	_wheels.add_sibling(_gamblers)
+	_gamblers.setup(_terrain)
+	_wheel_screen = LuckyWheelScreen.new()
+	_wheel_screen.name = "LuckyWheelScreen"
+	_miner_screen.add_sibling(_wheel_screen)
+	_wheel_screen.finished.connect(_on_wheel_finished)
+	_gambler_screen = GamblerScreen.new()
+	_gambler_screen.name = "GamblerScreen"
+	_miner_screen.add_sibling(_gambler_screen)
+	_gambler_screen.finished.connect(_on_gamble_finished)
 	_totems.setup(_terrain, _player)
 	_miner_screen.chosen.connect(_on_gift_chosen)
 
@@ -147,7 +169,7 @@ func _physics_process(delta: float) -> void:
 		_player.die("Eaten by the worm", true)  # nothing saves you from the worm
 		return
 	_check_shop(cell)
-	_check_miner(cell)
+	_check_camps(cell)
 
 
 ## The car spent `amount` ticks: the worm catches up (see Ticks).
@@ -186,19 +208,68 @@ func _check_shop(cell: Vector2i) -> void:
 		_shop.open(hash(_in_shop))
 
 
-## Shows the old miner's gift once the car has landed in his tile; leaving
-## the tile after taking it sends him away.
-func _check_miner(cell: Vector2i) -> void:
-	var miner := _terrain.miner_at(cell)
-	if miner == Terrain.NO_CELL:
-		if _miner_camp != Terrain.NO_CELL and _miners.is_used(_miner_camp):
-			_miners.leave(_miner_camp)
-		_miner_camp = Terrain.NO_CELL
-		return
-	if not _miners.has_gift(miner) or not _player.is_on_floor() or get_tree().paused:
-		return
-	_miner_camp = miner
-	_open_gift(miner.y + 1, hash([Run.seed, miner]))
+func _camps(kind: StringName) -> NpcCamps:
+	match kind:
+		&"wheel": return _wheels
+		&"gambler": return _gamblers
+	return _miners
+
+
+## Opens an NPC's screen once the car has landed in its tile (the old
+## miner's gift, the lucky wheel's spin, the gambler's game); stepping out
+## after a visit sends the NPC away. Walking away from the gambler without a
+## bet leaves him there (opens again on coming back).
+func _check_camps(cell: Vector2i) -> void:
+	for kind: StringName in Terrain.NPC_KINDS:
+		var camps := _camps(kind)
+		var npc := _terrain.npc_at(cell, kind)
+		var here: Vector2i = _npc_visit.get(kind, Terrain.NO_CELL)
+		if here != Terrain.NO_CELL and npc != here:
+			if camps.is_used(here):
+				camps.leave(here)
+			_npc_visit[kind] = Terrain.NO_CELL
+		if npc == Terrain.NO_CELL or npc == here or not camps.is_open(npc) \
+				or not _player.is_on_floor() or get_tree().paused:
+			continue
+		_npc_visit[kind] = npc
+		match kind:
+			&"miner":
+				_open_gift(npc.y + 1, hash([Run.seed, npc]))
+			&"wheel":
+				_open_wheel(npc.y + 1, hash([Run.seed, npc, &"wheel"]))
+			&"gambler":
+				_gambler_screen.open(Run.money, hash([Run.seed, npc, &"gambler"]))
+
+
+func _open_wheel(depth: int, spin_seed: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = spin_seed
+	_wheel_screen.open(LuckyWheelScreen.prizes(rng, depth), spin_seed)
+
+
+## The wheel's prize pops out of the wheel as pickups (cargo room applies).
+func _on_wheel_finished(item: StringName, count: int) -> void:
+	var wheel: Vector2i = _npc_visit.get(&"wheel", Terrain.NO_CELL)
+	_wheels.mark_used(wheel)
+	var at := _terrain.cell_center(wheel) + Vector2(0, -90) if wheel != Terrain.NO_CELL else _player.global_position + Vector2(0, -60)
+	for i in count:
+		_drops.spawn(item, at)
+	Fx.burst(self, at, 70.0, Items.color(item), 0.5)
+	Fx.float_text(self, at + Vector2(0, -30), "%d × %s!" % [count, Items.display_name(item)], _readable(Items.color(item)), 32)
+
+
+## The gambler's game: the stake is lost, or paid back PAYOUT times.
+func _on_gamble_finished(stake: int, won: bool) -> void:
+	if stake <= 0:
+		return  # walked away: he stays
+	_gamblers.mark_used(_npc_visit.get(&"gambler", Terrain.NO_CELL))
+	var at := _player.global_position + Vector2(0, -70)
+	if won:
+		Run.add_money(stake * (GamblerScreen.PAYOUT - 1))
+		Fx.float_text(self, at, "+$%d" % (stake * (GamblerScreen.PAYOUT - 1)), Color(0.5, 1, 0.55), 36)
+	else:
+		Run.spend_money(stake)
+		Fx.float_text(self, at, "-$%d" % stake, W_BLOOD, 36)
 
 
 func _open_gift(depth: int, gift_seed: int) -> void:
@@ -208,7 +279,7 @@ func _open_gift(depth: int, gift_seed: int) -> void:
 
 
 func _on_gift_chosen(data: ArtifactData) -> void:
-	_miners.mark_used(_miner_camp)
+	_miners.mark_used(_npc_visit.get(&"miner", Terrain.NO_CELL))
 	_artifacts.grant_gift(data)
 	var at := _player.global_position + Vector2(0, -60)
 	var color := W_NEON if data.is_foil() else data.rarity_color()
@@ -303,6 +374,8 @@ func _on_run_ended(reason: String) -> void:
 	_artifact_screen.close()
 	_shop.close()
 	_miner_screen.close()
+	_wheel_screen.close()
+	_gambler_screen.close()
 	get_tree().paused = true
 	Profile.record_run(Run.max_depth)
 	_game_over.show_result(reason, _artifacts.owned)
@@ -358,9 +431,17 @@ func _add_cheats() -> void:
 			_artifacts.grant(found))
 	Dev.add_cheat(self, "Open shop", func() -> void: _shop.open())
 	Dev.add_cheat(self, "Miner's gift", func() -> void:
-		_miner_camp = Terrain.NO_CELL
+		_npc_visit[&"miner"] = Terrain.NO_CELL
 		Dev.close()
 		_open_gift(Run.depth, randi()))
+	Dev.add_cheat(self, "Lucky wheel", func() -> void:
+		_npc_visit[&"wheel"] = Terrain.NO_CELL
+		Dev.close()
+		_open_wheel(Run.depth, randi()))
+	Dev.add_cheat(self, "Gambler", func() -> void:
+		_npc_visit[&"gambler"] = Terrain.NO_CELL
+		Dev.close()
+		_gambler_screen.open(Run.money, randi()))
 	Dev.add_cheat(self, "Teleport down 10 m", func() -> void: _teleport_down(10))
 	Dev.add_cheat(self, "Teleport down 50 m", func() -> void: _teleport_down(50))
 	Dev.add_cheat(self, "Die", func() -> void: _player.die("Self-destruct (cheat)", true))

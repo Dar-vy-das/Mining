@@ -667,6 +667,114 @@ func _ready() -> void:
 	for data in artifacts.gifts():
 		player.stats.remove_source(data.source())
 		artifacts.owned.erase(data)
+	# --- Lucky wheel and gambler: camps like the miner's ---
+	var npc_found := {&"wheel": [], &"gambler": []}
+	var npcs_ok := true
+	for cy in range(0, 45):
+		for cx: int in strip_chunks:
+			var chunk := Vector2i(cx, cy)
+			var kinds_here := 0
+			for npc_kind: StringName in Terrain.NPC_KINDS:
+				var npc := terrain.npc_cell(chunk, npc_kind)
+				if npc == Terrain.NO_CELL:
+					continue
+				kinds_here += 1
+				if npc_kind == &"miner":
+					continue
+				npc_found[npc_kind].append(npc)
+				npcs_ok = npcs_ok and npc.y >= Terrain.NPC_RULES[npc_kind][1] and terrain.npc_cave(chunk, npc_kind).has(npc) and not terrain.has_block(npc) \
+						and terrain.get_block(npc + Vector2i.DOWN) == Terrain.Block.BEDROCK and terrain.is_npc_floor(npc + Vector2i.DOWN) \
+						and terrain.npc_at(npc, npc_kind) == npc and terrain.miner_at(npc) == Terrain.NO_CELL
+			npcs_ok = npcs_ok and kinds_here <= 1 and (kinds_here == 0 or terrain.eye_cell(chunk) == Terrain.NO_CELL)
+	_check(npc_found[&"wheel"].size() >= 3 and npc_found[&"gambler"].size() >= 3 and npcs_ok,
+			"lucky wheels (%d) and gamblers (%d): one tile of a small cave on bedrock, at most one NPC a chunk" % [npc_found[&"wheel"].size(), npc_found[&"gambler"].size()])
+	var prize_rng := RandomNumberGenerator.new()
+	prize_rng.seed = 3
+	var prizes_ok := true
+	for prize_depth: int in [15, 60, 200, 500]:
+		var wedges := LuckyWheelScreen.prizes(prize_rng, prize_depth)
+		prizes_ok = prizes_ok and wedges.size() == LuckyWheelScreen.SEGMENTS.size()
+		for wedge: Dictionary in wedges:
+			prizes_ok = prizes_ok and Items.min_depth(wedge.item) <= prize_depth + LuckyWheelScreen.LOOKAHEAD \
+					and wedge.count >= 1 and wedge.count <= LuckyWheelScreen.MAX_COUNT
+	_check(prizes_ok, "wheel prizes: 8 wedges of 1-%d ores / crystals found by that depth" % LuckyWheelScreen.MAX_COUNT)
+	# The wheel: landing opens a free spin; the prize pops out as pickups.
+	var wheel_screen: LuckyWheelScreen = game.get_node("LuckyWheelScreen")
+	var wheels: LuckyWheels = game.get_node("Wheels")
+	var wheel: Vector2i = npc_found[&"wheel"][0]
+	drops._drops.clear()
+	Run.take_inventory()
+	player.global_position = terrain.cell_center(wheel)
+	player.velocity = Vector2.ZERO
+	await _frames(30)
+	_check(wheel_screen.is_open() and get_tree().paused and wheel_screen.wheel_prizes().size() == 8, "landing at the lucky wheel opens a free spin (game paused)")
+	await get_tree().create_timer(LuckyWheelScreen.INPUT_DELAY + 0.1, true).timeout
+	wheel_screen.spin(true)
+	var wedge_size := TAU / 8.0
+	var under_pointer := floori(fposmod(-PI / 2.0 - wheel_screen._angle, TAU) / wedge_size)
+	var prize: Dictionary = wheel_screen.wheel_prizes()[wheel_screen.result()]
+	_check(under_pointer == wheel_screen.result(), "the wheel stops with the won wedge under the pointer")
+	wheel_screen.collect()
+	await _frames(5)
+	_check(not wheel_screen.is_open() and not get_tree().paused and drops.count() == prize.count and wheels.is_used(wheel),
+			"collecting pays the wedge as pickups (%d × %s)" % [prize.count, prize.item])
+	drops.collect_all()
+	_check(Run.inventory.get(prize.item, 0) == prize.count, "... picked up into the inventory")
+	Run.take_inventory()
+	var wheel_cave := terrain.npc_cave(Terrain.chunk_of(wheel), &"wheel")
+	player.global_position = terrain.cell_center(Vector2i(wheel.x + 1 if Terrain.cave_columns(wheel_cave).has(wheel.x + 1) else wheel.x - 1, wheel.y))
+	await _frames(20)
+	player.global_position = terrain.cell_center(wheel)
+	await _frames(20)
+	_check(wheels.is_gone(wheel) and not wheel_screen.is_open(), "stepping out, the wheel man vanishes (one spin)")
+	# The gambler: walk away freely; one game, fair odds, x3.
+	var gambler_screen: GamblerScreen = game.get_node("GamblerScreen")
+	var gamblers: Gamblers = game.get_node("Gamblers")
+	var money_saved := Run.money
+	Run.money = 1000
+	var gambler: Vector2i = npc_found[&"gambler"][0]
+	var gambler_cave := terrain.npc_cave(Terrain.chunk_of(gambler), &"gambler")
+	var gambler_aside := Vector2i(gambler.x + 1 if Terrain.cave_columns(gambler_cave).has(gambler.x + 1) else gambler.x - 1, gambler.y)
+	player.global_position = terrain.cell_center(gambler)
+	player.velocity = Vector2.ZERO
+	await _frames(30)
+	_check(gambler_screen.is_open() and get_tree().paused and gambler_screen.stake_for(1) == 250 and gambler_screen.stake_for(3) == 1000,
+			"landing at the gambler opens his game: stakes 10/25/50% or all in")
+	await get_tree().create_timer(GamblerScreen.INPUT_DELAY + 0.1, true).timeout
+	gambler_screen.leave()
+	await _frames(10)
+	var walked := not gambler_screen.is_open() and not gamblers.is_used(gambler) and Run.money == 1000
+	player.global_position = terrain.cell_center(gambler_aside)
+	await _frames(15)
+	player.global_position = terrain.cell_center(gambler)
+	await _frames(30)
+	_check(walked and not gamblers.is_gone(gambler) and gambler_screen.is_open(), "walking away without a bet keeps him there (opens again on coming back)")
+	await get_tree().create_timer(GamblerScreen.INPUT_DELAY + 0.1, true).timeout
+	gambler_screen.bet(1, true)
+	gambler_screen.pick(gambler_screen.prize_slot())
+	gambler_screen.leave()
+	await _frames(5)
+	_check(Run.money == 1000 + 250 * (GamblerScreen.PAYOUT - 1) and gamblers.is_used(gambler), "finding the nugget pays the stake x%d ($250 -> $%d)" % [GamblerScreen.PAYOUT, Run.money])
+	player.global_position = terrain.cell_center(gambler_aside)
+	await _frames(20)
+	_check(gamblers.is_gone(gambler), "after one game he's gone when you step out")
+	var gambler_2: Vector2i = npc_found[&"gambler"][1]
+	player.global_position = terrain.cell_center(gambler_2)
+	player.velocity = Vector2.ZERO
+	await _frames(30)
+	await get_tree().create_timer(GamblerScreen.INPUT_DELAY + 0.1, true).timeout
+	var cash_in := Run.money
+	gambler_screen.bet(3)
+	await get_tree().create_timer(GamblerScreen.SHOW_TIME + GamblerScreen.SWAPS * GamblerScreen.SWAP_TIME + 0.3, true).timeout
+	var shuffled := gambler_screen.phase == GamblerScreen.Phase.PICK
+	gambler_screen.pick((gambler_screen.prize_slot() + 1) % 3)
+	gambler_screen.leave()
+	await _frames(5)
+	_check(shuffled and Run.money == 0 and cash_in > 0, "he shows the nugget and shuffles; a wrong can loses the stake (all in: $%d -> $0)" % cash_in)
+	Run.money = money_saved
+	player.global_position = car_home
+	player.velocity = Vector2.ZERO
+	await _frames(20)
 	var basic_parts := UpgradeData.load_for(&"basic")
 	var commons := basic_parts.filter(func(u: UpgradeData) -> bool: return not u.is_rare())
 	var rares := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_rare())

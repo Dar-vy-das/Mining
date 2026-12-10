@@ -1,5 +1,5 @@
 class_name Miners
-extends Node2D
+extends NpcCamps
 ## Draws the old miner in every miner camp (Terrain.miner_cell): a grizzled,
 ## bearded digger in a dented hard hat sitting on a crate in his one tile,
 ## holding up a sack under a bobbing "!". Around him his small cave is a dig
@@ -10,7 +10,6 @@ extends Node2D
 ## dust. The worm can eat a camp, and digging out his floor scares him off.
 ## Sits behind the car. Placeholder art drawn in code.
 
-const W := preload("res://scripts/ui/wasteland.gd")
 const SKIN := Color(0.86, 0.62, 0.45)
 const BEARD := Color(0.88, 0.86, 0.82)
 const COAT := Color(0.38, 0.3, 0.2)
@@ -20,78 +19,18 @@ const CRATE := Color(0.5, 0.33, 0.17)
 ## Props a camp can have, one per cave column besides the miner's.
 enum Prop { CAMPFIRE, CART, PICKS, LANTERN, BEDROLL, TOOL_SACK }
 
-var _terrain: Terrain
-## Miner tile -> true: the gift was taken.
-var _used: Dictionary = {}
-## Miner tile -> true: gone (left after the gift, eaten or scared off).
-var _gone: Dictionary = {}
-var _time := 0.0
 
-
-func setup(terrain: Terrain) -> void:
-	_terrain = terrain
-	terrain.block_broken.connect(_on_block_broken)
+func _init() -> void:
+	kind = &"miner"
 
 
 ## Whether the miner at `cell` is there with a gift.
 func has_gift(cell: Vector2i) -> bool:
-	return cell != Terrain.NO_CELL and not _used.has(cell) and not _gone.has(cell)
+	return is_open(cell)
 
 
-func is_used(cell: Vector2i) -> bool:
-	return _used.has(cell)
-
-
-func is_gone(cell: Vector2i) -> bool:
-	return _gone.has(cell)
-
-
-func mark_used(cell: Vector2i) -> void:
-	_used[cell] = true
-
-
-## The miner and his camp vanish in a puff of dust.
-func leave(cell: Vector2i) -> void:
-	if cell == Terrain.NO_CELL or _gone.has(cell):
-		return
-	_gone[cell] = true
-	var center := _terrain.cell_center(cell)
-	Fx.burst(self, center, Terrain.BLOCK_SIZE * 1.4, Color(0.6, 0.52, 0.42), 0.6)
-	Fx.burst(self, center + Vector2(0, -20), Terrain.BLOCK_SIZE * 0.6, HAT, 0.4)
-
-
-func _on_block_broken(cell: Vector2i, _block: int, source: StringName, _direction: Vector2i) -> void:
-	# His floor dug out from under him (any source), or the worm biting into the camp.
-	var above := _terrain.miner_cell(Terrain.chunk_of(cell + Vector2i.UP))
-	if above == cell + Vector2i.UP:
-		leave(above)
-	if source == &"worm":
-		var chunk := Terrain.chunk_of(cell)
-		var miner := _terrain.miner_cell(chunk)
-		if miner != Terrain.NO_CELL and absi(cell.x - miner.x) <= Terrain.CAVE_MAX_SIDE + 1 and absi(cell.y - miner.y) <= 3:
-			leave(miner)
-
-
-func _process(delta: float) -> void:
-	_time += delta
-	queue_redraw()
-
-
-func _draw() -> void:
-	if _terrain == null:
-		return
-	var view := get_viewport().get_canvas_transform().affine_inverse() * get_viewport_rect()
-	var b := float(Terrain.BLOCK_SIZE)
-	var from := Terrain.chunk_of(_terrain.cell_at(view.position - Vector2.ONE * b))
-	var to := Terrain.chunk_of(_terrain.cell_at(view.end + Vector2.ONE * b))
-	for cy in range(from.y, to.y + 1):
-		for cx in range(from.x, to.x + 1):
-			var chunk := Vector2i(cx, cy)
-			if not _terrain.is_chunk_generated(chunk):
-				continue
-			var miner := _terrain.miner_cell(chunk)
-			if miner != Terrain.NO_CELL and not _gone.has(miner):
-				_draw_camp(miner, _terrain.miner_cave(chunk))
+func _accent() -> Color:
+	return HAT
 
 
 func _draw_camp(miner: Vector2i, cave: Array[Vector2i]) -> void:
@@ -99,26 +38,7 @@ func _draw_camp(miner: Vector2i, cave: Array[Vector2i]) -> void:
 	var center := to_local(_terrain.cell_center(miner))
 	var floor_y := center.y + b / 2.0
 	var t := _time + float(miner.x * 7 + miner.y * 13) * 0.37
-	var props: Array = Prop.values()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(miner)
-	for i in range(props.size() - 1, 0, -1):
-		var j := rng.randi_range(0, i)
-		var swap: int = props[i]
-		props[i] = props[j]
-		props[j] = swap
-	# The campfire is always next to him.
-	props.erase(Prop.CAMPFIRE)
-	props.push_front(Prop.CAMPFIRE)
-	var columns := Terrain.cave_columns(cave)
-	columns.sort_custom(func(a: int, c: int) -> bool: return absi(a - miner.x) < absi(c - miner.x))
-	var k := 0
-	for x in columns:
-		if x == miner.x:
-			continue
-		var height := cave.filter(func(c: Vector2i) -> bool: return c.x == x).size()
-		_draw_prop(props[k % props.size()], Vector2(center.x + (x - miner.x) * b, floor_y), height, t + k * 1.3)
-		k += 1
+	_draw_props(miner, cave, _props_for(miner, Prop.values(), Prop.CAMPFIRE), t, _draw_prop)
 	# His crate seat.
 	var seat := Vector2(center.x, floor_y)
 	draw_rect(Rect2(seat + Vector2(-22, -30), Vector2(44, 30)), CRATE)

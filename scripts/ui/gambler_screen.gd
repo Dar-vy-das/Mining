@@ -1,0 +1,325 @@
+class_name GamblerScreen
+extends CanvasLayer
+## The gambler's shell game, once per gambler: pauses the game; you stake a
+## share of your cash (STAKES: 10%, 25%, 50% or all of it), he shows a gold
+## nugget under one of three rusty cans, shuffles them (SWAPS swaps) and you
+## pick a can. Right: you win PAYOUT x the stake (stake back + twice it);
+## wrong: the stake is gone. Fair odds (1 in 3 for x3). Walking away without
+## betting leaves him there. `finished` hands (stake, won) to the game, which
+## moves the money.
+
+signal finished(stake: int, won: bool)
+
+enum Phase { STAKE, SHOW, SHUFFLE, PICK, RESULT }
+
+const INPUT_DELAY := 0.4
+const W := preload("res://scripts/ui/wasteland.gd")
+const STAKES: Array[float] = [0.1, 0.25, 0.5, 1.0]
+const PAYOUT := 3
+const SWAPS := 7
+const SHOW_TIME := 1.0
+const SWAP_TIME := 0.32
+const SLOT_GAP := 170.0
+const CAN := Color(0.62, 0.33, 0.14)
+const LINES: Array[String] = [
+	"\"Follow the nugget, friend. Easy money.\"",
+	"\"Three cans, one nugget. Feeling lucky?\"",
+	"\"Keep your eye on the gold... if you can.\"",
+]
+
+var phase := Phase.STAKE
+var _money := 0
+var _stake := 0
+var _won := false
+var _picked := -1
+var _rng := RandomNumberGenerator.new()
+## Slot (0..2, left to right) each can stands in; the nugget is under _prize_can.
+var _slot_of: Array[int] = [0, 1, 2]
+var _prize_can := 0
+var _swaps: Array = []  # [slot a, slot b]
+var _swap_i := 0
+var _t := 0.0
+var _time := 0.0
+var _table: Control
+var _line: Label
+var _cash_label: Label
+var _status: Label
+var _stake_row: HBoxContainer
+var _pick_row: HBoxContainer
+var _stake_buttons: Array[Button] = []
+var _leave_button: Button
+
+
+func _ready() -> void:
+	layer = 10
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	visible = false
+	_build()
+
+
+func open(money: int, game_seed: int) -> void:
+	_money = money
+	_rng.seed = game_seed
+	_stake = 0
+	_won = false
+	_picked = -1
+	_slot_of = [0, 1, 2]
+	_prize_can = _rng.randi_range(0, 2)
+	phase = Phase.STAKE
+	_line.text = LINES[posmod(game_seed, LINES.size())]
+	_cash_label.text = "YOUR CASH  $%d" % money
+	_status.text = "PICK YOUR STAKE" if money > 0 else "\"No cash, no game, friend.\""
+	for i in STAKES.size():
+		var amount := stake_for(i)
+		if i == STAKES.size() - 1:
+			_stake_buttons[i].text = "ALL IN\n$%d" % amount
+		else:
+			_stake_buttons[i].text = "%d%%\n$%d" % [roundi(STAKES[i] * 100.0), amount]
+		_stake_buttons[i].disabled = true
+	_stake_row.visible = money > 0
+	_pick_row.visible = false
+	_leave_button.text = "WALK AWAY"
+	_leave_button.visible = true
+	visible = true
+	get_tree().paused = true
+	await get_tree().create_timer(INPUT_DELAY, true).timeout
+	for i in STAKES.size():
+		_stake_buttons[i].disabled = stake_for(i) < 1
+
+
+func is_open() -> bool:
+	return visible
+
+
+## Cash staked by STAKES[i] of what you have.
+func stake_for(i: int) -> int:
+	return _money if i == STAKES.size() - 1 else floori(_money * STAKES[i])
+
+
+## The slot the nugget is under now.
+func prize_slot() -> int:
+	return _slot_of[_prize_can]
+
+
+func stake() -> int:
+	return _stake
+
+
+func won() -> bool:
+	return _won
+
+
+## Stakes STAKES[i] of your cash; he shows the nugget and shuffles
+## (`instant`: straight to picking, tests).
+func bet(i: int, instant := false) -> void:
+	if not visible or phase != Phase.STAKE or stake_for(i) < 1:
+		return
+	_stake = stake_for(i)
+	_swaps.clear()
+	for k in SWAPS:
+		var a := _rng.randi_range(0, 2)
+		var b := (a + _rng.randi_range(1, 2)) % 3
+		_swaps.append([a, b])
+	_stake_row.visible = false
+	_leave_button.visible = false
+	_cash_label.text = "STAKE  $%d  ·  WIN  $%d" % [_stake, _stake * PAYOUT]
+	_status.text = "WATCH THE NUGGET..."
+	phase = Phase.SHOW
+	_t = 0.0
+	_swap_i = 0
+	if instant:
+		while _swap_i < _swaps.size():
+			_apply_swap(_swaps[_swap_i])
+			_swap_i += 1
+		_start_pick()
+
+
+## Lifts the can in `slot`: the nugget there wins.
+func pick(slot: int) -> void:
+	if not visible or phase != Phase.PICK or slot < 0 or slot > 2:
+		return
+	_picked = slot
+	_won = slot == prize_slot()
+	phase = Phase.RESULT
+	_t = 0.0
+	_pick_row.visible = false
+	_status.text = ("YOU WIN  $%d!" % (_stake * PAYOUT)) if _won else ("LOST  $%d" % _stake)
+	_status.add_theme_color_override(&"font_color", Color(0.5, 1, 0.55) if _won else W.BLOOD.lightened(0.2))
+	_leave_button.text = "LEAVE"
+	_leave_button.visible = true
+
+
+## Closes: hands over the stake and result (0 if you never bet).
+func leave() -> void:
+	if not visible or phase in [Phase.SHOW, Phase.SHUFFLE, Phase.PICK]:
+		return
+	visible = false
+	get_tree().paused = false
+	_status.remove_theme_color_override(&"font_color")
+	finished.emit(_stake, _won)
+
+
+func close() -> void:
+	if visible:
+		visible = false
+		get_tree().paused = false
+
+
+func _apply_swap(swap: Array) -> void:
+	for can in 3:
+		if _slot_of[can] == swap[0]:
+			_slot_of[can] = swap[1]
+		elif _slot_of[can] == swap[1]:
+			_slot_of[can] = swap[0]
+
+
+func _start_pick() -> void:
+	phase = Phase.PICK
+	_status.text = "WHERE'S THE NUGGET?"
+	_pick_row.visible = true
+
+
+func _process(delta: float) -> void:
+	if not visible:
+		return
+	_time += delta
+	_t += delta
+	match phase:
+		Phase.SHOW:
+			if _t >= SHOW_TIME:
+				phase = Phase.SHUFFLE
+				_t = 0.0
+		Phase.SHUFFLE:
+			if _t >= SWAP_TIME:
+				_t -= SWAP_TIME
+				_apply_swap(_swaps[_swap_i])
+				_swap_i += 1
+				if _swap_i >= _swaps.size():
+					_start_pick()
+	_table.queue_redraw()
+
+
+## Where a can is drawn: its slot, or moving along an arc mid-swap.
+func _can_pos(can: int, base: Vector2) -> Vector2:
+	var slot := _slot_of[can]
+	var pos := base + Vector2((slot - 1) * SLOT_GAP, 0)
+	if phase == Phase.SHUFFLE and _swap_i < _swaps.size():
+		var swap: Array = _swaps[_swap_i]
+		if slot == swap[0] or slot == swap[1]:
+			var other: int = swap[1] if slot == swap[0] else swap[0]
+			var k := smoothstep(0.0, 1.0, _t / SWAP_TIME)
+			var x := lerpf((slot - 1) * SLOT_GAP, (other - 1) * SLOT_GAP, k)
+			var arc := sin(k * PI) * 40.0 * (1.0 if slot == swap[0] else -1.0)
+			pos = base + Vector2(x, arc * 0.5)
+	return pos
+
+
+func _draw_table() -> void:
+	var size := _table.size
+	var base := Vector2(size.x / 2.0, size.y - 70.0)
+	# Crate table top.
+	_table.draw_rect(Rect2(Vector2(20, base.y), Vector2(size.x - 40, 40)), Color(0.45, 0.3, 0.16))
+	_table.draw_rect(Rect2(Vector2(20, base.y), Vector2(size.x - 40, 40)), Color(0.2, 0.12, 0.06), false, 3.0)
+	for can in 3:
+		var at := _can_pos(can, base)
+		var lift := 0.0
+		var slot := _slot_of[can]
+		if phase == Phase.SHOW and can == _prize_can:
+			lift = sin(minf(_t / SHOW_TIME, 1.0) * PI) * 90.0
+		elif phase == Phase.RESULT and (slot == _picked or (_t > 0.6 and can == _prize_can)):
+			lift = minf(_t * 4.0, 1.0) * 90.0
+		if can == _prize_can and (lift > 0.0):
+			_table.draw_circle(at + Vector2(0, -16), 18, Color(0.55, 0.4, 0.1))
+			_table.draw_circle(at + Vector2(0, -16), 15, Items.color(&"gold"))
+			_table.draw_circle(at + Vector2(-5, -21), 4, Color(1, 1, 0.85))
+		_draw_can(at + Vector2(0, -lift))
+	if phase == Phase.PICK:
+		var pulse := 0.5 + 0.5 * sin(_time * 6.0)
+		for slot in 3:
+			_table.draw_string(W.title_font(), base + Vector2((slot - 1) * SLOT_GAP - 10, -150 - pulse * 6.0), "?",
+					HORIZONTAL_ALIGNMENT_LEFT, -1, 40, W.HAZARD)
+
+
+func _draw_can(base: Vector2) -> void:
+	var w := 50.0
+	var h := 100.0
+	_table.draw_colored_polygon(PackedVector2Array([base + Vector2(-w, 0), base + Vector2(w, 0), base + Vector2(w * 0.8, -h),
+			base + Vector2(-w * 0.8, -h)]), CAN)
+	for k in 3:
+		var y := -h * (0.25 + k * 0.25)
+		_table.draw_line(base + Vector2(-w * (0.95 - k * 0.05), y), base + Vector2(w * (0.95 - k * 0.05), y), CAN.darkened(0.35), 4.0)
+	_table.draw_line(base + Vector2(-w * 0.8, -h), base + Vector2(w * 0.8, -h), CAN.lightened(0.25), 5.0)
+	_table.draw_circle(base + Vector2(-w * 0.4, -h * 0.6), 6, Color(0.36, 0.15, 0.06, 0.8))  # rust spot
+
+
+func _build() -> void:
+	var dim := ColorRect.new()
+	dim.color = Color(0.04, 0.03, 0.05, 0.9)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(dim)
+
+	var anchor := ScreenAnchor.new()
+	anchor.corner = ScreenAnchor.Corner.CENTER
+	anchor.margin = Vector2.ZERO
+	anchor.size = Vector2(660, 1200)
+	add_child(anchor)
+
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override(&"separation", 18)
+	anchor.add_child(box)
+
+	var title := Label.new()
+	title.text = "THE GAMBLER"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(W.title(title, 64, Color(0.3, 0.9, 0.45)))
+	_line = Label.new()
+	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(W.text(_line, 28, W.SAND))
+	_cash_label = Label.new()
+	_cash_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(W.title(_cash_label, 32, W.BLAZE))
+
+	_table = Control.new()
+	_table.custom_minimum_size = Vector2(620, 340)
+	_table.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_table.draw.connect(_draw_table)
+	box.add_child(_table)
+
+	_status = Label.new()
+	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(W.title(_status, 34, W.SAND))
+
+	_pick_row = HBoxContainer.new()
+	_pick_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_pick_row.add_theme_constant_override(&"separation", 22)
+	box.add_child(_pick_row)
+	for slot in 3:
+		var button := Button.new()
+		button.text = "PICK"
+		button.custom_minimum_size = Vector2(150, 90)
+		W.button(button, W.HAZARD.darkened(0.35), 30)
+		button.pressed.connect(func() -> void: pick(slot))
+		_pick_row.add_child(button)
+
+	_stake_row = HBoxContainer.new()
+	_stake_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_stake_row.add_theme_constant_override(&"separation", 12)
+	box.add_child(_stake_row)
+	for i in STAKES.size():
+		var button := Button.new()
+		button.custom_minimum_size = Vector2(146, 100)
+		W.button(button, W.BLOOD if i == STAKES.size() - 1 else Color(0.2, 0.5, 0.3), 26)
+		button.pressed.connect(func() -> void: bet(i))
+		_stake_row.add_child(button)
+		_stake_buttons.append(button)
+
+	_leave_button = Button.new()
+	_leave_button.custom_minimum_size = Vector2(320, 90)
+	_leave_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	W.button(_leave_button, W.RUST, 34)
+	_leave_button.pressed.connect(leave)
+	box.add_child(_leave_button)

@@ -88,6 +88,20 @@ const EYE_MIN_ROW := 12
 ## sits in one tile (miner_cell; drawn by Miners), never in a fuel column or near a shop.
 const MINER_CHANCE := 0.12
 const MINER_MIN_ROW := 20
+## Other NPC camps work the same way, rolled after the miner (one NPC per
+## chunk at most): the lucky wheel (a free spin for ores) and the gambler (one
+## shell game for cash; deeper, once you have money from shops).
+const WHEEL_CHANCE := 0.07
+const WHEEL_MIN_ROW := 15
+const GAMBLER_CHANCE := 0.06
+const GAMBLER_MIN_ROW := 45
+## Every NPC kind with a camp: npc_cell / npc_cave / npc_at take one.
+const NPC_KINDS: Array[StringName] = [&"miner", &"wheel", &"gambler"]
+const NPC_RULES := {
+	&"miner": [MINER_CHANCE, MINER_MIN_ROW],
+	&"wheel": [WHEEL_CHANCE, WHEEL_MIN_ROW],
+	&"gambler": [GAMBLER_CHANCE, GAMBLER_MIN_ROW],
+}
 ## Shops: a crazy seller in one tile (the shop "rect", 1 x 1) of a small cave
 ## on a fuel column (so digging down a fuel column passes through them),
 ## SHOP_ROW rows into its band. None above SHOP_FIRST_ROW; below it, every band
@@ -162,7 +176,7 @@ var shops: Array[Rect2i] = []
 var _noise := FastNoiseLite.new()
 var _seed := 0
 var _chunks: Dictionary = {}  # Vector2i chunk -> true, for generated (not pruned) chunks
-var _features: Dictionary = {}  # Vector2i chunk -> {eye, eye_cave, miner, miner_cave} (_features_of)
+var _features: Dictionary = {}  # Vector2i chunk -> {eye, eye_cave, <npc kind>, <npc kind>_cave} (_features_of)
 var _shop_caves: Dictionary = {}  # shop Rect2i -> Array[Vector2i] cave cells
 var _pruned_to := 0     # first row not pruned yet (a chunk boundary); nothing above it generates
 var _bottom_row := 0    # first row below every generated chunk
@@ -372,7 +386,12 @@ func depth_at(global_pos: Vector2) -> int:
 ## (Pile Driver) or sawing along (Chainsaw Wheels) can't break it.
 func is_npc_floor(cell: Vector2i) -> bool:
 	var above := cell + Vector2i.UP
-	return _shop_rect_for(above).has_point(above) or miner_cell(chunk_of(above)) == above
+	if _shop_rect_for(above).has_point(above):
+		return true
+	for kind: StringName in NPC_KINDS:
+		if npc_cell(chunk_of(above), kind) == above:
+			return true
+	return false
 
 
 ## Index in `shops` of the shop whose seller stands in cell, or -1.
@@ -505,9 +524,11 @@ func _generate_chunk(chunk: Vector2i) -> void:
 	if features.eye != NO_CELL:
 		_carve_cave(features.eye_cave, features.eye + Vector2i.UP)
 		set_cell(features.eye, 0, tile_of(features.eye, Block.EYE))
-	if features.miner != NO_CELL:
-		_carve_cave(features.miner_cave, features.miner)
-		set_cell(features.miner + Vector2i.DOWN, 0, tile_of(features.miner + Vector2i.DOWN, Block.BEDROCK))  # is_npc_floor
+	for kind: StringName in NPC_KINDS:
+		var npc: Vector2i = features[kind]
+		if npc != NO_CELL:
+			_carve_cave(features[String(kind) + "_cave"], npc)
+			set_cell(npc + Vector2i.DOWN, 0, tile_of(npc + Vector2i.DOWN, Block.BEDROCK))  # is_npc_floor
 	_bottom_row = maxi(_bottom_row, origin.y + CHUNK_SIZE)
 	_min_chunk_x = mini(_min_chunk_x, chunk.x)
 	_max_chunk_x = maxi(_max_chunk_x, chunk.x)
@@ -516,20 +537,35 @@ func _generate_chunk(chunk: Vector2i) -> void:
 	chunk_generated.emit(chunk)
 
 
+## The tile an NPC of `kind` (NPC_KINDS) stands in, in a chunk, or NO_CELL.
+func npc_cell(chunk: Vector2i, kind: StringName) -> Vector2i:
+	return _features_of(chunk)[kind]
+
+
+## The open cells of a chunk's NPC cave of `kind` (empty: none).
+func npc_cave(chunk: Vector2i, kind: StringName) -> Array[Vector2i]:
+	return _features_of(chunk)[String(kind) + "_cave"]
+
+
+## The NPC tile of `kind` if `cell` is one, else NO_CELL.
+func npc_at(cell: Vector2i, kind: StringName) -> Vector2i:
+	var npc := npc_cell(chunk_of(cell), kind)
+	return npc if npc == cell else NO_CELL
+
+
 ## The tile the old miner sits in, in a chunk, or NO_CELL.
 func miner_cell(chunk: Vector2i) -> Vector2i:
-	return _features_of(chunk).miner
+	return npc_cell(chunk, &"miner")
 
 
 ## The open cells of a chunk's miner cave (empty: none).
 func miner_cave(chunk: Vector2i) -> Array[Vector2i]:
-	return _features_of(chunk).miner_cave
+	return npc_cave(chunk, &"miner")
 
 
 ## The miner tile if `cell` is one, else NO_CELL.
 func miner_at(cell: Vector2i) -> Vector2i:
-	var miner := miner_cell(chunk_of(cell))
-	return miner if miner == cell else NO_CELL
+	return npc_at(cell, &"miner")
 
 
 ## The open cells of a chunk's eye totem cave (empty: none).
@@ -593,12 +629,17 @@ func _carve_cave(cave: Array[Vector2i], anchor: Vector2i) -> void:
 
 
 ## A chunk's eye totem and miner camp (each fully inside it, caves included):
-## {eye: base stone or NO_CELL, eye_cave, miner: tile or NO_CELL, miner_cave}.
+## {eye: base stone or NO_CELL, eye_cave, and for each NPC kind <kind>: tile
+## or NO_CELL, <kind>_cave}. A chunk without an eye rolls once for an NPC:
+## miner, else wheel, else gambler (NPC_RULES chances, stacked).
 func _features_of(chunk: Vector2i) -> Dictionary:
 	if _features.has(chunk):
 		return _features[chunk]
 	var none: Array[Vector2i] = []
-	var result := {"eye": NO_CELL, "eye_cave": none, "miner": NO_CELL, "miner_cave": none}
+	var result := {"eye": NO_CELL, "eye_cave": none}
+	for kind: StringName in NPC_KINDS:
+		result[kind] = NO_CELL
+		result[String(kind) + "_cave"] = none
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([_seed, &"eye", chunk.x, chunk.y])
 	if rng.randf() < EYE_CHANCE:
@@ -611,13 +652,21 @@ func _features_of(chunk: Vector2i) -> Dictionary:
 				break
 	if result.eye == NO_CELL:
 		rng.seed = hash([_seed, &"miner", chunk.x, chunk.y])
-		if rng.randf() < MINER_CHANCE:
+		var roll := rng.randf()
+		var kind := &""
+		var below := 0.0
+		for npc: StringName in NPC_KINDS:
+			below += NPC_RULES[npc][0]
+			if roll < below:
+				kind = npc
+				break
+		if kind != &"":
 			for attempt in FEATURE_TRIES:
 				var anchor := _feature_anchor(chunk, rng)
 				var cave := _cave_shape(anchor, rng)
-				if anchor.y >= MINER_MIN_ROW and _cave_fits(cave, anchor, chunk):
-					result.miner = anchor
-					result.miner_cave = cave
+				if anchor.y >= NPC_RULES[kind][1] and _cave_fits(cave, anchor, chunk):
+					result[kind] = anchor
+					result[String(kind) + "_cave"] = cave
 					break
 	_features[chunk] = result
 	return result
