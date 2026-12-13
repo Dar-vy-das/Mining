@@ -6,6 +6,8 @@ extends Node2D
 ## - Trader's Compass (shop_compass): the nearest seller (pink).
 ## - Relic Dowser (relic_compass): the nearest relic block (its rarity colour).
 ## - Gold Sniffer (gold_finder): the nearest gold ore block generated so far (gold).
+## - Gas Radar (station_radar, fuel machines): the nearest open gas station
+##   within that many blocks (orange).
 ## - Gold Spotter (gold_spotter, machines without fuel): while flying, gold ore
 ##   within that many blocks glows through the rock.
 ## Targets are looked up every RETARGET seconds; an arrow hides once its
@@ -19,10 +21,13 @@ const SIZE := 16.0
 const ARRIVED := Terrain.BLOCK_SIZE * 1.2
 const SHOP_COLOR := Color(1.0, 0.3, 0.65)
 const GOLD_COLOR := Color(1.0, 0.82, 0.2)
+const STATION_COLOR := Color(1.0, 0.45, 0.1)
 
 var _terrain: Terrain
 var _player: Player
 var _artifacts: ArtifactManager
+## Gas stations, for the Gas Radar (set by Game; null: no radar).
+var stations: GasStations
 var _timer := 0.0
 var _time := 0.0
 ## [{at: world position, color}] the arrows point at.
@@ -35,7 +40,7 @@ func setup(terrain: Terrain, player: Player, artifacts: ArtifactManager) -> void
 	_artifacts = artifacts
 
 
-## Where each arrow points now: {"shop" / "relic" / "gold": world position}.
+## Where each arrow points now: {"shop" / "relic" / "gold" / "station": world position}.
 func targets() -> Dictionary:
 	_retarget()
 	var result := {}
@@ -82,6 +87,30 @@ func _retarget() -> void:
 		var gold := _terrain.nearest_block_below(cell, Terrain.Block.GOLD)
 		if gold != Terrain.NO_CELL:
 			_targets.append({"kind": "gold", "at": _terrain.cell_center(gold), "color": GOLD_COLOR})
+	var station := nearest_station(cell, int(stats.get_value(&"station_radar")))
+	if station != Terrain.NO_CELL:
+		_targets.append({"kind": "station", "at": _terrain.cell_center(station), "color": STATION_COLOR})
+
+
+## Gas Radar: the nearest gas station still open, at or below `cell`'s row
+## and within `reach` blocks, or NO_CELL.
+func nearest_station(cell: Vector2i, reach: int) -> Vector2i:
+	if reach <= 0 or stations == null or not stations.enabled:
+		return Terrain.NO_CELL
+	var best := Terrain.NO_CELL
+	var best_distance := INF
+	var from := Terrain.chunk_of(cell - Vector2i(reach, 0))
+	var to := Terrain.chunk_of(cell + Vector2i(reach, reach))
+	for cy in range(from.y, to.y + 1):
+		for cx in range(from.x, to.x + 1):
+			var npc := _terrain.npc_cell(Vector2i(cx, cy), &"station")
+			if npc == Terrain.NO_CELL or npc.y < cell.y or not stations.is_open(npc):
+				continue
+			var distance := Vector2(npc - cell).length()
+			if distance <= reach and distance < best_distance:
+				best_distance = distance
+				best = npc
+	return best
 
 
 ## Gold Spotter: gold ore cells within gold_spotter blocks, while flying.

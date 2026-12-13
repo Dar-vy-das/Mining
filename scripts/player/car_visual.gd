@@ -25,7 +25,6 @@ var drill_reach := 0
 var drill_width := 0
 var springs := false
 var pogo_charge := 0  # Pogo Stomp tier of the fall so far (0-3): the springs glow
-var ejector_seats := 0  # Ejector Seat: one rocket seat per ejection left
 var flamethrower := false
 var turbos := false
 var rotor := false   # Helicopter Wings
@@ -134,8 +133,6 @@ func _draw() -> void:
 		_draw_pile_driver()
 	if rotor:
 		_draw_rotor()
-	for i in mini(ejector_seats, 2):
-		_draw_ejector_seat(-38.0 - i * 9.0)
 	if turbos:
 		_draw_turbos()
 	_draw_drill()
@@ -261,20 +258,6 @@ func _draw_pile_driver() -> void:
 	draw_rect(Rect2(-2, 8, 4, 10 + pump), W.CHROME)
 	draw_rect(Rect2(-7, 18 + pump, 14, 8), Color(0.15, 0.15, 0.15))
 	W.hazard_stripes(self, Rect2(-6, 19 + pump, 12, 6), 4.0)
-
-
-## Ejector Seat: a red rocket seat strapped to the back at x, nozzle down.
-func _draw_ejector_seat(x: float) -> void:
-	_poly([Vector2(x, -36), Vector2(x + 6, -36), Vector2(x + 6, -12), Vector2(x, -12)], Color(0.75, 0.12, 0.1))
-	_poly([Vector2(x - 2, -14), Vector2(x + 8, -14), Vector2(x + 8, -10), Vector2(x - 2, -10)], ARMOR_DARK)
-	# Yellow-black pull handle above the headrest.
-	draw_line(_p(x + 1, -36), _p(x + 1, -41), W.HAZARD, 2.0)
-	draw_line(_p(x + 5, -36), _p(x + 5, -41), W.HAZARD, 2.0)
-	draw_line(_p(x + 1, -41), _p(x + 5, -41), W.HAZARD, 2.0)
-	# Rocket nozzle with a pilot flame.
-	_poly([Vector2(x, -10), Vector2(x + 6, -10), Vector2(x + 5, -6), Vector2(x + 1, -6)], W.CHROME.darkened(0.3))
-	var nozzle := _p(x + 3, -6)
-	draw_circle(nozzle + Vector2(0, 2), 1.5 + 0.8 * absf(sin(_time * 17.0 + x)), W.BLAZE)
 
 
 ## Helicopter Wings: a mast on the cab roof with two spinning rotor blades

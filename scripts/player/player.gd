@@ -12,8 +12,6 @@ signal drilled
 signal hull_changed(hull: float, max_hull: float)
 signal fuel_changed(fuel: float, max_fuel: float)
 signal died(reason: String)
-## The Ejector Seat saved the car from `reason` (it lives on).
-signal ejected(reason: String)
 ## Battering Ram hit the wall at `cell`.
 signal rammed(cell: Vector2i)
 ## Gold Odometer: a gold nugget falls at `at` (world).
@@ -92,7 +90,6 @@ var stats := StatBlock.new({
 	&"fall_absorb": 0.0,   # fall damage taken off every landing (Shock Absorbers part)
 	&"drill_reach": 0.0,   # extra blocks drilled behind the target (Long Drill part)
 	&"drill_width": 0.0,   # extra blocks drilled on each side of the target (Wide Drill part)
-	&"extra_life": 0.0,    # deaths the car survives once each (Ejector Seat part)
 	&"bedrock_drill": 0.0, # 1+: bedrock can be dug (Bedrock Breaker part, Terrain.BEDROCK_DRILL_HEALTH)
 	&"rotor_saw": 0.0,     # 1+: while flying, blocks beside and above take drill damage, free (Rotor Saw part)
 	&"fly_side_dig": 0.0,  # 1+: while flying, drill sideways into walls (Gyro Bore relic)
@@ -108,6 +105,7 @@ var stats := StatBlock.new({
 	# Basic machine: double_gold 0.5, raised by the Gold Sieve part. Unset = 0.
 	&"shop_compass": 0.0,  # 1+: an arrow points to the nearest shop (Trader's Compass part)
 	&"relic_compass": 0.0, # 1+: an arrow points to the nearest relic block (Relic Dowser part)
+	&"station_radar": 0.0, # blocks: an arrow points to the nearest gas station that close (Gas Radar part)
 	&"gold_finder": 0.0,   # 1+: an arrow points to the nearest gold ore below (Gold Sniffer part)
 	&"magnet_range": 0.0,  # blocks around the car dropped ore / gems fly in from (Magnet part)
 	&"pogo_stomp": 0.0,    # 1+: long landings stomp the ground and hop back up, no fall damage (Pogo Stomp part)
@@ -153,8 +151,6 @@ var machine: MachineData
 ## False for machines that don't run on fuel: no drain, no refuelling.
 var uses_fuel := true
 var hull := 0.0
-## Deaths the Ejector Seat has already saved the car from.
-var ejections := 0
 var _flying := false
 var _saw_timer := 0.0
 var _rotor_timer := 0.0
@@ -276,11 +272,6 @@ func _fit(stat: StringName, add: float, mult: float, source: StringName) -> void
 	add_fuel(max_fuel() - fuel_before)
 
 
-## Ejections the Ejector Seat has left.
-func ejections_left() -> int:
-	return maxi(0, int(stats.get_value(&"extra_life")) - ejections)
-
-
 func heal(amount: float) -> void:
 	if is_dead:
 		return
@@ -295,20 +286,9 @@ func add_fuel(amount: float) -> void:
 	fuel_changed.emit(fuel, max_fuel())
 
 
-## Ends the car, unless the Ejector Seat has an ejection left (and the death
-## isn't `forced` - the worm and the Die cheat are): then it lives on with
-## half its hull and fuel.
-func die(reason: String, forced := false) -> void:
+## Ends the car.
+func die(reason: String) -> void:
 	if is_dead:
-		return
-	if not forced and ejections_left() > 0:
-		ejections += 1
-		hull = maxf(hull, max_hull() * 0.5)
-		hull_changed.emit(hull, max_hull())
-		if uses_fuel:
-			fuel = maxf(fuel, max_fuel() * 0.5)
-			fuel_changed.emit(fuel, max_fuel())
-		ejected.emit(reason)
 		return
 	is_dead = true
 	velocity = Vector2.ZERO
@@ -378,7 +358,6 @@ func _physics_process(delta: float) -> void:
 	_visual.drill_width = int(stats.get_value(&"drill_width"))
 	_visual.springs = stats.get_value(&"pogo_stomp") > 0.0
 	_visual.pogo_charge = pogo_charge()
-	_visual.ejector_seats = ejections_left()
 	_visual.flamethrower = Run.upgrade_level(&"flamethrower_drill") > 0
 	_visual.turbos = Run.upgrade_level(&"turbo_drill") > 0
 	_visual.rotor = fly_speed > 0.0

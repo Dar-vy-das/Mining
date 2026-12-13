@@ -209,7 +209,7 @@ func _ready() -> void:
 				worst = "x%d y%d blocked (%d)" % [x, y, block]
 				break
 	_check(columns >= 5 and worst == "", "clear columns have no caves or bedrock down to %d m (%d columns) %s" % [GUARANTEED_ROWS, columns, worst])
-	_check(stray_fuel == 0, "no fuel caches in the ground (fuel comes from gas stations and shop pumps)")
+	_check(stray_fuel == 0, "no fuel caches in the ground (fuel comes from gas stations)")
 	var tough_cell := Vector2i(-300, 300)
 	terrain.ensure_cell(tough_cell)
 	terrain.set_block(tough_cell, Terrain.Block.OBSIDIAN)
@@ -645,7 +645,7 @@ func _ready() -> void:
 		player.stats.remove_source(data.source())
 		artifacts.owned.erase(data)
 	# --- Lucky wheel and gambler: camps like the miner's ---
-	var npc_found := {&"wheel": [], &"gambler": [], &"station": []}
+	var npc_found := {&"wheel": [], &"gambler": [], &"station": [], &"repair": []}
 	var npcs_ok := true
 	for cy in range(0, 45):
 		for cx: int in strip_chunks:
@@ -748,7 +748,7 @@ func _ready() -> void:
 	gambler_screen.leave()
 	await _frames(5)
 	_check(shuffled and Run.money == 0 and cash_in > 0, "he shows the nugget and shuffles; a wrong can loses the stake (all in: $%d -> $0)" % cash_in)
-	# Gas station: land at the pump to fill up (paid per unit); it stays.
+	# Gas station: land at the pump to fill up (paid per unit); it closes after a fill-up.
 	var station_screen: StationScreen = game.get_node("StationScreen")
 	var stations: GasStations = game.get_node("Stations")
 	_check(npc_found[&"station"].size() >= 4, "gas stations are common (%d in the strip)" % npc_found[&"station"].size())
@@ -760,22 +760,57 @@ func _ready() -> void:
 	player.global_position = terrain.cell_center(station)
 	player.velocity = Vector2.ZERO
 	await _frames(30)
+	var idle_open := station_screen.is_open()
+	await get_tree().create_timer(StationScreen.INPUT_DELAY + 0.1, true).timeout
+	station_screen.leave()
+	player.global_position = terrain.cell_center(station_aside)
+	await _frames(20)
+	player.global_position = terrain.cell_center(station)
+	await _frames(30)
 	var station_open := station_screen.is_open() and get_tree().paused
+	_check(idle_open and station_open and not stations.is_gone(station), "driving on without a fill-up, the station stays: it opens again on coming back")
 	var station_deal := station_screen.deal()
 	await get_tree().create_timer(StationScreen.INPUT_DELAY + 0.1, true).timeout
 	station_screen.fill()
 	await _frames(5)
 	_check(station_open and is_equal_approx(player.fuel, player.max_fuel()) and Run.money == 1000 - station_deal.cost and station_deal.cost > 0 and not station_screen.is_open(),
 			"landing at a gas station's pump fills the tank for $%d" % station_deal.cost)
+	var station_used := stations.is_used(station) and not stations.is_gone(station)
 	player.global_position = terrain.cell_center(station_aside)
 	await _frames(20)
 	player.fuel = 20.0
 	player.global_position = terrain.cell_center(station)
 	await _frames(30)
-	_check(not stations.is_gone(station) and station_screen.is_open(), "the station stays: it opens again on coming back")
+	_check(station_used and stations.is_gone(station) and not station_screen.is_open(), "after a fill-up the station closes down once you drive on")
+	# Repair shop: the mechanic patches the hull for cash, then packs up.
+	var repair_screen: RepairScreen = game.get_node("RepairScreen")
+	var mechanics: Mechanics = game.get_node("Mechanics")
+	_check(npc_found[&"repair"].size() >= 2, "repair shops turn up (%d in the strip)" % npc_found[&"repair"].size())
+	var mechanic: Vector2i = npc_found[&"repair"][0]
+	var mechanic_cave := terrain.npc_cave(Terrain.chunk_of(mechanic), &"repair")
+	var mechanic_aside := Vector2i(mechanic.x + 1 if Terrain.cave_columns(mechanic_cave).has(mechanic.x + 1) else mechanic.x - 1, mechanic.y)
+	Run.money = 1000
+	player.hull = player.max_hull() - 40.0
+	player.global_position = terrain.cell_center(mechanic)
+	player.velocity = Vector2.ZERO
+	await _frames(30)
+	var repair_open := repair_screen.is_open() and get_tree().paused
+	var repair_deal := repair_screen.deal()
 	await get_tree().create_timer(StationScreen.INPUT_DELAY + 0.1, true).timeout
-	station_screen.leave()
+	repair_screen.fill()
 	await _frames(5)
+	_check(repair_open and is_equal_approx(player.hull, player.max_hull()) and repair_deal.cost == ceili(40.0 * RepairScreen.price_per_hull(mechanic.y + 1) - 0.0001)
+			and Run.money == 1000 - repair_deal.cost and not repair_screen.is_open(), "landing at the mechanic's repairs the hull to full for $%d" % repair_deal.cost)
+	player.global_position = terrain.cell_center(mechanic_aside)
+	await _frames(20)
+	_check(mechanics.is_gone(mechanic), "after a repair the mechanic packs up once you drive on")
+	Run.money = 7
+	player.hull = 10.0
+	var short_repair := RepairScreen.quote(player, 100, Run.money)
+	_check(RepairScreen.repair(player, 100) == short_repair.amount and short_repair.amount > 0.0 and player.hull < player.max_hull() and Run.money == 7 - short_repair.cost and Run.money >= 0,
+			"short of cash, he patches what your cash covers (+%d hull for $%d)" % [roundi(short_repair.amount), short_repair.cost])
+	player.hull = player.max_hull()
+	_check(RepairScreen.price_per_hull(200) > RepairScreen.price_per_hull(20), "repairs cost more deeper down")
 	player.fuel = player.max_fuel()
 	Run.money = money_saved
 	player.global_position = car_home
@@ -786,7 +821,7 @@ func _ready() -> void:
 	var rares := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_rare())
 	var legendaries := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_legendary())
 	var common_ids := commons.map(func(u: UpgradeData) -> StringName: return u.id)
-	_check(common_ids == [&"drill_power", &"hull", &"shock_absorbers", &"magnet", &"cargo_rack", &"gold_sniffer", &"ore_bit", &"rock_teeth", &"gold_burner", &"saw_teeth", &"gold_lift", &"lean_mixture", &"side_bit", &"freewheel_hub", &"gold_ballast", &"gold_plating", &"gilded_blades", &"gold_spotter", &"gold_tread"], "Basic's common parts: %s" % str(common_ids))
+	_check(common_ids == [&"drill_power", &"hull", &"shock_absorbers", &"magnet", &"cargo_rack", &"gold_sniffer", &"gas_radar", &"ore_bit", &"rock_teeth", &"gold_burner", &"saw_teeth", &"gold_lift", &"lean_mixture", &"side_bit", &"freewheel_hub", &"gold_ballast", &"gold_plating", &"gilded_blades", &"gold_spotter", &"gold_tread"], "Basic's common parts: %s" % str(common_ids))
 	var drill_path := basic_parts.filter(func(u: UpgradeData) -> bool: return u.requires == &"long_drill")
 	var drill_rarities := [0, 0, 0]
 	for u: UpgradeData in drill_path.filter(func(u: UpgradeData) -> bool: return not u.no_fuel_only):
@@ -811,8 +846,8 @@ func _ready() -> void:
 	_check(fuel_commons == 9 and no_fuel_commons == 9 and basic_parts.all(func(u: UpgradeData) -> bool: return not (u.fuel_only and u.no_fuel_only)),
 			"each fuel common has a stand-in for machines without fuel: 9 commons either way")
 	var legendary_ids := legendaries.map(func(u: UpgradeData) -> StringName: return u.id)
-	_check(rares.filter(func(u: UpgradeData) -> bool: return not u.is_legendary()).map(func(u: UpgradeData) -> StringName: return u.id) == [&"shop_compass", &"gold_sieve", &"rebound_hammer", &"deep_bore", &"gold_rush", &"skyhook_magnet", &"long_blades", &"spring_coil", &"gold_grinder", &"road_fury", &"gold_odometer"] and rares.size() == 28 and legendary_ids == [&"long_drill", &"wide_drill", &"spiked_wheels", &"ejector_seat", &"flamethrower_drill", &"turbo_drill", &"helicopter_wings", &"roof_drill", &"relic_dowser", &"bedrock_breaker", &"rotor_saw", &"fault_line", &"pogo_stomp", &"lookout_rotor", &"battering_ram", &"wide_plough", &"scrap_trailer"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1 or u.id == &"gold_sieve"),
-			"Basic has 11 rare and 17 legendary parts, one-off but the Gold Sieve")
+	_check(rares.filter(func(u: UpgradeData) -> bool: return not u.is_legendary()).map(func(u: UpgradeData) -> StringName: return u.id) == [&"shop_compass", &"gold_sieve", &"rebound_hammer", &"deep_bore", &"gold_rush", &"skyhook_magnet", &"long_blades", &"spring_coil", &"gold_grinder", &"road_fury", &"gold_odometer"] and rares.size() == 27 and legendary_ids == [&"long_drill", &"wide_drill", &"spiked_wheels", &"flamethrower_drill", &"turbo_drill", &"helicopter_wings", &"roof_drill", &"relic_dowser", &"bedrock_breaker", &"rotor_saw", &"fault_line", &"pogo_stomp", &"lookout_rotor", &"battering_ram", &"wide_plough", &"scrap_trailer"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1 or u.id == &"gold_sieve"),
+			"Basic has 11 rare and 16 legendary parts, one-off but the Gold Sieve")
 	var gold_sniffer: UpgradeData = commons.filter(func(u: UpgradeData) -> bool: return u.id == &"gold_sniffer")[0]
 	_check(gold_sniffer.max_level() == 1, "Gold Sniffer has no range to upgrade (1 level)")
 	var sieve: UpgradeData = rares.filter(func(u: UpgradeData) -> bool: return u.id == &"gold_sieve")[0]
@@ -848,7 +883,7 @@ func _ready() -> void:
 	_check(wild_rarities.size() == 3 and not legendary_elsewhere, "the wild part can be common, rare or legendary; legendaries only turn up there")
 	var drill_bit := shop.find(&"drill_power")
 	_check(shop.shop_index() == 0 and shop.price(drill_bit) == ShopScreen.BASE_PRICE, "a common part costs $%d in the first shop" % ShopScreen.BASE_PRICE)
-	_check(shop.price(shop.find(&"shop_compass")) == 105 and shop.price(shop.find(&"ejector_seat")) == 140, "rare parts cost x1.5, legendary ones x2")
+	_check(shop.price(shop.find(&"shop_compass")) == 105 and shop.price(shop.find(&"long_drill")) == 140, "rare parts cost x1.5, legendary ones x2")
 	shop.enter(777)
 	var second_price := shop.price(drill_bit)
 	shop.enter(778)
@@ -889,20 +924,21 @@ func _ready() -> void:
 	var power0 := player.stats.get_value(&"drill_power")
 	_check(shop.buy(shop.find(&"drill_power")) and is_equal_approx(player.stats.get_value(&"drill_power"), power0 + 3.0) and Run.money == cash - shop.price(drill_bit), "Drill Bit: +3 drill power for the shop's price")
 	_check(not "drill_speed" in player.stats._base, "no drill speed stat (the game is turn-based)")
-	# The shop's pump: fills the tank to full, priced per unit by depth.
+	# Fuel prices (gas stations): to full, priced per unit by depth. The shop sells no fuel.
+	_check(not "_pump" in shop and not shop.has_method(&"refuel"), "the shop has no fuel pump")
 	player.fuel = 50.0
 	var pump_cash := Run.money
 	var pump_deal := FuelPump.quote(player, Run.depth, Run.money)
-	var pumped := shop.refuel()
+	var pumped := FuelPump.fill(player, Run.depth)
 	_check(is_equal_approx(pumped, player.max_fuel() - 50.0) and is_equal_approx(player.fuel, player.max_fuel()) and Run.money == pump_cash - pump_deal.cost
 			and pump_deal.cost == ceili((player.max_fuel() - 50.0) * FuelPump.price_per_fuel(Run.depth) - 0.0001),
-			"the shop's pump fills the tank for $%d ($%.3f a unit at %d m)" % [pump_deal.cost, FuelPump.price_per_fuel(Run.depth), Run.depth])
+			"a fill-up tops the tank up for $%d ($%.3f a unit at %d m)" % [pump_deal.cost, FuelPump.price_per_fuel(Run.depth), Run.depth])
 	_check(FuelPump.price_per_fuel(200) > FuelPump.price_per_fuel(20), "fuel costs more deeper down")
 	player.fuel = 50.0
 	var short_cash := Run.money
 	Run.money = 3
 	var short_deal := FuelPump.quote(player, Run.depth, Run.money)
-	shop.refuel()
+	FuelPump.fill(player, Run.depth)
 	_check(short_deal.cost <= 3 and Run.money == 3 - short_deal.cost and player.fuel > 50.0 and player.fuel < player.max_fuel(), "short of cash, the pump sells what your cash buys")
 	Run.money = short_cash
 	player.fuel = player.max_fuel()
@@ -929,6 +965,14 @@ func _ready() -> void:
 	_check(shop_closed[0] and not terrain.shops.has(first_shop) and terrain.shop_at(first_shop.position) == -1, "stepping out of his tile, the seller packs up and leaves")
 	game._check_shop(first_shop.position)
 	await _frames(3)
+	var idle_shop := Rect2i()
+	for other_shop in terrain.shops:
+		if other_shop != first_shop:
+			idle_shop = other_shop
+	game._in_shop = idle_shop
+	shop.used_visit = false  # landed, sold nothing, bought nothing
+	game._check_shop(Vector2i(0, -1000))
+	_check(idle_shop.has_area() and terrain.shops.has(idle_shop) and game._in_shop == game.NO_SHOP, "after an idle visit (nothing sold or bought) the seller stays")
 	_check(not shop.is_open() and terrain.nearest_shop(first_shop.position + Vector2i.UP) != first_shop, "his tile doesn't open again, and the Trader's Compass forgets him")
 	var other_machine := MachineData.new()
 	other_machine.id = &"other"
@@ -981,17 +1025,27 @@ func _ready() -> void:
 	_check(far_gold == Terrain.NO_CELL or Vector2(far_gold - at_cell).length() > 3.0, "... and has no range limit (nearest below now %s)" % str(far_gold - at_cell))
 	terrain.set_block(gold_above, was_above)
 	player.stats.remove_source(&"test_compass")
+	# Gas Radar: the nearest open gas station below, within its range.
+	var radar_station := Terrain.NO_CELL
+	for radar_found: Vector2i in npc_found[&"station"]:
+		if stations.is_open(radar_found):
+			radar_station = radar_found
+			break
+	var radar_from := radar_station + Vector2i(0, -3)
+	var radar_near := compass.nearest_station(radar_from, 15)
+	_check(radar_station != Terrain.NO_CELL and compass.nearest_station(radar_from, 0) == Terrain.NO_CELL and radar_near != Terrain.NO_CELL
+			and Vector2(radar_near - radar_from).length() <= 3.01 and radar_near.y >= radar_from.y, "Gas Radar: finds the nearest open gas station below within range")
+	_check(compass.nearest_station(radar_station + Vector2i(0, 1), 15) != radar_station, "... never one above the car")
+	stations.enabled = false
+	_check(compass.nearest_station(radar_from, 15) == Terrain.NO_CELL, "... and none for machines without fuel")
+	stations.enabled = true
+	var radar := shop.find(&"gas_radar")
+	_check(radar.rarity == UpgradeData.Rarity.COMMON and radar.max_level() == 5 and radar.fuel_only and is_equal_approx(radar.add, 15.0), "Gas Radar: common, 5 levels of +15 blocks, fuel machines only")
 	var no_worm_parts := basic_parts.all(func(u: UpgradeData) -> bool: return not String(u.stat).contains("worm") and u.stat != &"move_speed")
 	_check(no_worm_parts and not "stall_every" in worm, "no part affects the worm or driving speed")
 	var rolled_rare: Array = shop._roll(1)[1]
 	_check(rolled_rare.size() == 1 and not (rolled_rare[0] as UpgradeData).id in [&"long_drill", &"wide_drill"] or rolled_rare.is_empty(), "fitted rare parts aren't stocked again")
 	# Legendary parts.
-	shop.buy(shop.find(&"ejector_seat"))
-	var hull_full := player.max_hull()
-	player.hull = 5.0
-	player.die("Fell too far")
-	_check(not player.is_dead and player.hull >= hull_full * 0.5 and player.ejections_left() == 0, "Ejector Seat: survive a crash with half the hull")
-	player.ejections = 0
 	var stone := down + Vector2i.DOWN * 3
 	terrain.set_block(stone, Terrain.Block.STONE)
 	var stone_damage := player.drill_damage(stone)
@@ -1446,7 +1500,6 @@ func _ready() -> void:
 	for part in rares:
 		player.stats.remove_source(StringName("upgrade_" + part.id))
 		Run.upgrades.erase(part.id)
-	player.ejections = 0
 	await _frames(10)
 
 	# --- Dev console & cheats (debug builds) ---
@@ -1566,13 +1619,12 @@ func _ready() -> void:
 	worm.step_toward(here)
 	_check(worm.head.x == here.x, "with no x gap it stays in the player's column")
 	_check(not terrain.has_block(worm.head) and not terrain.has_block(worm.head + Vector2i(Worm.HEAD_RADIUS, 0)), "the worm eats a %d-wide hole" % Worm.HEAD_SIZE)
-	player.stats.add_modifier(&"extra_life", 1.0, 0.0, &"test_seat")  # the worm ignores the Ejector Seat
 	var steps := 0
 	while not worm.has_caught(here) and steps < 500:
 		worm.step_toward(here)
 		steps += 1
 	await _frames(3)
-	_check(player.is_dead and Run.is_over, "the worm eats the player (an Ejector Seat doesn't save it)")
+	_check(player.is_dead and Run.is_over, "the worm eats the player")
 	_check(Run.end_reason.contains("worm"), "end reason mentions the worm")
 	await _frames(2)
 	_check(game_over.visible and get_tree().paused, "game over screen shown and game paused")

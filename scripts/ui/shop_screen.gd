@@ -42,7 +42,7 @@ const SLOGANS: Array[String] = [
 	"PRICES SO LOW I'M LOSING MY MIND!",
 	"BUY NOW! THE WORM IS RIGHT BEHIND YOU!",
 	"ALL PARTS TESTED! ONCE! BY ME!",
-	"MORE SPIKES! MORE FUEL! MORE EVERYTHING!",
+	"MORE SPIKES! MORE SCRAP! MORE EVERYTHING!",
 ]
 
 var player: Player
@@ -65,12 +65,13 @@ var _sale: Array[Dictionary] = []
 var _showing_sale := false
 var _money: Label
 var _leave: Button
-## The seller's fuel pump: fill the tank up (FuelPump prices).
-var _pump: Button
 var _title: Label
 var _slogan: Label
 var _time := 0.0
 var _strips: Array[Control] = []
+## Whether this visit sold cargo or bought a part (the seller only packs up
+## and leaves after a visit that did; an idle visit leaves him there).
+var used_visit := false
 
 
 func _ready() -> void:
@@ -186,6 +187,7 @@ func open(stock_seed: int = randi()) -> void:
 		return
 	enter(stock_seed)
 	_sale = sell_all()
+	used_visit = not _sale.is_empty()
 	_showing_sale = not _sale.is_empty()
 	visible = true
 	get_tree().paused = true
@@ -236,6 +238,7 @@ func buy(data: UpgradeData) -> bool:
 	if not _can_fit(data) or not Run.spend_money(price(data)):
 		return false
 	Run.upgrades[data.id] = Run.upgrade_level(data.id) + 1
+	used_visit = true
 	player.apply_upgrade(data, 1.0 + (FOIL_BOOST if data == _foiled else 0.0))
 	var rolled: Array = _stocks.get(_seed, [[], [], null, null])
 	if data == rolled[3]:
@@ -260,26 +263,8 @@ func find(id: StringName) -> UpgradeData:
 	return null
 
 
-## The pump: fills the tank (as far as the cash goes). Returns the fuel added.
-func refuel() -> float:
-	var added := FuelPump.fill(player, Run.depth)
-	if visible:
-		_refresh()
-	return added
-
-
 func _refresh() -> void:
 	_money.text = "$%d" % Run.money
-	_pump.visible = player != null and player.uses_fuel
-	if _pump.visible:
-		var deal := FuelPump.quote(player, Run.depth, Run.money)
-		if player.fuel >= player.max_fuel() - 0.01:
-			_pump.text = "PUMP  ·  TANK IS FULL"
-		elif deal.amount <= 0.0:
-			_pump.text = "PUMP  ·  NO CASH, NO GAS"
-		else:
-			_pump.text = "PUMP  ·  FILL UP +%d FUEL  $%d" % [roundi(deal.amount), deal.cost]
-		_pump.disabled = deal.amount <= 0.0
 	for child in _rows.get_children():
 		_rows.remove_child(child)
 		child.queue_free()
@@ -354,8 +339,6 @@ func _header(text: String, color: Color) -> void:
 
 func _set_enabled(enabled: bool) -> void:
 	_leave.disabled = not enabled
-	if not enabled:
-		_pump.disabled = true
 	for row in _rows.get_children():
 		if not row.has_meta(&"buy"):
 			continue
@@ -503,12 +486,6 @@ func _build() -> void:
 	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_rows.add_theme_constant_override(&"separation", 10)
 	box.add_child(_rows)
-
-	_pump = Button.new()
-	_pump.custom_minimum_size = Vector2(0, 70)
-	W.button(_pump, W.FIRE.darkened(0.35), 28)
-	_pump.pressed.connect(refuel)
-	box.add_child(_pump)
 
 	_leave = Button.new()
 	_leave.text = "GET OUT"

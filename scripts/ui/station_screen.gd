@@ -1,27 +1,35 @@
 class_name StationScreen
 extends CanvasLayer
 ## The gas station's pump: pauses the game and offers a fill-up to a full
-## tank, priced per unit of fuel by depth (FuelPump). Stations stay: every
-## time you land at the pump it opens again.
+## tank, priced per unit of fuel by depth (FuelPump). A station closes down
+## after a fill-up (you step out, it's gone); leave without filling and it
+## stays for later. Loud on purpose: a flashing, wobbling title between
+## hazard stripes and an attendant yelling at you.
+## RepairScreen is the same screen for the mechanic (hull for cash).
 
-## The tank was filled with `amount` fuel for `cost` money (0, 0: left without).
+## The deal was bought: `amount` (fuel / hull) for `cost` money (0, 0: left without).
 signal finished(amount: float, cost: int)
 
 const INPUT_DELAY := 0.3
 const W := preload("res://scripts/ui/wasteland.gd")
 const LINES: Array[String] = [
-	"\"Fill 'er up? Cash only, no credit, no questions.\"",
-	"\"Last pump for miles. Prices are what they are.\"",
-	"\"Best juice in the deep. Mostly not water.\"",
+	"\"FILL 'ER UP! CASH ONLY! NO CREDIT! NO QUESTIONS!\"",
+	"\"LAST PUMP FOR MILES!! PRICES ARE WHAT THEY ARE!!\"",
+	"\"BEST JUICE IN THE DEEP! MOSTLY NOT WATER! MOSTLY!\"",
+	"\"HIGH OCTANE! HIGHER PRICES! HIGHEST VIBES!\"",
+	"\"I SNIFF IT SO YOU DON'T HAVE TO! FILL UP!\"",
 ]
 
 var _player: Player
 var _depth := 0
+var _time := 0.0
+var _title: Label
 var _line: Label
 var _tank: Label
 var _price: Label
 var _fill: Button
 var _leave: Button
+var _strips: Array[Control] = []
 
 
 func _ready() -> void:
@@ -34,7 +42,8 @@ func _ready() -> void:
 func open(player: Player, depth: int, line_seed: int) -> void:
 	_player = player
 	_depth = depth
-	_line.text = LINES[posmod(line_seed, LINES.size())]
+	var lines := _lines()
+	_line.text = lines[posmod(line_seed, lines.size())]
 	_refresh()
 	visible = true
 	get_tree().paused = true
@@ -53,12 +62,12 @@ func deal() -> Dictionary:
 	return FuelPump.quote(_player, _depth, Run.money)
 
 
-## Buys the fill-up and closes.
+## Buys the deal and closes.
 func fill() -> void:
 	if not visible:
 		return
 	var cost := Run.money
-	var amount := FuelPump.fill(_player, _depth)
+	var amount := _buy()
 	cost -= Run.money
 	_close(amount, cost)
 
@@ -80,6 +89,24 @@ func _close(amount: float, cost: int) -> void:
 	finished.emit(amount, cost)
 
 
+# --- What the screen sells (RepairScreen overrides these) ---
+
+func _buy() -> float:
+	return FuelPump.fill(_player, _depth)
+
+
+func _lines() -> Array[String]:
+	return LINES
+
+
+func _title_text() -> String:
+	return "GAS! GAS! GAS!"
+
+
+func _title_colors() -> Array[Color]:
+	return [W.FIRE, W.BLAZE, W.NEON, Color(1, 0.95, 0.3)]
+
+
 func _refresh() -> void:
 	var offer := deal()
 	_tank.text = "TANK  %d / %d" % [roundi(_player.fuel), roundi(_player.max_fuel())]
@@ -94,6 +121,20 @@ func _refresh() -> void:
 	_fill.disabled = offer.amount <= 0.0
 
 
+func _process(delta: float) -> void:
+	if not visible:
+		return
+	_time += delta
+	# The title flashes through its colours, wobbles and throbs.
+	var colors := _title_colors()
+	_title.add_theme_color_override(&"font_color", colors[int(_time * 6.0) % colors.size()])
+	_title.pivot_offset = _title.size / 2.0
+	_title.rotation = sin(_time * 7.0) * 0.05
+	_title.scale = Vector2.ONE * (1.0 + 0.06 * absf(sin(_time * 5.0)))
+	for strip in _strips:
+		strip.queue_redraw()
+
+
 func _build() -> void:
 	var dim := ColorRect.new()
 	dim.color = Color(0.05, 0.03, 0.02, 0.88)
@@ -103,7 +144,7 @@ func _build() -> void:
 	var anchor := ScreenAnchor.new()
 	anchor.corner = ScreenAnchor.Corner.CENTER
 	anchor.margin = Vector2.ZERO
-	anchor.size = Vector2(660, 900)
+	anchor.size = Vector2(660, 960)
 	add_child(anchor)
 
 	var box := VBoxContainer.new()
@@ -112,10 +153,11 @@ func _build() -> void:
 	box.add_theme_constant_override(&"separation", 22)
 	anchor.add_child(box)
 
-	var title := Label.new()
-	title.text = "GAS STATION"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(W.title(title, 64, W.FIRE))
+	box.add_child(_stripes(24))
+	_title = Label.new()
+	_title.text = _title_text()
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(W.title(_title, 64, _title_colors()[0]))
 	_line = Label.new()
 	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -130,7 +172,7 @@ func _build() -> void:
 	_fill = Button.new()
 	_fill.custom_minimum_size = Vector2(520, 110)
 	_fill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	W.button(_fill, W.FIRE.darkened(0.3), 34)
+	W.button(_fill, _title_colors()[0].darkened(0.3), 34)
 	_fill.pressed.connect(fill)
 	box.add_child(_fill)
 
@@ -141,3 +183,13 @@ func _build() -> void:
 	W.button(_leave, W.RUST, 34)
 	_leave.pressed.connect(leave)
 	box.add_child(_leave)
+	box.add_child(_stripes(24))
+
+
+## A strip of moving hazard stripes.
+func _stripes(height: float) -> Control:
+	var strip := Control.new()
+	strip.custom_minimum_size = Vector2(0, height)
+	strip.draw.connect(func() -> void: W.hazard_stripes(strip, Rect2(Vector2.ZERO, strip.size), 20.0, _time * 60.0))
+	_strips.append(strip)
+	return strip

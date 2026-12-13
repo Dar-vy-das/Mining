@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"gas_radar"
+display_name = "Gas Radar"
+description = "A beeping dish on the roof: an orange arrow points to the nearest gas station below, +15 blocks of range per level."
+order = 16
+color = Color(1, 0.45, 0.1, 1)
+stat = &"station_radar"
+add = 15.0
+mult = 0.0
+levels = 5
+fuel_only = true

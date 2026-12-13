@@ -71,6 +71,8 @@ var _wheel_screen: LuckyWheelScreen
 var _gambler_screen: GamblerScreen
 var _stations: GasStations
 var _station_screen: StationScreen
+var _mechanics: Mechanics
+var _repair_screen: RepairScreen
 ## Camera zoom without the All-Seeing Eye (cheats change it).
 var _base_zoom := 1.0
 var _on_eye := false
@@ -104,6 +106,10 @@ func _ready() -> void:
 	_gamblers.add_sibling(_stations)
 	_stations.setup(_terrain)
 	_stations.enabled = _player.uses_fuel
+	_mechanics = Mechanics.new()
+	_mechanics.name = "Mechanics"
+	_stations.add_sibling(_mechanics)
+	_mechanics.setup(_terrain)
 	_wheel_screen = LuckyWheelScreen.new()
 	_wheel_screen.name = "LuckyWheelScreen"
 	_miner_screen.add_sibling(_wheel_screen)
@@ -116,6 +122,10 @@ func _ready() -> void:
 	_station_screen.name = "StationScreen"
 	_miner_screen.add_sibling(_station_screen)
 	_station_screen.finished.connect(_on_refuelled)
+	_repair_screen = RepairScreen.new()
+	_repair_screen.name = "RepairScreen"
+	_station_screen.add_sibling(_repair_screen)
+	_repair_screen.finished.connect(_on_repaired)
 	_totems.setup(_terrain, _player)
 	_miner_screen.chosen.connect(_on_gift_chosen)
 
@@ -135,9 +145,9 @@ func _ready() -> void:
 		if data != null:
 			_artifacts.release_loose(data))
 	_compass.setup(_terrain, _player, _artifacts)
+	_compass.stations = _stations
 	_shop.player = _player
 	_hud.bind(_player, _worm, _artifacts)
-	_player.ejected.connect(_on_ejected)
 	_player.drilled.connect(func() -> void: spend_ticks(Ticks.DRILL_HIT))
 
 	_camera.limit_top = int(_terrain.top_y())
@@ -182,7 +192,7 @@ func _physics_process(delta: float) -> void:
 	var head_half := (Worm.HEAD_RADIUS + 0.5) * Terrain.BLOCK_SIZE
 	_drops.eat_in(Rect2(_terrain.cell_center(_worm.head) - Vector2.ONE * head_half, Vector2.ONE * head_half * 2.0))
 	if _worm.has_caught(cell) and not _player.god_mode:
-		_player.die("Eaten by the worm", true)  # nothing saves you from the worm
+		_player.die("Eaten by the worm")
 		return
 	_check_shop(cell)
 	_check_camps(cell)
@@ -206,18 +216,15 @@ func _generate_around(cell: Vector2i, view_scale: float) -> void:
 	_terrain.ensure_area(Rect2i(cell.x - side, cell.y - half.y, side * 2 + 1, half.y + ahead), GENERATE_BUDGET)
 
 
-## The Ejector Seat saved the car (from a crash or an empty tank).
-func _on_ejected(reason: String) -> void:
-	Fx.float_text(self, _player.global_position + Vector2(0, -60), "EJECTED!", Color(1, 0.72, 0.15), 44)
-	Dev.print_line("Ejector Seat saved the car from: " + reason)
-
-
-## Opens the shop once the car has landed inside a shop cave.
+## Opens the shop once the car has landed inside a shop cave. Stepping out
+## after a visit that sold or bought something, the seller packs up and
+## leaves; after an idle visit he stays (and opens again on coming back).
 func _check_shop(cell: Vector2i) -> void:
 	var shop := _terrain.shop_at(cell)
 	if shop == -1:
 		if _in_shop != NO_SHOP:
-			_terrain.close_shop(_in_shop)  # the seller packs up and leaves
+			if _shop.used_visit:
+				_terrain.close_shop(_in_shop)  # the seller packs up and leaves
 			_in_shop = NO_SHOP
 	elif _terrain.shops[shop] != _in_shop and _player.is_on_floor() and not get_tree().paused:
 		_in_shop = _terrain.shops[shop]
@@ -229,13 +236,15 @@ func _camps(kind: StringName) -> NpcCamps:
 		&"wheel": return _wheels
 		&"gambler": return _gamblers
 		&"station": return _stations
+		&"repair": return _mechanics
 	return _miners
 
 
 ## Opens an NPC's screen once the car has landed in its tile (the old
-## miner's gift, the lucky wheel's spin, the gambler's game); stepping out
-## after a visit sends the NPC away. Walking away from the gambler without a
-## bet leaves him there (opens again on coming back).
+## miner's gift, the lucky wheel's spin, the gambler's game, the gas
+## station's pump, the mechanic's repair); stepping out after a visit that
+## used them sends the NPC away. Walking away without a bet, a fill-up or a
+## repair leaves them there (opens again on coming back).
 func _check_camps(cell: Vector2i) -> void:
 	for kind: StringName in Terrain.NPC_KINDS:
 		var camps := _camps(kind)
@@ -260,6 +269,8 @@ func _check_camps(cell: Vector2i) -> void:
 				_gambler_screen.open(Run.money, hash([Run.seed, npc, &"gambler"]))
 			&"station":
 				_station_screen.open(_player, npc.y + 1, hash([Run.seed, npc]))
+			&"repair":
+				_repair_screen.open(_player, npc.y + 1, hash([Run.seed, npc, &"repair"]))
 
 
 func _open_wheel(depth: int, spin_seed: int) -> void:
@@ -279,12 +290,23 @@ func _on_wheel_finished(item: StringName, count: int) -> void:
 	Fx.float_text(self, at + Vector2(0, -30), "%d × %s!" % [count, Items.display_name(item)], _readable(Items.color(item)), 32)
 
 
-## A fill-up at a gas station (it stays for the next visit).
+## A fill-up at a gas station: it closes down once you drive on.
 func _on_refuelled(amount: float, cost: int) -> void:
 	if amount <= 0.0:
-		return
+		return  # drove on without filling: it stays
+	_stations.mark_used(_npc_visit.get(&"station", Terrain.NO_CELL))
 	var at := _player.global_position + Vector2(0, -70)
 	Fx.float_text(self, at, "+%d FUEL" % roundi(amount), Color(1, 0.75, 0.2), 34)
+	Fx.float_text(self, at + Vector2(0, -40), "-$%d" % cost, W_BLOOD, 28)
+
+
+## A repair at the mechanic's: he packs up once you drive on.
+func _on_repaired(amount: float, cost: int) -> void:
+	if amount <= 0.0:
+		return  # drove on without a repair: he stays
+	_mechanics.mark_used(_npc_visit.get(&"repair", Terrain.NO_CELL))
+	var at := _player.global_position + Vector2(0, -70)
+	Fx.float_text(self, at, "+%d HULL" % roundi(amount), Color(0.4, 1, 0.95), 34)
 	Fx.float_text(self, at + Vector2(0, -40), "-$%d" % cost, W_BLOOD, 28)
 
 
@@ -410,6 +432,7 @@ func _on_run_ended(reason: String) -> void:
 	_wheel_screen.close()
 	_gambler_screen.close()
 	_station_screen.close()
+	_repair_screen.close()
 	get_tree().paused = true
 	Profile.record_run(Run.max_depth)
 	_game_over.show_result(reason, _artifacts.owned)
@@ -476,13 +499,17 @@ func _add_cheats() -> void:
 		_npc_visit[&"station"] = Terrain.NO_CELL
 		Dev.close()
 		_station_screen.open(_player, Run.depth, randi()))
+	Dev.add_cheat(self, "Repair shop", func() -> void:
+		_npc_visit[&"repair"] = Terrain.NO_CELL
+		Dev.close()
+		_repair_screen.open(_player, Run.depth, randi()))
 	Dev.add_cheat(self, "Gambler", func() -> void:
 		_npc_visit[&"gambler"] = Terrain.NO_CELL
 		Dev.close()
 		_gambler_screen.open(Run.money, randi()))
 	Dev.add_cheat(self, "Teleport down 10 m", func() -> void: _teleport_down(10))
 	Dev.add_cheat(self, "Teleport down 50 m", func() -> void: _teleport_down(50))
-	Dev.add_cheat(self, "Die", func() -> void: _player.die("Self-destruct (cheat)", true))
+	Dev.add_cheat(self, "Die", func() -> void: _player.die("Self-destruct (cheat)"))
 
 
 func _exit_tree() -> void:

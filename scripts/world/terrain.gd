@@ -63,8 +63,8 @@ const ARTIFACT_CHANCE := 0.5
 const ARTIFACT_MIN_ROW := 8
 ## Clear columns: every CLEAR_COLUMN_SPACING columns (one is the spawn
 ## column) a column has no caves or bedrock, so you can always dig straight
-## down there. Sellers stand on them. (Fuel only comes from gas stations and
-## shop pumps: there are no fuel caches in the ground.)
+## down there. Sellers stand on them. (Fuel only comes from gas stations:
+## there are no fuel caches in the ground.)
 const CLEAR_COLUMN_SPACING := 8
 ## Sellers, miners and eye totems each stand in one tile (their anchor) of a
 ## small random cave (_cave_shape): 1..CAVE_MAX_SIDE columns to each side of
@@ -90,16 +90,20 @@ const WHEEL_CHANCE := 0.07
 const WHEEL_MIN_ROW := 15
 const GAMBLER_CHANCE := 0.06
 const GAMBLER_MIN_ROW := 45
-## Gas stations (the only fuel besides shop pumps): common, from near the top.
+## Gas stations (the only fuel): common, from near the top.
 const STATION_CHANCE := 0.2
 const STATION_MIN_ROW := 8
+## Repair shops (a mechanic patches the hull for cash), once you can get hurt.
+const REPAIR_CHANCE := 0.08
+const REPAIR_MIN_ROW := 15
 ## Every NPC kind with a camp: npc_cell / npc_cave / npc_at take one.
-const NPC_KINDS: Array[StringName] = [&"miner", &"wheel", &"gambler", &"station"]
+const NPC_KINDS: Array[StringName] = [&"miner", &"wheel", &"gambler", &"station", &"repair"]
 const NPC_RULES := {
 	&"miner": [MINER_CHANCE, MINER_MIN_ROW],
 	&"wheel": [WHEEL_CHANCE, WHEEL_MIN_ROW],
 	&"gambler": [GAMBLER_CHANCE, GAMBLER_MIN_ROW],
 	&"station": [STATION_CHANCE, STATION_MIN_ROW],
+	&"repair": [REPAIR_CHANCE, REPAIR_MIN_ROW],
 }
 ## Shops: a crazy seller in one tile (the shop "rect", 1 x 1) of a small cave
 ## on a clear column (so digging down a clear column passes through them),
@@ -630,7 +634,8 @@ func _carve_cave(cave: Array[Vector2i], anchor: Vector2i) -> void:
 ## A chunk's eye totem and miner camp (each fully inside it, caves included):
 ## {eye: base stone or NO_CELL, eye_cave, and for each NPC kind <kind>: tile
 ## or NO_CELL, <kind>_cave}. A chunk without an eye rolls once for an NPC:
-## miner, else wheel, else gambler, else gas station (NPC_RULES chances, stacked).
+## miner, else wheel, else gambler, else gas station, else repair shop
+## (NPC_RULES chances, stacked).
 func _features_of(chunk: Vector2i) -> Dictionary:
 	if _features.has(chunk):
 		return _features[chunk]
