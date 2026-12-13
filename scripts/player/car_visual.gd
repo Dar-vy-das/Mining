@@ -6,7 +6,7 @@ extends Node2D
 ## a spiked ram and spiked wheels, and a serrated drill.
 ## Fits the 64x56 collision box; the drill pokes out on the facing side.
 ## Rare shop parts show: a longer drill (drill_reach), side drills
-## (drill_width), pogo springs on the wheels.
+## (drill_width), Pogo Stomp springs on the wheels.
 
 const W := preload("res://scripts/ui/wasteland.gd")
 const ARMOR := Color(0.3, 0.27, 0.24)
@@ -31,7 +31,7 @@ var rotor := false   # Helicopter Wings
 var roof_drill := false
 var drill_up := false  # the roof drill is drilling
 var chainsaw := false  # Chainsaw Wheels
-var pile_driver := false  # Pile Driver: a ram plate between the wheels
+var pile_driver := false  # Pogo Stomp: a stomp plate between the wheels
 var rotor_saw := false  # Rotor Saw: saw discs on the rotor tips
 var carbide_tip := false  # Bedrock Breaker: a glowing violet tip on the drill
 var hammer_ready := false  # Rebound Hammer: the next hit is the strong one (the tip glows)
@@ -204,7 +204,7 @@ func _draw_carbide_tip(base_a: Vector2, base_b: Vector2, tip: Vector2) -> void:
 			draw_line(tip - out * 4.0 * t + side, tip - out * (4.0 * t + 4.0) + side * 1.3, Color(carbide.lightened(0.6), 1.0 - t), 2.0)
 
 
-## Pogo Springs: coils between the hull and each wheel, bouncing.
+## Pogo Stomp: coils between the hull and each wheel, bouncing.
 func _draw_springs() -> void:
 	var bounce := sin(_time * 10.0) * 1.5
 	for wx: float in [-18.0, 18.0]:
@@ -214,7 +214,7 @@ func _draw_springs() -> void:
 		draw_polyline(points, Color(0.3, 1, 0.95), 2.5)
 
 
-## Pile Driver: a hydraulic ram between the wheels ending in a hazard-striped plate.
+## Pogo Stomp: a hydraulic ram between the wheels ending in a hazard-striped stomp plate.
 func _draw_pile_driver() -> void:
 	var pump := absf(sin(_time * 3.0)) * 2.0
 	draw_rect(Rect2(-2, 8, 4, 10 + pump), W.CHROME)

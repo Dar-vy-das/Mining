@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"lean_mixture"
+display_name = "Lean Mixture"
+description = "-0.3 fuel per second while flying, per level."
+order = 42
+color = Color(1, 0.75, 0.2, 1)
+stat = &"fly_fuel_saving"
+add = 0.3
+mult = 0.0
+levels = 5
+requires = &"helicopter_wings"

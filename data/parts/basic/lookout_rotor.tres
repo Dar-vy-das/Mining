@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"lookout_rotor"
+display_name = "Lookout Rotor"
+description = "A spotter's perch on the rotor mast: while flying, the camera zooms out so you see further."
+order = 36
+color = Color(1, 0.72, 0.15, 1)
+rarity = 2
+stat = &"lookout"
+add = 1.0
+mult = 0.0
+levels = 1
+requires = &"helicopter_wings"

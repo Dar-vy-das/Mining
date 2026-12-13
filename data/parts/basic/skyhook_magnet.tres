@@ -4,12 +4,14 @@
 
 [resource]
 script = ExtResource("1_upgrade")
-id = &"pogo_springs"
-display_name = "Pogo Springs"
-description = "Giant springs on the wheels: no fall damage at all."
-order = 12
+id = &"skyhook_magnet"
+display_name = "Skyhook Magnet"
+description = "A magnet slung under the rotor: magnet range doubles while flying."
+order = 37
 color = Color(0.3, 1, 0.95, 1)
 rarity = 1
-stat = &"fall_damage"
-add = 0.0
-mult = -1.0
+stat = &"skyhook"
+add = 1.0
+mult = 0.0
+levels = 1
+requires = &"helicopter_wings"

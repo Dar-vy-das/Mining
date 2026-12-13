@@ -6,7 +6,7 @@
 script = ExtResource("1_upgrade")
 id = &"rotor_saw"
 display_name = "Rotor Saw"
-description = "Saw discs on the rotor tips: while flying, every block beside and above the car takes drill damage (no fuel or ticks per hit)."
+description = "Saw discs on the rotor tips: while flying, every block beside and above the car takes dig damage (no fuel or ticks per hit)."
 order = 27
 color = Color(1, 0.72, 0.15, 1)
 rarity = 2

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"pogo_stomp"
+display_name = "Pogo Stomp"
+description = "Giant springs with a stomp plate: a landing after 2+ blocks hits the ground below for dig damage +2 per block fallen (3 wide from 5 blocks, 5 wide from 9) and hops you back up. No fall damage."
+order = 35
+color = Color(1, 0.72, 0.15, 1)
+rarity = 2
+stat = &"pogo_stomp"
+add = 1.0
+mult = 0.0
+levels = 1
+requires = &"helicopter_wings"

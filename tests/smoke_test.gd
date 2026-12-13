@@ -780,18 +780,22 @@ func _ready() -> void:
 	var rares := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_rare())
 	var legendaries := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_legendary())
 	var common_ids := commons.map(func(u: UpgradeData) -> StringName: return u.id)
-	_check(common_ids == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup", &"shock_absorbers", &"magnet", &"cargo_rack", &"gold_sniffer", &"ore_bit", &"rock_teeth", &"gold_burner"], "Basic's common parts: %s" % str(common_ids))
+	_check(common_ids == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup", &"shock_absorbers", &"magnet", &"cargo_rack", &"gold_sniffer", &"ore_bit", &"rock_teeth", &"gold_burner", &"saw_teeth", &"gold_lift", &"lean_mixture"], "Basic's common parts: %s" % str(common_ids))
 	var drill_path := basic_parts.filter(func(u: UpgradeData) -> bool: return u.requires == &"long_drill")
 	var drill_rarities := [0, 0, 0]
 	for u: UpgradeData in drill_path:
 		drill_rarities[u.rarity] += 1
 	_check(drill_rarities == [3, 3, 3] and drill_path.all(func(u: UpgradeData) -> bool: return u.is_rare() or u.max_level() == 5),
 			"the drilling path (needs Long Drill): 3 legendary, 3 rare and 3 common parts (5 levels each)")
+	var fly_path := basic_parts.filter(func(u: UpgradeData) -> bool: return u.requires in [&"helicopter_wings", &"rotor_saw", &"pogo_stomp"])
+	var fly_rarities := [0, 0, 0]
+	for u: UpgradeData in fly_path:
+		fly_rarities[u.rarity] += 1
+	_check(fly_rarities == [3, 3, 3] and fly_path.all(func(u: UpgradeData) -> bool: return u.is_rare() or u.max_level() == 5),
+			"the flying path (needs Helicopter Wings): 3 legendary, 3 rare and 3 common parts")
 	var legendary_ids := legendaries.map(func(u: UpgradeData) -> StringName: return u.id)
-	_check(rares.filter(func(u: UpgradeData) -> bool: return not u.is_legendary()).map(func(u: UpgradeData) -> StringName: return u.id) == [&"pogo_springs", &"chainsaw_wheels", &"shop_compass", &"gold_sieve", &"pile_driver", &"rebound_hammer", &"deep_bore", &"gold_rush"] and rares.size() == 19 and legendary_ids == [&"long_drill", &"wide_drill", &"ejector_seat", &"flamethrower_drill", &"turbo_drill", &"helicopter_wings", &"roof_drill", &"relic_dowser", &"bedrock_breaker", &"rotor_saw", &"fault_line"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1 or u.id in [&"gold_sieve", &"pile_driver"]),
-			"Basic has 8 rare and 11 legendary parts, one-off but the Gold Sieve and Pile Driver (Long and Wide Drill legendary)")
-	var pile: UpgradeData = rares.filter(func(u: UpgradeData) -> bool: return u.id == &"pile_driver")[0]
-	_check(pile.max_level() == 5 and pile.stat == &"stomp", "Pile Driver: rare, 5 levels, damages the ground on landing")
+	_check(rares.filter(func(u: UpgradeData) -> bool: return not u.is_legendary()).map(func(u: UpgradeData) -> StringName: return u.id) == [&"chainsaw_wheels", &"shop_compass", &"gold_sieve", &"rebound_hammer", &"deep_bore", &"gold_rush", &"skyhook_magnet", &"long_blades", &"spring_coil"] and rares.size() == 22 and legendary_ids == [&"long_drill", &"wide_drill", &"ejector_seat", &"flamethrower_drill", &"turbo_drill", &"helicopter_wings", &"roof_drill", &"relic_dowser", &"bedrock_breaker", &"rotor_saw", &"fault_line", &"pogo_stomp", &"lookout_rotor"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1 or u.id == &"gold_sieve"),
+			"Basic has 9 rare and 13 legendary parts, one-off but the Gold Sieve")
 	var gold_sniffer: UpgradeData = commons.filter(func(u: UpgradeData) -> bool: return u.id == &"gold_sniffer")[0]
 	_check(gold_sniffer.max_level() == 1, "Gold Sniffer has no range to upgrade (1 level)")
 	var sieve: UpgradeData = rares.filter(func(u: UpgradeData) -> bool: return u.id == &"gold_sieve")[0]
@@ -827,7 +831,7 @@ func _ready() -> void:
 	_check(wild_rarities.size() == 3 and not legendary_elsewhere, "the wild part can be common, rare or legendary; legendaries only turn up there")
 	var drill_bit := shop.find(&"drill_power")
 	_check(shop.shop_index() == 0 and shop.price(drill_bit) == ShopScreen.BASE_PRICE, "a common part costs $%d in the first shop" % ShopScreen.BASE_PRICE)
-	_check(shop.price(shop.find(&"pogo_springs")) == 105 and shop.price(shop.find(&"ejector_seat")) == 140, "rare parts cost x1.5, legendary ones x2")
+	_check(shop.price(shop.find(&"shop_compass")) == 105 and shop.price(shop.find(&"ejector_seat")) == 140, "rare parts cost x1.5, legendary ones x2")
 	shop.enter(777)
 	var second_price := shop.price(drill_bit)
 	shop.enter(778)
@@ -920,40 +924,6 @@ func _ready() -> void:
 	player._hit(down)
 	var all_hit := player.drill_cells(down, Vector2i.DOWN).all(func(cell: Vector2i) -> bool: return terrain.damage_at(cell) > 0.0)
 	_check(all_hit, "one drill hit damages all 6 blocks")
-	shop.buy(shop.find(&"pogo_springs"))
-	_check(player.stats.get_value(&"fall_damage") <= 0.0, "Pogo Springs: no fall damage")
-	# A long fall bounces the car a little; the Pile Driver hammers the floor.
-	var before_shafts := player.global_position
-	var shaft_top := terrain.cell_at(player.global_position) + Vector2i(0, 12)
-	terrain.ensure_area(Rect2i(shaft_top - Vector2i(3, 2), Vector2i(7, 24)))
-	var bounces := [0]
-	player.bounced.connect(func() -> void: bounces[0] += 1)
-	for drop in 2:
-		var top := shaft_top + Vector2i(0, drop * 8)
-		for y in range(-1, 7):
-			for dx in range(-2, 3):
-				var cell := top + Vector2i(dx, y)
-				terrain.set_block(cell, Terrain.Block.STONE if y == 6 or y == -1 or absi(dx) == 2 else -1)
-		if drop == 1:
-			player.stats.add_modifier(&"stomp", 5.0, 0.0, &"test_stomp")
-		# Rest on a trapdoor at the top, then open it.
-		for dx in range(-1, 2):
-			terrain.set_block(top + Vector2i(dx, 1), Terrain.Block.STONE)
-		await _frames(2)  # tile collision updates at the end of a frame
-		player.global_position = terrain.cell_center(top)
-		player.velocity = Vector2.ZERO
-		await _frames(20)
-		for dx in range(-1, 2):
-			terrain.set_block(top + Vector2i(dx, 1), -1)
-		await _frames(60)
-		if drop == 0:
-			_check(bounces[0] >= 1 and terrain.get_block(top + Vector2i(0, 6)) == Terrain.Block.STONE, "Pogo Springs: a 5-block fall bounces the car up a little (no Pile Driver: the floor holds)")
-		else:
-			_check(terrain.get_block(top + Vector2i(0, 6)) == -1, "Pile Driver 5: landing after 5 blocks hits the stone under it for 25 and breaks it")
-	player.stats.remove_source(&"test_stomp")
-	player.global_position = before_shafts
-	player.velocity = Vector2.ZERO
-	await _frames(40)
 	# Compass parts: arrows to the nearest shop, relic and gold ore.
 	var compass: Compass = game.get_node("Compass")
 	_check(compass.targets().is_empty(), "no compass arrows without the parts")
@@ -986,7 +956,7 @@ func _ready() -> void:
 	var no_worm_parts := basic_parts.all(func(u: UpgradeData) -> bool: return not String(u.stat).contains("worm") and u.stat != &"move_speed")
 	_check(no_worm_parts and not "stall_every" in worm, "no part affects the worm or driving speed")
 	var rolled_rare: Array = shop._roll(1)[1]
-	_check(rolled_rare.size() == 1 and not (rolled_rare[0] as UpgradeData).id in [&"long_drill", &"wide_drill", &"pogo_springs"] or rolled_rare.is_empty(), "fitted rare parts aren't stocked again")
+	_check(rolled_rare.size() == 1 and not (rolled_rare[0] as UpgradeData).id in [&"long_drill", &"wide_drill"] or rolled_rare.is_empty(), "fitted rare parts aren't stocked again")
 	# Legendary parts.
 	shop.buy(shop.find(&"ejector_seat"))
 	var hull_full := player.max_hull()
@@ -1217,17 +1187,93 @@ func _ready() -> void:
 	await _frames(40)
 	# Rotor Saw: flying chews the blocks beside and above, no fuel or ticks per hit.
 	reset_walls.call()
+	terrain.set_block(heli_cell + Vector2i.DOWN, Terrain.Block.STONE)
+	player.global_position = terrain.cell_center(heli_cell)
+	player.velocity = Vector2.ZERO
+	await _frames(20)
 	shop.buy(shop.find(&"rotor_saw"))
+	player.stats.add_modifier(&"roof_drill", -player.stats.get_value(&"roof_drill"), 0.0, &"test_no_roof")  # only saw hits
 	await _frames(3)
 	fly_hits[0] = 0
 	Input.action_press(&"fly_up")
 	await _frames(20)
 	Input.action_release(&"fly_up")
+	player.stats.remove_source(&"test_no_roof")
 	var sawn := wall_cells.filter(func(cell: Vector2i) -> bool: return terrain.damage_at(cell) > 0.0 or not terrain.has_block(cell)).size()
 	_check(sawn >= 2 and fly_hits[0] == 0, "Rotor Saw: flying saws the blocks beside the car (%d) without drill hits (no fuel or ticks)" % sawn)
 	player.drilled.disconnect(count_hit)
 	for cell: Vector2i in wall_cells:
 		terrain.set_block(cell, -1)
+	await _frames(40)
+	# Long Blades and Saw Teeth (need the Rotor Saw), Skyhook Magnet, Lean Mixture, Gold Lift.
+	_check(player.rotor_cells().size() == 5, "the Rotor Saw reaches the 5 cells beside and above")
+	var rotor_cell := terrain.cell_at(player.global_position) + Vector2i(1, -1)
+	terrain.set_block(rotor_cell, Terrain.Block.DIRT)
+	var rotor_before := player.drill_damage(rotor_cell, player.stats.get_value(&"rotor_power"))
+	shop.buy(shop.find(&"long_blades"))
+	shop.buy(shop.find(&"saw_teeth"))
+	_check(player.rotor_cells().size() == 14 and is_equal_approx(player.drill_damage(rotor_cell, player.stats.get_value(&"rotor_power")), rotor_before + 0.3),
+			"Long Blades: the Rotor Saw reaches 2 blocks out; Saw Teeth: +3 power on its hits")
+	terrain.set_block(rotor_cell, -1)
+	player.stats.add_modifier(&"magnet_range", 2.0, 0.0, &"test_skyhook")
+	shop.buy(shop.find(&"skyhook_magnet"))
+	shop.buy(shop.find(&"lean_mixture"))
+	shop.buy(shop.find(&"gold_lift"))
+	var ground_range := player.magnet_range()
+	player.fuel = 100.0
+	Input.action_press(&"fly_up")
+	await _frames(6)
+	var sky_range := player.magnet_range()
+	var fuel_before_burn := player.fuel
+	player._use_fuel(1.0, 0)  # one second hovering
+	var burned := fuel_before_burn - player.fuel
+	var gold_fuel := player.fuel
+	game._on_drop_collected(&"gold", player.global_position)
+	var lifted := player.fuel - gold_fuel
+	var flight_cam: Camera2D = player.get_node("Camera2D")
+	var zoom_plain := flight_cam.zoom.x
+	shop.buy(shop.find(&"lookout_rotor"))
+	await _frames(40)
+	var zoom_lookout := flight_cam.zoom.x
+	Input.action_release(&"fly_up")
+	await _frames(40)
+	_check(is_equal_approx(zoom_plain, 1.0) and zoom_lookout < 0.8 and is_equal_approx(flight_cam.zoom.x, 1.0),
+			"Lookout Rotor: flying eases the camera out (%.2f), landing eases it back" % zoom_lookout)
+	player.stats.remove_source(&"test_skyhook")
+	Run.take_inventory()
+	_check(is_equal_approx(sky_range, ground_range * 2.0) and ground_range >= 2.0, "Skyhook Magnet: magnet range doubles while flying (%.0f -> %.0f)" % [ground_range, sky_range])
+	_check(is_equal_approx(burned, player.idle_fuel_use + Player.FLY_FUEL_USE - 0.3), "Lean Mixture: flying burns 0.3 fuel/s less (%.2f a second)" % burned)
+	_check(is_equal_approx(lifted, 2.0), "Gold Lift: gold collected while flying restores +1 more fuel (with Gold Burner: %.1f)" % lifted)
+	await _frames(40)
+	# Pogo Stomp: a long landing stomps the ground (wider from higher up), no fall damage, and hops back up.
+	_check(not shop._can_fit(shop.find(&"spring_coil")), "Spring Coil only turns up once Pogo Stomp is fitted")
+	shop.buy(shop.find(&"pogo_stomp"))
+	_check(player.pogo_cells(3.0).size() == 1 and player.pogo_cells(6.0).size() == 3 and player.pogo_cells(10.0).size() == 5,
+			"Pogo Stomp hits 1 block, 3 from a 5-block fall, 5 from a 9-block fall")
+	var pogo_home := player.global_position
+	var pogo_top := terrain.cell_at(player.global_position) + Vector2i(0, 14)
+	terrain.ensure_area(Rect2i(pogo_top - Vector2i(4, 2), Vector2i(9, 12)))
+	for y in range(-1, 8):
+		for dx in range(-3, 4):
+			terrain.set_block(pogo_top + Vector2i(dx, y), Terrain.Block.STONE if y == 6 or y == -1 or absi(dx) == 3 else -1)
+	for dx in range(-2, 3):
+		terrain.set_block(pogo_top + Vector2i(dx, 7), Terrain.Block.STONE)
+		terrain.set_block(pogo_top + Vector2i(dx, 1), Terrain.Block.STONE)
+	var hops := [0]
+	player.bounced.connect(func() -> void: hops[0] += 1)
+	await _frames(2)
+	player.global_position = terrain.cell_center(pogo_top)
+	player.velocity = Vector2.ZERO
+	await _frames(20)
+	for dx in range(-2, 3):
+		terrain.set_block(pogo_top + Vector2i(dx, 1), -1)
+	var pogo_hull := player.hull
+	await _frames(40)
+	var stomped := terrain.get_block(pogo_top + Vector2i(0, 6)) == -1 and terrain.get_block(pogo_top + Vector2i(1, 6)) == Terrain.Block.STONE
+	_check(stomped and hops[0] >= 1 and is_equal_approx(player.hull, pogo_hull),
+			"Pogo Stomp: a 5-block fall breaks the stone below (1 wide), hops back up and does no fall damage")
+	player.global_position = pogo_home
+	player.velocity = Vector2.ZERO
 	await _frames(40)
 	# Take the rare parts off again for the tests below.
 	for cell in player.drill_cells(down, Vector2i.DOWN):

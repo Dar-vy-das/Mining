@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"spring_coil"
+display_name = "Spring Coil"
+description = "Stiffer pogo coils: Pogo Stomp hops you 3 blocks up instead of 1."
+order = 39
+color = Color(0.3, 1, 0.95, 1)
+rarity = 1
+stat = &"pogo_hop"
+add = 2.0
+mult = 0.0
+levels = 1
+requires = &"pogo_stomp"

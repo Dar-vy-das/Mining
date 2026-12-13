@@ -5,7 +5,7 @@ extends CharacterBody2D
 ## Has hull (HP) and fuel; all tunable numbers live in `stats` so artifacts,
 ## machines and difficulty can modify them.
 
-## Pogo Springs bounced the car off a long fall.
+## Pogo Stomp hopped the car back up after a long fall.
 signal bounced
 ## One drill hit (it spends Ticks.DRILL_HIT).
 signal drilled
@@ -27,14 +27,15 @@ const ROOF_REACH := 30.0
 ## Landing faster than this (units/s) damages the hull.
 const SAFE_LANDING_SPEED := 1000.0
 const FALL_DAMAGE_PER_SPEED := 0.06
-## Pile Driver: shorter falls (in blocks) don't hammer the ground.
-const STOMP_MIN_FALL := 0.9
-## Pogo Springs: a landing from at least POGO_MIN_FALL blocks bounces the car
-## back up at POGO_BOUNCE of its impact speed, at most POGO_MAX_SPEED (a small
-## hop, well under a block).
+## Pogo Stomp: a landing from at least POGO_MIN_FALL blocks hits the blocks
+## below for dig damage + POGO_DAMAGE_PER_BLOCK per block fallen (1 block
+## wide, 3 from POGO_WIDE_FALL, 5 from POGO_WIDEST_FALL) and hops the car
+## POGO_HOP blocks back up (+ pogo_hop: Spring Coil). No fall damage at all.
 const POGO_MIN_FALL := 2.0
-const POGO_BOUNCE := 0.4
-const POGO_MAX_SPEED := 600.0
+const POGO_DAMAGE_PER_BLOCK := 2.0
+const POGO_WIDE_FALL := 5.0
+const POGO_WIDEST_FALL := 9.0
+const POGO_HOP := 1.0
 ## Seconds between drill hits. Each hit deals drill_damage() and costs fuel_per_hit.
 const DRILL_TICK := 0.1
 ## Rebound Hammer: every REBOUND_EVERY-th drill hit deals REBOUND_BONUS more.
@@ -88,7 +89,14 @@ var stats := StatBlock.new({
 	&"relic_compass": 0.0, # 1+: an arrow points to the nearest relic block (Relic Dowser part)
 	&"gold_finder": 0.0,   # 1+: an arrow points to the nearest gold ore below (Gold Sniffer part)
 	&"magnet_range": 0.0,  # blocks around the car dropped ore / gems fly in from (Magnet part)
-	&"stomp": 0.0,         # damage dealt to the ground under the wheels per block fallen on landing (Pile Driver part)
+	&"pogo_stomp": 0.0,    # 1+: long landings stomp the ground and hop back up, no fall damage (Pogo Stomp part)
+	&"pogo_hop": 0.0,      # extra blocks the Pogo Stomp hop climbs (Spring Coil part)
+	&"lookout": 0.0,       # 1+: the camera zooms out while flying (Lookout Rotor part)
+	&"skyhook": 0.0,       # 1+: magnet range doubles while flying (Skyhook Magnet part)
+	&"rotor_reach": 0.0,   # extra blocks the Rotor Saw reaches (Long Blades part)
+	&"rotor_power": 0.0,   # extra drill power on Rotor Saw hits (Saw Teeth part)
+	&"fuel_per_gold_flying": 0.0, # fuel for every gold collected while flying (Gold Lift part)
+	&"fly_fuel_saving": 0.0, # flying fuel per second saved (Lean Mixture part)
 	&"wheel_saw": 0.0,     # share of drill damage the wheels deal to the floor while driving (Chainsaw Wheels part)
 	&"fly_speed": 0.0,     # climb speed while holding fly_up, 0 = can't fly (Helicopter Wings part)
 	&"fuel_pickup": 0.0,   # extra fuel from every fuel can (shop upgrade)
@@ -177,6 +185,19 @@ func max_fuel() -> float:
 
 func is_digging() -> bool:
 	return _is_digging
+
+
+## True while holding fly_up with Helicopter Wings.
+func is_flying() -> bool:
+	return _flying
+
+
+## Blocks dropped ore and gems fly in from (Skyhook Magnet: x2 while flying).
+func magnet_range() -> float:
+	var blocks := stats.get_value(&"magnet_range")
+	if _flying and stats.get_value(&"skyhook") > 0.0:
+		blocks *= 2.0
+	return blocks
 
 
 ## World y of the top of the car.
@@ -306,7 +327,7 @@ func _physics_process(delta: float) -> void:
 	_visual.drill_down = digging_down
 	_visual.drill_reach = int(stats.get_value(&"drill_reach"))
 	_visual.drill_width = int(stats.get_value(&"drill_width"))
-	_visual.springs = stats.get_value(&"fall_damage") <= 0.0
+	_visual.springs = stats.get_value(&"pogo_stomp") > 0.0
 	_visual.ejector_seats = ejections_left()
 	_visual.flamethrower = Run.upgrade_level(&"flamethrower_drill") > 0
 	_visual.turbos = Run.upgrade_level(&"turbo_drill") > 0
@@ -314,7 +335,7 @@ func _physics_process(delta: float) -> void:
 	_visual.roof_drill = stats.get_value(&"roof_drill") > 0.0
 	_visual.drill_up = _is_digging and _dig_cell.y < _current_cell().y
 	_visual.chainsaw = stats.get_value(&"wheel_saw") > 0.0
-	_visual.pile_driver = stats.get_value(&"stomp") > 0.0
+	_visual.pile_driver = _visual.springs
 	_visual.carbide_tip = stats.get_value(&"bedrock_drill") > 0.0
 	_visual.rotor_saw = stats.get_value(&"rotor_saw") > 0.0
 	_visual.hammer_ready = hammer_ready()
@@ -340,18 +361,37 @@ func _on_landed(impact_speed: float) -> void:
 		"fall_blocks": fall_blocks,
 		"cell": _current_cell(),
 	})
-	var damage := maxf(0.0, impact_speed - SAFE_LANDING_SPEED) * FALL_DAMAGE_PER_SPEED
-	take_damage(damage * stats.get_value(&"fall_damage"), "Fell too far")
-	# Pogo Springs (no fall damage): a long fall bounces the car a little.
-	if stats.get_value(&"fall_damage") <= 0.0 and fall_blocks >= POGO_MIN_FALL and not is_dead:
-		velocity.y = -minf(impact_speed * POGO_BOUNCE, POGO_MAX_SPEED)
-		bounced.emit()
-	# Pile Driver: the landing hammers the blocks under the wheels, harder
-	# the further the car fell (a full block at least).
-	var stomp := stats.get_value(&"stomp")
-	if stomp > 0.0 and fall_blocks >= STOMP_MIN_FALL and terrain != null and not is_dead:
-		for cell in wheel_cells():
-			terrain.damage_block(cell, stomp * fall_blocks, &"drill", Vector2i.DOWN)
+	if stats.get_value(&"pogo_stomp") <= 0.0:
+		var damage := maxf(0.0, impact_speed - SAFE_LANDING_SPEED) * FALL_DAMAGE_PER_SPEED
+		take_damage(damage * stats.get_value(&"fall_damage"), "Fell too far")
+	elif fall_blocks >= POGO_MIN_FALL and not is_dead:
+		_pogo_stomp(fall_blocks)
+
+
+## Pogo Stomp: hits pogo_cells for dig damage + POGO_DAMAGE_PER_BLOCK per
+## block fallen, then hops the car back up (hold fly_up to fly on).
+func _pogo_stomp(fall_blocks: float) -> void:
+	for cell in pogo_cells(fall_blocks):
+		if terrain.is_diggable(cell):
+			terrain.damage_block(cell, drill_damage(cell) + POGO_DAMAGE_PER_BLOCK * fall_blocks, &"drill", Vector2i.DOWN)
+	var hop := (POGO_HOP + stats.get_value(&"pogo_hop")) * Terrain.BLOCK_SIZE
+	velocity.y = -sqrt(2.0 * gravity * hop)
+	bounced.emit()
+
+
+## The blocks a Pogo Stomp after `fall_blocks` hits: the one under the car,
+## widened to 3 / 5 by longer falls.
+func pogo_cells(fall_blocks: float) -> Array[Vector2i]:
+	var half := 0
+	if fall_blocks >= POGO_WIDEST_FALL:
+		half = 2
+	elif fall_blocks >= POGO_WIDE_FALL:
+		half = 1
+	var below := _current_cell() + Vector2i.DOWN
+	var cells: Array[Vector2i] = []
+	for dx in range(-half, half + 1):
+		cells.append(below + Vector2i(dx, 0))
+	return cells
 
 
 ## Idle/driving fuel use over time. Drilling instead pays per hit (see _hit).
@@ -361,7 +401,7 @@ func _use_fuel(delta: float, dir: int) -> void:
 	var rate := drive_fuel_use if dir != 0 else idle_fuel_use
 	rate = maxf(0.1, rate - stats.get_value(&"fuel_saving"))
 	if _flying:
-		rate += FLY_FUEL_USE
+		rate += maxf(0.0, FLY_FUEL_USE - stats.get_value(&"fly_fuel_saving"))
 	_spend_fuel(rate * delta)
 
 
@@ -524,7 +564,7 @@ func _saw_floor(delta: float) -> void:
 
 
 ## Rotor Saw: while flying, every DRILL_TICK each block beside and above the
-## car (rotor_cells) takes drill damage. Hits cost no fuel and no ticks:
+## car (rotor_cells) takes dig damage (+ rotor_power: Saw Teeth). Hits cost no fuel and no ticks:
 ## flying itself does (FLY_FUEL_USE, Ticks.MOVE per cell).
 func _rotor_saw(delta: float) -> void:
 	if not _flying or stats.get_value(&"rotor_saw") <= 0.0:
@@ -536,14 +576,20 @@ func _rotor_saw(delta: float) -> void:
 		var here := _current_cell()
 		for cell in rotor_cells():
 			if terrain.is_diggable(cell):
-				terrain.damage_block(cell, drill_damage(cell), &"drill", cell - here)
+				terrain.damage_block(cell, drill_damage(cell, stats.get_value(&"rotor_power")), &"drill", cell - here)
 
 
-## The cells the Rotor Saw reaches: both sides, above, and the upper corners.
+## The cells the Rotor Saw reaches: every cell up to 1 + rotor_reach (Long
+## Blades) away beside and above the car (sides, above, upper corners).
 func rotor_cells() -> Array[Vector2i]:
 	var cell := _current_cell()
-	return [cell + Vector2i.LEFT, cell + Vector2i.RIGHT, cell + Vector2i.UP,
-			cell + Vector2i(-1, -1), cell + Vector2i(1, -1)]
+	var reach := 1 + int(stats.get_value(&"rotor_reach"))
+	var cells: Array[Vector2i] = []
+	for dy in range(-reach, 1):
+		for dx in range(-reach, reach + 1):
+			if dx != 0 or dy != 0:
+				cells.append(cell + Vector2i(dx, dy))
+	return cells
 
 
 ## The floor cells under the car's two wheels (one if both are on it).

@@ -159,7 +159,7 @@ func _process(delta: float) -> void:
 	var car := to_local(_player.global_position) if _player else Vector2.INF
 	var room := int(_player.stats.get_value(&"cargo")) - Run.cargo_count() if _player else 0
 	var alive := _player != null and not _player.is_dead
-	var magnet := _player.stats.get_value(&"magnet_range") * Terrain.BLOCK_SIZE if _player else 0.0
+	var magnet := _player.magnet_range() * Terrain.BLOCK_SIZE if _player else 0.0
 	var kept: Array[Dictionary] = []
 	for drop in _drops:
 		drop.age += delta

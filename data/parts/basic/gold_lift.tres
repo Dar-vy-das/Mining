@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"gold_lift"
+display_name = "Gold Lift"
+description = "Every gold collected while flying restores +1 fuel per level."
+order = 41
+color = Color(1, 0.8, 0.2, 1)
+stat = &"fuel_per_gold_flying"
+add = 1.0
+mult = 0.0
+levels = 5
+requires = &"helicopter_wings"

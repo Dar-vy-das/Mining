@@ -27,6 +27,8 @@ const ZOOM_LEVELS: Array[float] = [0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0]
 ## to the normal zoom after) at EYE_ZOOM_SPEED zoom per second.
 const EYE_ZOOM := 0.5
 const EYE_ZOOM_SPEED := 1.5
+## Lookout Rotor: flying eases the camera out to this zoom.
+const LOOKOUT_ZOOM := 0.65
 ## Cheat game speeds (Engine.time_scale), cycled by one button.
 const SPEEDS: Array[float] = [1.0, 2.0, 4.0, 0.25, 0.5]
 const W_NEON := Color(1.0, 0.25, 0.6)
@@ -343,10 +345,13 @@ func _on_block_dug(payload: Dictionary) -> void:
 
 
 ## A dropped ore / crystal was picked up into the inventory.
-## Gold Burner: every gold collected also restores fuel_per_gold fuel.
+## Gold Burner: every gold collected also restores fuel_per_gold fuel (Gold
+## Lift: fuel_per_gold_flying more while flying).
 func _on_drop_collected(item: StringName, at: Vector2) -> void:
 	Run.add_item(item)
 	var burn := _player.stats.get_value(&"fuel_per_gold")
+	if _player.is_flying():
+		burn += _player.stats.get_value(&"fuel_per_gold_flying")  # Gold Lift
 	if item == &"gold" and burn > 0.0 and _player.uses_fuel:
 		_player.add_fuel(burn)
 		Fx.float_text(self, at + Vector2(0, -32), "+%d FUEL" % int(burn), Color(1, 0.6, 0.2), 24)
@@ -475,13 +480,16 @@ func _set_zoom(zoom: float) -> void:
 
 
 ## All-Seeing Eye: while the car stands on one, ease the camera out to
-## EYE_ZOOM to see where to go; ease back to the normal zoom after.
+## EYE_ZOOM to see where to go; ease back to the normal zoom after. The
+## Lookout Rotor does the same (to LOOKOUT_ZOOM) while flying.
 func _update_eye(cell: Vector2i, delta: float) -> void:
 	var on_eye := _player.is_on_floor() and _terrain.get_block(cell + Vector2i.DOWN) == Terrain.Block.EYE
 	if on_eye and not _on_eye:
 		Fx.float_text(self, _player.global_position + Vector2(0, -70), "THE EYE SEES ALL", Color(1, 0.8, 0.3), 34)
 	_on_eye = on_eye
 	var target := minf(EYE_ZOOM, _base_zoom) if on_eye else _base_zoom
+	if _player.is_flying() and _player.stats.get_value(&"lookout") > 0.0:
+		target = minf(target, LOOKOUT_ZOOM)
 	if not is_equal_approx(_camera.zoom.x, target):
 		_camera.zoom = _camera.zoom.move_toward(Vector2(target, target), EYE_ZOOM_SPEED * delta)
 
