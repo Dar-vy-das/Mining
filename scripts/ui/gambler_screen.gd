@@ -28,6 +28,7 @@ const LINES: Array[String] = [
 ]
 
 var phase := Phase.STAKE
+var _xray := false
 var _money := 0
 var _stake := 0
 var _won := false
@@ -57,8 +58,10 @@ func _ready() -> void:
 	_build()
 
 
-func open(money: int, game_seed: int) -> void:
+## `xray` (X-Ray Goggles relic): the nugget shows through its can.
+func open(money: int, game_seed: int, xray := false) -> void:
 	_money = money
+	_xray = xray
 	_rng.seed = game_seed
 	_stake = 0
 	_won = false
@@ -233,6 +236,12 @@ func _draw_table() -> void:
 			_table.draw_circle(at + Vector2(0, -16), 15, Items.color(&"gold"))
 			_table.draw_circle(at + Vector2(-5, -21), 4, Color(1, 1, 0.85))
 		_draw_can(at + Vector2(0, -lift))
+		if _xray and can == _prize_can and lift <= 0.0 and phase in [Phase.SHUFFLE, Phase.PICK]:
+			# X-Ray Goggles: the nugget glows green through the can.
+			var glow := 0.6 + 0.4 * sin(_time * 8.0)
+			_table.draw_circle(at + Vector2(0, -16), 26, Color(0.3, 1.0, 0.35, 0.25 * glow))
+			_table.draw_circle(at + Vector2(0, -16), 15, Color(0.45, 1.0, 0.45, 0.75 * glow))
+			_table.draw_arc(at + Vector2(0, -16), 19, 0.0, TAU, 20, Color(0.7, 1.0, 0.7, glow), 2.0)
 	if phase == Phase.PICK:
 		var pulse := 0.5 + 0.5 * sin(_time * 6.0)
 		for slot in 3:

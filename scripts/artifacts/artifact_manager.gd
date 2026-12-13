@@ -52,7 +52,22 @@ func has(id: StringName) -> bool:
 func available() -> Array[ArtifactData]:
 	var result: Array[ArtifactData] = []
 	for data in Artifacts.all():
-		if not has(data.id) and not loose.has(data) and unlocked(data) and (not data.fuel_only or _player == null or _player.uses_fuel):
+		if not has(data.id) and not loose.has(data) and unlocked(data) and fits(data, _player):
+			result.append(data)
+	return result
+
+
+## Whether an artifact belongs to the machine `player` drives: every machine's
+## shared relics, plus that machine's own (ArtifactData.machine).
+static func fits(data: ArtifactData, player: Player) -> bool:
+	return data.machine == &"" or (player != null and player.machine != null and player.machine.id == data.machine)
+
+
+## Every ground artifact `player`'s machine can find (owned or not).
+static func for_machine(player: Player) -> Array[ArtifactData]:
+	var result: Array[ArtifactData] = []
+	for data in Artifacts.all():
+		if fits(data, player):
 			result.append(data)
 	return result
 

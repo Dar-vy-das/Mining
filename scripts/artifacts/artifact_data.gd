@@ -8,10 +8,13 @@ enum Rarity { COMMON, RARE, LEGENDARY }
 ## How the artifact is drawn; each artifact has its own.
 enum Form {
 	SPARK_PLUG, HOOD_ORNAMENT, GAS_MASK, GOGGLES, STEERING_WHEEL, PISTON, SAW_BLADE, HUBCAP,
-	BURNING_SKULL, WIRE_CROWN, FLAIL, LIGHTER, SPIKED_HELMET, TURBO, JUNK_TOTEM, FUEL_CAN, BLOWER,
+	BURNING_SKULL, WIRE_CROWN, FLAIL, LIGHTER, SPIKED_HELMET, TURBO, JUNK_TOTEM, CRYSTAL_JAR, BLOWER,
 	TWIN_TANKS, GOLDEN_NOZZLE, GRAVEDIGGER_SHOVEL, ROCK_CRUSHER, LUCKY_DICE, IDOL_SCALE,
 	MINERS_LAMP, CUTTERS_LOUPE, LODE_MAP, CANARY_CAGE, GAS_CARD, WARRANTY, MINERS_BELL, LOYALTY_CARD,
-	HAGGLERS_HORN, CARGO_COMPACTOR, EMERGENCY_KIT,
+	HAGGLERS_HORN, CARGO_COMPACTOR, EMERGENCY_KIT, WELDING_TORCH, SCRAP_SATCHEL, CRASH_HELMET,
+	RAFFLE_TICKET, RESTOCK_TOKEN, TIP_JAR, RIGGED_WHEEL, XRAY_GOGGLES, MINERS_PICK, ALL_SEEING_EYE,
+	PHOENIX_FEATHER, TWIN_GIFT, GOLD_PAN, COAL_STOKER, TWIN_NUGGET, GOLD_HOPPER, GOLD_RESERVE,
+	MIDAS_TOUCH, CARBURETOR,
 }
 ## Foil finish of a Miner's gift (Artifacts.miner_offer): RAINBOW makes the
 ## bonus +25%.
@@ -48,8 +51,8 @@ var serial := 0
 var foil := Foil.NONE
 ## A shop part that must be fitted before this artifact can turn up (&"": none).
 var requires: StringName
-## Only turns up for machines that run on fuel (the Gas Card).
-var fuel_only := false
+## Only turns up while driving this machine (MachineData.id); &"": any machine.
+var machine: StringName
 
 
 func _init(p_id: StringName, p_name: String, p_description: String, p_rarity: Rarity, p_form: Form,

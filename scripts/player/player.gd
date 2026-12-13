@@ -16,6 +16,12 @@ signal died(reason: String)
 signal rammed(cell: Vector2i)
 ## Gold Odometer: a gold nugget falls at `at` (world).
 signal odometer_gold(at: Vector2)
+## Alchemist's Carburetor: burnt fuel turned into a gold nugget at `at` (world).
+signal carburetor_gold(at: Vector2)
+## Gold Reserve: the tank ran dry and a cargo gold burned for `fuel`.
+signal reserve_burned(fuel: float)
+## Phoenix Feather: a crash or an empty tank brought the car back.
+signal revived
 
 const NO_TARGET := Vector2i(1 << 30, 1 << 30)
 ## Helicopter Wings: how fast the car reaches its climb speed (units/s²), and
@@ -25,7 +31,7 @@ const FLY_FUEL_USE := 1.0
 ## Wheel centres from the car's centre (x), for Spiked Wheels.
 const WHEEL_X := 18.0
 ## Fall damage: falls of up to SAFE_FALL_BLOCKS are free; every block more
-## deals FALL_DAMAGE_PER_BLOCK.
+## deals FALL_DAMAGE_PER_BLOCK (times the fall_damage stat: Crash Helmet).
 ## Gold Tread: its wheel power counts while the cargo holds this much gold.
 const TREAD_GOLD := 10
 const SAFE_FALL_BLOCKS := 2
@@ -99,7 +105,7 @@ var stats := StatBlock.new({
 	&"cargo": 20.0,        # ores / crystals the inventory holds (Cargo Rack part)
 	&"gem_double": 0.0,    # chance a mined crystal drops a second gem (Idol Scale relic)
 	# double_<item>: chance a mined <item> drops one more (above 1: more than one);
-	# Basic machine: double_gold 0.5, raised by the Gold Sieve part. Unset = 0.
+	# Basic machine: double_gold 0.5, raised by the Twin Nugget Charm relic. Unset = 0.
 	&"shop_compass": 0.0,  # 1+: an arrow points to the nearest shop (Trader's Compass part)
 	&"station_radar": 0.0, # 1+: an arrow points to the nearest gas station (Gas Radar part)
 	&"gold_finder": 0.0,   # 1+: an arrow points to the nearest gold ore below (Gold Sniffer part)
@@ -130,10 +136,28 @@ var stats := StatBlock.new({
 	&"free_fuel": 0.0,     # 1+: gas station fill-ups cost nothing (Gas Card relic)
 	&"free_repair": 0.0,   # 1+: repair shop repairs cost nothing (5 Year Warranty relic)
 	&"miner_offer_extra": 0.0, # more gifts in the old miner's offer (Miner's Bell relic)
-	&"shop_stock": 0.0,
+	&"shop_stock": 0.0,    # 1+: shops stock more parts (Loyalty Card relic)
 	&"shop_discount": 0.0, # share off shop prices (Haggler's Horn relic)
 	&"shop_repair": 0.0,   # hull repaired on the first visit to each shop (Emergency Kit relic)
-	&"crystal_cargo_free": 0.0, # 1+: crystals take no cargo room (Cargo Compactor relic)    # 1+: shops stock more parts (Loyalty Card relic)
+	&"shop_restock": 0.0,  # 1+: every shop can restock its parts once (Restock Token relic)
+	&"shop_tip": 0.0,      # money per shop visited, paid on the first visit to a shop (Tip Jar relic)
+	&"crystal_cargo_free": 0.0, # 1+: crystals take no cargo room (Cargo Compactor relic)
+	&"gold_cargo_free": 0.0, # 1+: gold takes no cargo room (Gold Hopper relic)
+	&"fall_damage": 1.0,   # share of fall damage taken (Crash Helmet relic: -50%)
+	&"relic_repair": 0.0,  # hull repaired by every relic block dug (Welding Torch relic)
+	&"wheel_raffle": 0.0,  # 1+: the lucky wheel's prizes are doubled (Raffle Ticket relic)
+	&"wheel_rigged": 0.0,  # 1+: the lucky wheel lands on its jackpot (Rigged Wheel relic)
+	&"gambler_xray": 0.0,  # 1+: the gambler's nugget shows through the cans (X-Ray Goggles relic)
+	&"miner_foil_all": 0.0, # 1+: every gift on offer is foiled (Old Miner's Pick relic)
+	&"miner_picks_extra": 0.0, # more of the miner's gifts taken (Twin Gift relic)
+	&"relic_compass": 0.0, # 1+: an arrow points to the nearest relic block (Mother Lode Map relic)
+	&"eye_sight": 0.0,     # 1+: an eye totem shows the nearest other eye (All-Seeing Eye relic)
+	&"phoenix": 0.0,       # chance a crash / empty tank brings the car back, once (Phoenix Feather relic)
+	&"fuel_per_coal": 0.0, # fuel from every coal ore mined (Coal Stoker relic)
+	&"gold_reserve": 0.0,  # fuel a cargo gold burns for when the tank runs dry (Gold Reserve relic)
+	&"midas_chance": 0.0,  # chance a mined ore drops as gold (Midas Touch relic)
+	&"carburetor_fuel": 0.0, # a gold nugget for every this much fuel burned (Alchemist's Carburetor relic)
+	&"gold_pick": 0.0,     # 1+: gold ore breaks in one hit (Gold Pick part)
 	&"coal_chance": 0.0,   # chance per stone block dug to drop a lump of coal (Canary Cage relic)
 	&"lucky_chance": 0.0,  # chance per block dug to drop a gold nugget (Lucky Dice relic)
 	&"fuel_per_soil": 0.0, # fuel gained per block of a material
@@ -184,6 +208,10 @@ var odometer := 0
 var grinder_cuts := 0
 ## Scrap Trailer: the car is rolling over a 1-block hole.
 var _bridging := false
+## Alchemist's Carburetor: fuel burned toward the next gold nugget.
+var carburetor_burned := 0.0
+## Phoenix Feather: it has burned up (brought the car back once).
+var phoenix_used := false
 
 @onready var _visual: CarVisual = $Visual
 @onready var _half_size: Vector2 = ($CollisionShape2D.shape as RectangleShape2D).size / 2.0
@@ -286,15 +314,32 @@ func add_fuel(amount: float) -> void:
 	fuel_changed.emit(fuel, max_fuel())
 
 
-## Ends the car.
-func die(reason: String) -> void:
+## Ends the car. A crash or an empty tank (`revivable`; not the worm) may
+## bring it back instead with the Phoenix Feather.
+func die(reason: String, revivable := true) -> void:
 	if is_dead:
+		return
+	if revivable and _phoenix_revives():
 		return
 	is_dead = true
 	velocity = Vector2.ZERO
 	_stop_digging()
 	_visual.modulate = Color(0.45, 0.45, 0.45)
 	died.emit(reason)
+
+
+## Phoenix Feather: a PHOENIX_CHANCE roll; on success the feather burns up
+## and the car comes back with a full hull and tank.
+func _phoenix_revives() -> bool:
+	if phoenix_used or randf() >= stats.get_value(&"phoenix"):
+		return false
+	phoenix_used = true
+	hull = max_hull()
+	fuel = max_fuel()
+	hull_changed.emit(hull, max_hull())
+	fuel_changed.emit(fuel, max_fuel())
+	revived.emit()
+	return true
 
 
 func _physics_process(delta: float) -> void:
@@ -397,7 +442,7 @@ func _on_landed(impact_speed: float) -> void:
 ## for every whole block past SAFE_FALL_BLOCKS.
 func fall_damage(fall_blocks: float) -> float:
 	var blocks := floori(fall_blocks + 0.25) - SAFE_FALL_BLOCKS
-	return maxf(0.0, blocks * FALL_DAMAGE_PER_BLOCK)
+	return maxf(0.0, blocks * FALL_DAMAGE_PER_BLOCK) * stats.get_value(&"fall_damage")
 
 
 ## Pogo Stomp: hits pogo_cells for dig damage + POGO_DAMAGE_PER_BLOCK per
@@ -499,7 +544,7 @@ func fury_stacks() -> int:
 
 
 ## Cargo room in use: every ore and crystal carried, but crystals ride free
-## with the Cargo Compactor.
+## with the Cargo Compactor and gold with the Gold Hopper.
 func cargo_load() -> int:
 	var total := 0
 	for item: StringName in Run.inventory:
@@ -508,8 +553,11 @@ func cargo_load() -> int:
 	return total
 
 
-## Whether `item` takes a cargo slot (crystals don't with the Cargo Compactor).
+## Whether `item` takes a cargo slot (crystals don't with the Cargo
+## Compactor, gold doesn't with the Gold Hopper).
 func takes_cargo(item: StringName) -> bool:
+	if item == &"gold" and stats.get_value(&"gold_cargo_free") > 0.0:
+		return false
 	return not (stats.get_value(&"crystal_cargo_free") > 0.0 and Items.CRYSTALS.has(item))
 
 
@@ -535,10 +583,24 @@ func _use_fuel(delta: float, dir: int) -> void:
 	_spend_fuel(rate * delta)
 
 
+## Burns fuel. Alchemist's Carburetor: every carburetor_fuel burned drops a
+## gold nugget. Gold Reserve: a dry tank burns a cargo gold for gold_reserve
+## fuel instead of ending the run.
 func _spend_fuel(amount: float) -> void:
 	if is_dead or not uses_fuel or infinite_fuel or amount <= 0.0:
 		return
 	fuel -= amount
+	var per_nugget := stats.get_value(&"carburetor_fuel")
+	if per_nugget > 0.0:
+		carburetor_burned += amount
+		while carburetor_burned >= per_nugget:
+			carburetor_burned -= per_nugget
+			carburetor_gold.emit(global_position - Vector2(facing * Terrain.BLOCK_SIZE * 0.6, 20.0))
+	var reserve := stats.get_value(&"gold_reserve")
+	if fuel <= 0.0 and reserve > 0.0 and Run.inventory.get(&"gold", 0) > 0:
+		Run.remove_item(&"gold")
+		fuel += reserve
+		reserve_burned.emit(reserve)
 	fuel_changed.emit(maxf(fuel, 0.0), max_fuel())
 	if fuel <= 0.0:
 		fuel = 0.0
@@ -793,7 +855,10 @@ func drill_cells(cell: Vector2i, direction: Vector2i) -> Array[Vector2i]:
 
 ## Damage per drill hit on the block at cell: (drill power + material bonus
 ## + bonus_power) / 10.
+## Gold Pick: gold ore breaks in one hit.
 func drill_damage(cell: Vector2i, bonus_power := 0.0) -> float:
+	if stats.get_value(&"gold_pick") > 0.0 and terrain.get_block(cell) == Terrain.Block.GOLD:
+		return float(terrain.health(cell))
 	var material := terrain.material_of(cell)
 	var power := stats.get_value(&"drill_power") + bonus_power
 	if material:

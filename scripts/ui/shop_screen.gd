@@ -58,6 +58,7 @@ var _wild: UpgradeData                 # this shop's wild part (null: none left)
 var _seed := 0                         # this shop's stock seed
 var _stocks := {}                      # stock seed -> [commons, rares, wild] rolled on the first visit
 var _visits := {}                      # stock seed -> how many shops were visited before it
+var _restocked := {}                   # stock seeds restocked with the Restock Token
 var _rows: VBoxContainer
 ## The last sale, shown until the player moves on to the parts:
 ## [{item, count, money}], best first.
@@ -136,6 +137,28 @@ func enter(stock_seed: int) -> void:
 ## Whether the shop with `stock_seed` was visited before this run.
 func visited(stock_seed: int) -> bool:
 	return _visits.has(stock_seed)
+
+
+## Shops visited this run (this one included).
+func shops_visited() -> int:
+	return _visits.size()
+
+
+## Whether this shop can still restock (Restock Token relic: once per shop).
+func can_restock() -> bool:
+	return player != null and player.stats.get_value(&"shop_restock") > 0.0 and not _restocked.has(_seed)
+
+
+## Restock Token: rerolls this shop's parts, once per shop.
+func restock() -> bool:
+	if not can_restock():
+		return false
+	_restocked[_seed] = true
+	_stocks[_seed] = _roll(hash([_seed, &"restock"]))
+	enter(_seed)
+	if visible:
+		_refresh()
+	return true
 
 
 ## Shops visited before this one this run (0 for the first).
@@ -280,6 +303,17 @@ func _refresh() -> void:
 		empty.text = "SOLD OUT! COME BACK NEVER!"
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_rows.add_child(W.title(empty, 34, W.SAND))
+	if can_restock():
+		var again := Button.new()
+		again.text = "RESTOCK!  (FREE, ONCE)"
+		again.custom_minimum_size = Vector2(0, 64)
+		W.button(again, Color(0.2, 0.5, 0.3), 26)
+		again.pressed.connect(restock)
+		var holder := MarginContainer.new()  # _set_enabled looks for rows holding a button
+		holder.add_child(again)
+		holder.set_meta(&"buy", again)
+		holder.set_meta(&"affordable", true)
+		_rows.add_child(holder)
 	_set_enabled(true)
 
 

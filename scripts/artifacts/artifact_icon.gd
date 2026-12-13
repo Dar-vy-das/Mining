@@ -102,7 +102,7 @@ func _draw_artifact() -> void:
 		F.SPIKED_HELMET: _spiked_helmet(c)
 		F.TURBO: _turbo(c)
 		F.JUNK_TOTEM: _junk_totem()
-		F.FUEL_CAN: _fuel_can()
+		F.CRYSTAL_JAR: _crystal_jar()
 		F.BLOWER: _blower()
 		F.TWIN_TANKS: _twin_tanks(c)
 		F.GOLDEN_NOZZLE: _golden_nozzle(c)
@@ -121,6 +121,25 @@ func _draw_artifact() -> void:
 		F.HAGGLERS_HORN: _hagglers_horn(c)
 		F.CARGO_COMPACTOR: _cargo_compactor(c)
 		F.EMERGENCY_KIT: _emergency_kit(c)
+		F.WELDING_TORCH: _welding_torch(c)
+		F.SCRAP_SATCHEL: _scrap_satchel(c)
+		F.CRASH_HELMET: _crash_helmet(c)
+		F.RAFFLE_TICKET: _raffle_ticket(c)
+		F.RESTOCK_TOKEN: _restock_token(c)
+		F.TIP_JAR: _tip_jar(c)
+		F.RIGGED_WHEEL: _rigged_wheel(c)
+		F.XRAY_GOGGLES: _xray_goggles(c)
+		F.MINERS_PICK: _miners_pick(c)
+		F.ALL_SEEING_EYE: _all_seeing_eye(c)
+		F.PHOENIX_FEATHER: _phoenix_feather(c)
+		F.TWIN_GIFT: _twin_gift(c)
+		F.GOLD_PAN: _gold_pan(c)
+		F.COAL_STOKER: _coal_stoker(c)
+		F.TWIN_NUGGET: _twin_nugget(c)
+		F.GOLD_HOPPER: _gold_hopper(c)
+		F.GOLD_RESERVE: _gold_reserve(c)
+		F.MIDAS_TOUCH: _midas_touch(c)
+		F.CARBURETOR: _carburetor(c)
 
 
 ## A block of packed earth with the relic stuck in it at an angle, mostly
@@ -590,21 +609,17 @@ func _junk_totem() -> void:
 
 
 ## A dented fuel can split open by glowing crystals.
-func _fuel_can() -> void:
-	var can := W.BLOOD.darkened(0.1)
-	_poly([Vector2(-28, -24), Vector2(10, -24), Vector2(18, -34), Vector2(26, -26), Vector2(28, 40), Vector2(-28, 40)], can)
-	draw_line(Vector2(-24, -18), Vector2(24, 36), can.darkened(0.3), 4)
-	draw_line(Vector2(24, -18), Vector2(-24, 36), can.darkened(0.3), 4)
-	_poly([Vector2(-22, -36), Vector2(-4, -36), Vector2(-4, -26), Vector2(-22, -26)], STEEL.darkened(0.2))
-	_rust(Vector2(-6, 18), 16, 5)
-	W.rivet(self, Vector2(-22, 32), 2.2)
-	W.rivet(self, Vector2(22, 32), 2.2)
+## A dusty pickling jar crammed with glowing crystal shards, a rusty lid
+## wired shut, a glowing drip from the cracked bottom.
+func _crystal_jar() -> void:
+	_poly([Vector2(-30, -28), Vector2(30, -28), Vector2(34, -18), Vector2(34, 36), Vector2(28, 42), Vector2(-28, 42),
+			Vector2(-34, 36), Vector2(-34, -18)], Color(0.25, 0.3, 0.35))
 	var shards := [
-		[Vector2(10, 0), 30.0, 0.9, &"emerald"],
-		[Vector2(6, 8), 26.0, 0.4, &"sapphire"],
-		[Vector2(-2, 2), 22.0, -0.2, &"amethyst"],
-		[Vector2(14, -14), 22.0, 0.15, &"ruby"],
-		[Vector2(22, -30), 18.0, 0.6, &"diamond"],
+		[Vector2(14, 34), 30.0, -0.5, &"emerald"],
+		[Vector2(4, 36), 30.0, -0.1, &"sapphire"],
+		[Vector2(-10, 36), 26.0, 0.3, &"amethyst"],
+		[Vector2(-22, 36), 22.0, 0.4, &"ruby"],
+		[Vector2(22, 34), 22.0, -0.3, &"diamond"],
 	]
 	for shard: Array in shards:
 		var base: Vector2 = shard[0]
@@ -615,8 +630,15 @@ func _fuel_can() -> void:
 		draw_circle(base + dir * length * 0.6, length * 0.6, Color(color, 0.12 + 0.06 * sin(_time * 3.0 + base.y)))
 		_poly([base - side, base + side, base + side + dir * length, base + dir * (length + 9.0), base - side + dir * length], color)
 		draw_line(base, base + dir * (length + 9.0), color.lightened(0.4), 2)
+	# Glass over them: a tint and a glare.
+	draw_colored_polygon(PackedVector2Array([Vector2(-34, -18), Vector2(34, -18), Vector2(34, 36), Vector2(-34, 36)]), Color(0.7, 0.9, 1.0, 0.12))
+	draw_line(Vector2(-26, -12), Vector2(-26, 28), Color(1, 1, 1, 0.45), 4)
+	# Lid wired shut.
+	_poly([Vector2(-32, -40), Vector2(32, -40), Vector2(32, -28), Vector2(-32, -28)], W.RUST)
+	_rust(Vector2(0, -34), 18, 3)
+	draw_line(Vector2(-36, -32), Vector2(36, -26), STEEL, 2)
 	var t := fposmod(_time * 0.8, 1.0)  # glowing drip
-	draw_circle(Vector2(20, 40 + t * 10.0), 3.0 * (1.0 - t), Color(W.NEON_CYAN, 1.0 - t))
+	draw_circle(Vector2(20, 44 + t * 8.0), 3.0 * (1.0 - t), Color(W.NEON_CYAN, 1.0 - t))
 
 
 ## A shaking engine with a supercharger blower, a gold skull scoop, a
@@ -1161,3 +1183,333 @@ func _lode_map(c: Color) -> void:
 	_gem(Vector2(16, 34), 7, Items.color(&"emerald"))
 	_nugget(Vector2(40, 40), 7, Items.color(&"gold"), false)
 	_coin(Vector2(26, 42), 5.0 * absf(cos(_time * 5.0)) + 1.0, 5.0, GOLD)
+
+
+# --- the full relic set: shared commons, rares, legendaries ---
+
+## A welding torch spitting a blue flame over a glowing seam on a plate,
+## sparks flying.
+func _welding_torch(c: Color) -> void:
+	_poly([Vector2(-44, 22), Vector2(44, 22), Vector2(44, 44), Vector2(-44, 44)], STEEL.darkened(0.25))
+	draw_line(Vector2(-40, 26), Vector2(8, 26), Color(1.0, 0.55, 0.2, 0.8 + 0.2 * sin(_time * 9.0)), 4)
+	draw_line(Vector2(-40, 26), Vector2(8, 26), Color(1, 0.9, 0.6), 1.5)
+	W.rivet(self, Vector2(-36, 36), 2.5)
+	W.rivet(self, Vector2(36, 36), 2.5)
+	var tip := Vector2(10 + sin(_time * 1.5) * 4.0, 16)
+	for i in 3:
+		draw_circle(tip, 10.0 - i * 3.0, Color(c, 0.25 + i * 0.25))
+	for i in 6:
+		var t := fposmod(_time * 1.6 + i / 6.0, 1.0)
+		var dir := Vector2.from_angle(-PI * 0.15 - i * 0.45)
+		draw_line(tip + dir * (6 + t * 30), tip + dir * (10 + t * 30), Color(W.BLAZE, 1.0 - t), 2.5)
+	_xform(-0.9, tip + Vector2(8, -6))
+	_poly([Vector2(-4, 0), Vector2(4, 0), Vector2(5, -22), Vector2(-5, -22)], W.CHROME.darkened(0.1))
+	_poly([Vector2(-8, -22), Vector2(8, -22), Vector2(8, -44), Vector2(-8, -44)], W.BLOOD)
+	draw_line(Vector2(0, -44), Vector2(10, -56), OUTLINE, 6)
+	draw_line(Vector2(0, -44), Vector2(10, -56), RUBBER.lightened(0.2), 3)
+	_xform()
+
+
+## A patched leather satchel bursting with ore and scrap, its strap swaying.
+func _scrap_satchel(c: Color) -> void:
+	var sway := sin(_time * 2.0) * 3.0
+	draw_arc(Vector2(sway, -14), 34, PI * 1.05, TAU - 0.05, 14, OUTLINE, 8)
+	draw_arc(Vector2(sway, -14), 34, PI * 1.05, TAU - 0.05, 14, c.darkened(0.2), 4)
+	_nugget(Vector2(-14, -16), 10, Items.color(&"iron"), false)
+	_nugget(Vector2(10, -20), 9, Items.color(&"gold"), false)
+	_gem(Vector2(0, -24), 8, Items.color(&"emerald"))
+	_poly([Vector2(-36, -12), Vector2(36, -12), Vector2(40, 40), Vector2(-40, 40)], c)
+	_poly([Vector2(-36, -12), Vector2(36, -12), Vector2(30, 10), Vector2(-30, 10)], c.darkened(0.15))
+	_poly([Vector2(-6, 6), Vector2(6, 6), Vector2(6, 16), Vector2(-6, 16)], GOLD.darkened(0.2))
+	_poly([Vector2(14, 20), Vector2(30, 20), Vector2(30, 34), Vector2(14, 34)], W.RUST)
+	for i in 4:
+		draw_line(Vector2(15 + i * 4, 19), Vector2(15 + i * 4, 35), BONE, 1.2)
+	_rust(Vector2(-18, 26), 8, 3)
+
+
+## A dented red crash helmet with a cracked visor, bouncing off the ground
+## and squashing on each landing.
+func _crash_helmet(c: Color) -> void:
+	var t := fposmod(_time * 1.6, 1.0)
+	var hop := sin(t * PI) * 18.0
+	var squash := 1.0 - maxf(0.0, 0.15 - t) * 1.5
+	draw_line(Vector2(-30, 44), Vector2(30, 44), Color(0, 0, 0, 0.4), 6)
+	_xform(0.0, Vector2(0, 20 - hop), 1.0)
+	draw_set_transform(size / 2.0 + Vector2(0, 20 - hop) * minf(size.x, size.y) / 100.0, 0.0,
+			Vector2(1.0 / squash, squash) * minf(size.x, size.y) / 100.0)
+	var dome := PackedVector2Array()
+	for i in 17:
+		dome.append(Vector2.from_angle(PI + PI * i / 16.0) * Vector2(38, 40))
+	dome.append(Vector2(38, 10))
+	dome.append(Vector2(-38, 10))
+	_poly(Array(dome), c)
+	draw_arc(Vector2.ZERO, 30, PI * 1.15, PI * 1.45, 8, Color(1, 1, 1, 0.5), 4)
+	_poly([Vector2(-2, -8), Vector2(38, -8), Vector2(40, 8), Vector2(0, 10)], Color(0.15, 0.2, 0.25))
+	draw_line(Vector2(10, -6), Vector2(18, 2), Color(0.8, 0.9, 1.0, 0.7), 1.5)
+	draw_line(Vector2(18, 2), Vector2(14, 8), Color(0.8, 0.9, 1.0, 0.7), 1.5)
+	draw_line(Vector2(-30, -22), Vector2(-6, -36), Color(1, 1, 1, 0.85), 5)
+	draw_line(Vector2(-30, -22), Vector2(-6, -36), W.HAZARD, 3)
+	_rust(Vector2(-18, -4), 6, 2)
+	_xform()
+
+
+## A torn raffle ticket with perforated edges and a flashing "x2".
+func _raffle_ticket(c: Color) -> void:
+	_xform(sin(_time * 1.5) * 0.08 - 0.15)
+	_poly([Vector2(-44, -24), Vector2(44, -24), Vector2(44, 24), Vector2(-44, 24)], c)
+	for i in 5:
+		draw_circle(Vector2(-44, -18 + i * 9), 3, OUTLINE)
+		draw_circle(Vector2(44, -18 + i * 9), 3, OUTLINE)
+	for i in 6:
+		draw_line(Vector2(-18, -20 + i * 7), Vector2(-18, -17 + i * 7), OUTLINE, 2)
+	draw_string(W.title_font(), Vector2(-40, 6), "NO", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, OUTLINE)
+	draw_string(W.title_font(), Vector2(-40, 18), "0042", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, OUTLINE)
+	var flash := 0.6 + 0.4 * sin(_time * 7.0)
+	draw_string(W.title_font(), Vector2(-12, 14), "x2", HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Color(W.HAZARD, flash))
+	_xform()
+
+
+## A brass token stamped with two chasing arrows, spinning on its edge.
+func _restock_token(c: Color) -> void:
+	var w := absf(cos(_time * 2.0))
+	draw_set_transform(size / 2.0, 0.0, Vector2(maxf(0.08, w), 1.0) * minf(size.x, size.y) / 100.0)
+	_disc(Vector2.ZERO, 38, GOLD.darkened(0.1))
+	_ring(Vector2.ZERO, 32, GOLD.lightened(0.2), 3)
+	draw_arc(Vector2.ZERO, 20, 0.3, PI - 0.3, 10, c, 5)
+	draw_arc(Vector2.ZERO, 20, PI + 0.3, TAU - 0.3, 10, c, 5)
+	_poly([Vector2(-26, -6), Vector2(-14, -6), Vector2(-20, 4)], c)
+	_poly([Vector2(26, 6), Vector2(14, 6), Vector2(20, -4)], c)
+	_xform()
+
+
+## A cracked glass tip jar with a "TIPS" label, coins dropping in.
+func _tip_jar(c: Color) -> void:
+	for i in 3:
+		var t := fposmod(_time * 0.9 + i / 3.0, 1.0)
+		_coin(Vector2(-10 + i * 10, -54 + t * 60), 6.0 * absf(cos(_time * 6.0 + i)) + 1.0, 6.0, Color(GOLD, 1.0 - t * 0.6))
+	_coin(Vector2(-12, 36), 9, 4, GOLD)
+	_coin(Vector2(8, 34), 9, 4, GOLD.darkened(0.1))
+	_coin(Vector2(-2, 28), 9, 4, GOLD)
+	_poly([Vector2(-30, -14), Vector2(30, -14), Vector2(34, 42), Vector2(-34, 42)], Color(0.7, 0.9, 1.0, 0.22))
+	_poly([Vector2(-34, -20), Vector2(34, -20), Vector2(34, -12), Vector2(-34, -12)], Color(0.7, 0.9, 1.0, 0.35))
+	_poly([Vector2(-24, 2), Vector2(24, 2), Vector2(24, 20), Vector2(-24, 20)], BONE)
+	draw_string(W.title_font(), Vector2(-20, 18), "TIPS", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, c.darkened(0.4))
+	draw_line(Vector2(22, -8), Vector2(28, 10), Color(1, 1, 1, 0.6), 1.5)
+
+
+## A little prize wheel with a lead weight bolted on, always stopping with
+## the pink jackpot wedge under the pointer.
+func _rigged_wheel(c: Color) -> void:
+	var wobble := sin(_time * 3.0) * 0.4 * (1.0 - fposmod(_time * 0.5, 1.0))
+	var colors: Array[Color] = [c, W.RUST, STEEL, W.FIRE, BONE, W.RUST, STEEL, W.FIRE]
+	_xform(wobble - PI / 2.0 - TAU / 16.0)
+	draw_circle(Vector2.ZERO, 40, OUTLINE)
+	for i in 8:
+		var pts := PackedVector2Array([Vector2.ZERO])
+		for k in 5:
+			pts.append(Vector2.from_angle(TAU * (i + k / 4.0) / 8.0) * 37.0)
+		draw_colored_polygon(pts, colors[i])
+	_disc(Vector2.from_angle(TAU * 4.5 / 8.0) * 26.0, 6, Color(0.3, 0.3, 0.32))  # the lead weight
+	_xform()
+	_disc(Vector2.ZERO, 7, GOLD)
+	_poly([Vector2(-8, -52), Vector2(8, -52), Vector2(0, -36)], W.BLOOD)
+	if fposmod(_time * 0.5, 1.0) > 0.8:
+		draw_string(W.title_font(), Vector2(-26, 54), "JACKPOT", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, c)
+
+
+## Welding goggles with green X-ray lenses, scan lines sweeping through them.
+func _xray_goggles(c: Color) -> void:
+	draw_line(Vector2(-48, -4), Vector2(48, -4), OUTLINE, 9)
+	draw_line(Vector2(-48, -4), Vector2(48, -4), LEATHER, 5)
+	for x: float in [-22.0, 22.0]:
+		_disc(Vector2(x, 0), 20, STEEL.darkened(0.2))
+		draw_circle(Vector2(x, 0), 15, Color(0.05, 0.2, 0.08))
+		draw_circle(Vector2(x, 0), 15, Color(c, 0.35 + 0.15 * sin(_time * 4.0)))
+		var scan := fposmod(_time * 1.2, 1.0) * 30.0 - 15.0
+		var half := sqrt(maxf(0.0, 225.0 - scan * scan))
+		draw_line(Vector2(x - half, scan), Vector2(x + half, scan), c.lightened(0.4), 2)
+		draw_circle(Vector2(x - 6, -6), 3, Color(1, 1, 1, 0.6))
+	# A nugget seen through the right lens.
+	_nugget(Vector2(22, 4), 6, Color(c.lightened(0.3), 0.7), false)
+	_poly([Vector2(-4, -6), Vector2(4, -6), Vector2(6, 4), Vector2(-6, 4)], STEEL)
+
+
+## An old miner's pickaxe, its head shimmering in rainbow foil.
+func _miners_pick(c: Color) -> void:
+	_xform(-0.6 + sin(_time * 1.2) * 0.08)
+	_poly([Vector2(-5, -30), Vector2(5, -30), Vector2(6, 50), Vector2(-6, 50)], LEATHER)
+	for i in 3:
+		draw_line(Vector2(-6, 30 + i * 6), Vector2(6, 34 + i * 6), OUTLINE, 2)
+	var head := Color.from_hsv(fposmod(_time * 0.3, 1.0), 0.55, 1.0)
+	_poly([Vector2(-48, -26), Vector2(-20, -40), Vector2(0, -42), Vector2(20, -40), Vector2(48, -26),
+			Vector2(20, -30), Vector2(0, -30), Vector2(-20, -30)], head)
+	var shine := fposmod(_time * 0.8, 1.6) - 0.3
+	if shine < 1.0:
+		var x := lerpf(-44.0, 44.0, shine)
+		draw_line(Vector2(x - 4, -38), Vector2(x + 4, -28), Color(1, 1, 1, 0.8), 3)
+	_poly([Vector2(-8, -42), Vector2(8, -42), Vector2(8, -28), Vector2(-8, -28)], c.darkened(0.2))
+	W.rivet(self, Vector2(0, -35), 2.5)
+	_xform()
+
+
+## The great eye in a carved stone triangle, rays turning behind it, its
+## pupil darting around.
+func _all_seeing_eye(c: Color) -> void:
+	for i in 12:
+		var a := _time * 0.4 + TAU * i / 12.0
+		draw_line(Vector2.from_angle(a) * 30.0, Vector2.from_angle(a) * (46.0 + 4.0 * sin(_time * 3.0 + i)), Color(c, 0.5), 3)
+	_poly([Vector2(0, -44), Vector2(42, 32), Vector2(-42, 32)], Color(0.4, 0.37, 0.34))
+	_poly([Vector2(0, -32), Vector2(32, 24), Vector2(-32, 24)], Color(0.3, 0.27, 0.25), false)
+	var open := clampf(absf(sin(_time * 0.7)) * 3.0, 0.15, 1.0)
+	var lid := PackedVector2Array()
+	for i in 9:
+		lid.append(Vector2(-22 + i * 5.5, 6 - sin(PI * i / 8.0) * 12.0 * open))
+	for i in 9:
+		lid.append(Vector2(22 - i * 5.5, 6 + sin(PI * i / 8.0) * 12.0 * open))
+	draw_colored_polygon(lid, BONE)
+	var look := Vector2(sin(_time * 1.3) * 7.0, cos(_time * 0.9) * 2.0) * open
+	draw_circle(Vector2(0, 6) + look, 8 * open + 1.0, c)
+	draw_circle(Vector2(0, 6) + look, 4 * open, OUTLINE)
+	lid.append(lid[0])
+	draw_polyline(lid, OUTLINE, 3)
+
+
+## A burning phoenix feather drifting upward, embers falling off it.
+func _phoenix_feather(c: Color) -> void:
+	var drift := sin(_time * 1.3) * 5.0
+	for i in 5:
+		var t := fposmod(_time * 0.7 + i / 5.0, 1.0)
+		draw_circle(Vector2(sin(i * 2.1) * 20.0, 10 + t * 40.0), 3.0 * (1.0 - t), Color(W.BLAZE, 1.0 - t))
+	_flame(Vector2(drift, 20), Vector2.UP, 40, 60, 2.0)
+	_xform(0.35 + sin(_time * 1.3) * 0.08, Vector2(drift, 0))
+	var vane := PackedVector2Array()
+	for i in 9:
+		vane.append(Vector2(-14 * sin(PI * i / 8.0) - 2, 40 - i * 10.0))
+	for i in 9:
+		vane.append(Vector2(14 * sin(PI * (8 - i) / 8.0) + 2, -40 + i * 10.0))
+	draw_colored_polygon(vane, c)
+	for i in 6:
+		draw_line(Vector2(0, -28 + i * 10), Vector2(-12, -34 + i * 10), c.darkened(0.3), 1.5)
+		draw_line(Vector2(0, -28 + i * 10), Vector2(12, -34 + i * 10), c.lightened(0.2), 1.5)
+	draw_line(Vector2(0, 48), Vector2(0, -42), BONE, 3)
+	_xform()
+
+
+## Two scrap gift boxes stacked, bows of barbed wire, both lids popping.
+func _twin_gift(c: Color) -> void:
+	for k in 2:
+		var at := Vector2(-14 + k * 30, 22 - k * 28)
+		var w := 26.0 - k * 4.0
+		var pop := maxf(0.0, sin(_time * 3.0 + k * PI)) * 8.0
+		_poly([at + Vector2(-w, -w * 0.4), at + Vector2(w, -w * 0.4), at + Vector2(w, w), at + Vector2(-w, w)], c if k == 0 else W.NEON_CYAN.darkened(0.3))
+		draw_line(at + Vector2(0, -w * 0.4), at + Vector2(0, w), GOLD, 5)
+		_poly([at + Vector2(-w - 3, -w * 0.4 - 10 - pop), at + Vector2(w + 3, -w * 0.4 - 10 - pop),
+				at + Vector2(w + 3, -w * 0.4 - pop), at + Vector2(-w - 3, -w * 0.4 - pop)], (c if k == 0 else W.NEON_CYAN.darkened(0.3)).lightened(0.15))
+		draw_arc(at + Vector2(-6, -w * 0.4 - 16 - pop), 6, 0, TAU, 8, STEEL, 2.5)
+		draw_arc(at + Vector2(6, -w * 0.4 - 16 - pop), 6, 0, TAU, 8, STEEL, 2.5)
+
+
+# --- Basic machine relics: gold and fuel ---
+
+## A dented prospector's pan swirling water around gold flakes.
+func _gold_pan(c: Color) -> void:
+	_poly([Vector2(-46, -6), Vector2(46, -6), Vector2(32, 22), Vector2(-32, 22)], STEEL.darkened(0.15))
+	draw_line(Vector2(46, -6), Vector2(54, -14), OUTLINE, 6)
+	draw_colored_polygon(PackedVector2Array([Vector2(-40, -2), Vector2(40, -2), Vector2(28, 16), Vector2(-28, 16)]), Color(0.3, 0.5, 0.65, 0.7))
+	for i in 6:
+		var a := _time * 1.5 + TAU * i / 6.0
+		_nugget(Vector2(cos(a) * 20.0, 7 + sin(a) * 4.0), 4.0 + (i % 2) * 1.5, c, false)
+	draw_arc(Vector2(0, 7), 26, _time * 2.0, _time * 2.0 + 1.5, 8, Color(1, 1, 1, 0.4), 2)
+	_rust(Vector2(-30, 14), 6, 2)
+
+
+## A coal shovel heaped with glowing coal, flames licking it.
+func _coal_stoker(c: Color) -> void:
+	_xform(-0.5 + sin(_time * 2.5) * 0.12)
+	_poly([Vector2(-4, -50), Vector2(4, -50), Vector2(5, 6), Vector2(-5, 6)], LEATHER)
+	_poly([Vector2(-26, 4), Vector2(26, 4), Vector2(30, 40), Vector2(-30, 40)], STEEL.darkened(0.25))
+	_flame(Vector2(0, 8), Vector2.UP, 40, 30, 1.0)
+	for i in 4:
+		_nugget(Vector2(-16 + i * 11, 12 - (i % 2) * 6), 8, c.lightened(0.05), false)
+		draw_circle(Vector2(-16 + i * 11, 14 - (i % 2) * 6), 2.5, Color(W.FIRE, 0.6 + 0.4 * sin(_time * 6.0 + i)))
+	_xform()
+
+
+## Two gold nuggets on a chain, spinning around each other.
+func _twin_nugget(c: Color) -> void:
+	draw_line(Vector2(0, -50), Vector2(0, -22), OUTLINE, 4)
+	for i in 4:
+		draw_circle(Vector2(0, -48 + i * 8), 3, STEEL)
+	var a := _time * 2.0
+	for k in 2:
+		var at := Vector2(cos(a + k * PI) * 18.0, 8 + sin(a + k * PI) * 6.0)
+		draw_line(Vector2(0, -20), at, STEEL, 2)
+		_nugget(at, 16 - k * 2, c, false)
+	var twinkle := maxf(0.0, sin(_time * 2.5)) ** 6
+	if twinkle > 0.05:
+		_spikes(Vector2(16, -6), 2.0, 4.0 + 12.0 * twinkle, 4, Color(1, 1, 1, twinkle), 0.0, 0.3)
+
+
+## A rusty ore hopper (a funnel on legs), gold nuggets tumbling through it
+## and vanishing out the bottom.
+func _gold_hopper(c: Color) -> void:
+	_poly([Vector2(-44, -30), Vector2(44, -30), Vector2(10, 14), Vector2(-10, 14)], W.RUST)
+	_poly([Vector2(-10, 14), Vector2(10, 14), Vector2(8, 30), Vector2(-8, 30)], STEEL.darkened(0.2))
+	for x: float in [-30.0, 30.0]:
+		draw_line(Vector2(x, -10), Vector2(x * 1.2, 48), OUTLINE, 5)
+		draw_line(Vector2(x, -10), Vector2(x * 1.2, 48), STEEL, 2.5)
+	_rust(Vector2(-12, -14), 14, 4)
+	for i in 4:
+		var t := fposmod(_time * 0.8 + i / 4.0, 1.0)
+		var at := Vector2(lerpf(-28.0 + i * 18.0, 0.0, t), -50 + t * 80.0)
+		_nugget(at, 8.0 * (1.0 - t * 0.6), Color(c, 1.0 - maxf(0.0, t - 0.7) * 3.0), false)
+
+
+## A jerrycan with a glass window full of molten gold, a nugget-shaped cap.
+func _gold_reserve(c: Color) -> void:
+	var can := W.BLOOD.darkened(0.1)
+	_poly([Vector2(-30, -26), Vector2(10, -26), Vector2(18, -36), Vector2(28, -28), Vector2(30, 42), Vector2(-30, 42)], can)
+	draw_line(Vector2(-26, -20), Vector2(26, 38), can.darkened(0.3), 4)
+	draw_line(Vector2(26, -20), Vector2(-26, 38), can.darkened(0.3), 4)
+	_poly([Vector2(-16, -8), Vector2(16, -8), Vector2(16, 28), Vector2(-16, 28)], OUTLINE)
+	var level := 0.55 + 0.1 * sin(_time * 1.5)
+	draw_rect(Rect2(-14, 26 - 34 * level, 28, 34 * level), c)
+	draw_line(Vector2(-14, 26 - 34 * level), Vector2(14, 26 - 34 * level), c.lightened(0.5), 2)
+	_nugget(Vector2(-14, -36), 9, c, false)
+	W.rivet(self, Vector2(-24, 34), 2.2)
+	W.rivet(self, Vector2(24, 34), 2.2)
+
+
+## A golden hand reaching out; ore it touches turns to gold.
+func _midas_touch(c: Color) -> void:
+	var t := fposmod(_time * 0.5, 1.0)
+	var ore_color := Items.color(&"iron").lerp(c, smoothstep(0.3, 0.6, t))
+	_nugget(Vector2(26, 22), 14, ore_color, false)
+	if t > 0.3 and t < 0.7:
+		_spikes(Vector2(26, 22), 6.0, 22.0, 6, Color(c, 0.6), _time, 0.15)
+	_poly([Vector2(-46, 30), Vector2(-20, 30), Vector2(-14, 8), Vector2(-34, 4), Vector2(-48, 14)], c.darkened(0.1))
+	for i in 4:
+		var y := -6.0 + i * 8.0
+		_poly([Vector2(-18, y), Vector2(14 - i * 3, y - 4), Vector2(16 - i * 3, y + 3), Vector2(-16, y + 6)], c)
+	_poly([Vector2(-34, 6), Vector2(-24, -14), Vector2(-18, -10), Vector2(-24, 8)], c)
+	draw_line(Vector2(-30, 26), Vector2(-20, 12), Color(1, 1, 1, 0.5), 2)
+
+
+## A chrome carburetor with an alchemist's flask on top, bubbling, gold
+## nuggets popping out of its throat.
+func _carburetor(c: Color) -> void:
+	_poly([Vector2(-30, 0), Vector2(30, 0), Vector2(30, 40), Vector2(-30, 40)], W.CHROME.darkened(0.15))
+	_ring(Vector2(0, 20), 12, STEEL.darkened(0.3), 4)
+	draw_circle(Vector2(0, 20), 9, OUTLINE)
+	for x: float in [-22.0, 22.0]:
+		W.rivet(self, Vector2(x, 8), 2.2)
+		W.rivet(self, Vector2(x, 32), 2.2)
+	# The flask.
+	_poly([Vector2(-6, -36), Vector2(6, -36), Vector2(6, -24), Vector2(20, 0), Vector2(-20, 0), Vector2(-6, -24)], Color(0.6, 0.9, 0.7, 0.4))
+	draw_colored_polygon(PackedVector2Array([Vector2(-14, -10), Vector2(14, -10), Vector2(20, 0), Vector2(-20, 0)]), Color(c, 0.9))
+	for i in 3:
+		var t := fposmod(_time * 1.2 + i / 3.0, 1.0)
+		draw_circle(Vector2(-6 + i * 6, -8 - t * 24), 2.5 * (1.0 - t), Color(c.lightened(0.4), 1.0 - t))
+	# Nuggets popping out the throat.
+	var pop := fposmod(_time * 0.9, 1.0)
+	_nugget(Vector2(lerpf(0.0, 38.0, pop), 20 - sin(pop * PI) * 30.0), 7, c, false)

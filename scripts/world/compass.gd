@@ -1,11 +1,13 @@
 class_name Compass
 extends Node2D
-## Arrows around the car pointing at things, from car parts. No range limit,
-## but only things at or below the car's row count (you dig down, so nothing
-## points back up):
+## Arrows around the car pointing at things, from car parts and relics. No
+## range limit, but only things at or below the car's row count (you dig
+## down, so nothing points back up):
 ## - Trader's Compass (shop_compass): the nearest seller (pink).
 ## - Gold Sniffer (gold_finder): the nearest gold ore block generated so far (gold).
 ## - Gas Radar (station_radar, fuel machines): the nearest gas station (orange).
+## - Mother Lode Map relic (relic_compass): the nearest relic block (sand).
+## - All-Seeing Eye relic: the eye the last eye totem showed (eye_target, amber).
 ## Targets are looked up every RETARGET seconds; an arrow hides once its
 ## target is next to the car.
 
@@ -18,8 +20,10 @@ const ARRIVED := Terrain.BLOCK_SIZE * 1.2
 const SHOP_COLOR := Color(1.0, 0.3, 0.65)
 const GOLD_COLOR := Color(1.0, 0.82, 0.2)
 const STATION_COLOR := Color(1.0, 0.45, 0.1)
-## Gas Radar: chunk rings searched outward at most (a safety stop only:
-## stations are in 1 chunk in 5, so the nearest is always far closer).
+const RELIC_COLOR := Color(0.95, 0.8, 0.5)
+const EYE_COLOR := Color(1.0, 0.65, 0.1)
+## Chunk rings searched outward at most (a safety stop only: stations, relics
+## and eyes are in 1 chunk in 10 or more, so the nearest is always far closer).
 const RADAR_MAX_RINGS := 64
 
 var _terrain: Terrain
@@ -27,6 +31,8 @@ var _player: Player
 var _artifacts: ArtifactManager
 ## Gas stations, for the Gas Radar (set by Game; null: no radar).
 var stations: GasStations
+## All-Seeing Eye relic: the plinth of the eye the arrow points to (NO_CELL: none).
+var eye_target := Terrain.NO_CELL
 var _timer := 0.0
 var _time := 0.0
 ## [{at: world position, color}] the arrows point at.
@@ -74,14 +80,52 @@ func _retarget() -> void:
 	var station := nearest_station(cell) if stats.get_value(&"station_radar") > 0.0 else Terrain.NO_CELL
 	if station != Terrain.NO_CELL:
 		_targets.append({"kind": "station", "at": _terrain.cell_center(station), "color": STATION_COLOR})
+	var relic := nearest_relic(cell) if stats.get_value(&"relic_compass") > 0.0 else Terrain.NO_CELL
+	if relic != Terrain.NO_CELL:
+		_targets.append({"kind": "relic", "at": _terrain.cell_center(relic), "color": RELIC_COLOR})
+	if eye_target != Terrain.NO_CELL and not _eye_at(eye_target):
+		eye_target = Terrain.NO_CELL  # the worm ate it
+	if eye_target != Terrain.NO_CELL:
+		_targets.append({"kind": "eye", "at": _terrain.cell_center(eye_target + Vector2i.UP), "color": EYE_COLOR})
 
 
 ## Gas Radar: the nearest gas station still there, at or below `cell`'s row,
-## however far (generated yet or not), or NO_CELL. Searches chunk rings
-## outward from the car's chunk and stops once no further ring can be closer.
+## however far (generated yet or not), or NO_CELL.
 func nearest_station(cell: Vector2i) -> Vector2i:
 	if stations == null or not stations.enabled:
 		return Terrain.NO_CELL
+	return _nearest(cell, func(chunk: Vector2i) -> Vector2i:
+		var npc := _terrain.npc_cell(chunk, &"station")
+		return npc if npc != Terrain.NO_CELL and stations.is_open(npc) else Terrain.NO_CELL)
+
+
+## Mother Lode Map: the nearest relic block not dug yet, at or below `cell`'s
+## row, generated yet or not, or NO_CELL.
+func nearest_relic(cell: Vector2i) -> Vector2i:
+	return _nearest(cell, func(chunk: Vector2i) -> Vector2i:
+		var relic := _terrain.artifact_cell(chunk)
+		if relic != Terrain.NO_CELL and _terrain.is_chunk_generated(chunk) and _terrain.get_block(relic) != Terrain.Block.ARTIFACT:
+			return Terrain.NO_CELL
+		return relic)
+
+
+## All-Seeing Eye: the plinth of the nearest eye totem other than `except`,
+## at or below `cell`'s row, generated yet or not, or NO_CELL.
+func nearest_eye(cell: Vector2i, except := Terrain.NO_CELL) -> Vector2i:
+	return _nearest(cell, func(chunk: Vector2i) -> Vector2i:
+		var eye := _terrain.eye_cell(chunk)
+		return eye if eye != except and eye != Terrain.NO_CELL and _eye_at(eye) else Terrain.NO_CELL)
+
+
+## Whether the eye plinth at `cell` is still there (or not generated yet).
+func _eye_at(cell: Vector2i) -> bool:
+	return not _terrain.is_generated(cell) or _terrain.get_block(cell) == Terrain.Block.EYE
+
+
+## The nearest cell `in_chunk` gives (one per chunk, NO_CELL: none) at or
+## below `cell`'s row, or NO_CELL. Searches chunk rings outward from the
+## car's chunk and stops once no further ring can be closer.
+func _nearest(cell: Vector2i, in_chunk: Callable) -> Vector2i:
 	var home := Terrain.chunk_of(cell)
 	var best := Terrain.NO_CELL
 	var best_distance := INF
@@ -90,13 +134,13 @@ func nearest_station(cell: Vector2i) -> Vector2i:
 			for cx in range(home.x - ring, home.x + ring + 1):
 				if maxi(absi(cx - home.x), cy - home.y) != ring:
 					continue
-				var npc := _terrain.npc_cell(Vector2i(cx, cy), &"station")
-				if npc == Terrain.NO_CELL or npc.y < cell.y or not stations.is_open(npc):
+				var found: Vector2i = in_chunk.call(Vector2i(cx, cy))
+				if found == Terrain.NO_CELL or found.y < cell.y:
 					continue
-				var distance := Vector2(npc - cell).length()
+				var distance := Vector2(found - cell).length()
 				if distance < best_distance:
 					best_distance = distance
-					best = npc
+					best = found
 		# Every cell in the next ring is at least `ring` whole chunks away.
 		if best_distance <= ring * Terrain.CHUNK_SIZE:
 			break

@@ -3,7 +3,8 @@ extends CanvasLayer
 ## The old miner's gift: pauses the game and shows Artifacts.miner_offer -
 ## three artifacts that raise ore / crystal prices, one of them rainbow
 ## foiled (+25%, a rainbow card). The player takes
-## one for free; `chosen` hands it to the game.
+## one for free (two with the Twin Gift relic: `picks`); `chosen` hands each
+## to the game.
 
 signal chosen(data: ArtifactData)
 
@@ -18,6 +19,10 @@ const LINES: Array[String] = [
 ]
 
 var _offer: Array[ArtifactData] = []
+## Gifts still to take before the screen closes.
+var _picks_left := 1
+var _taken: Array[int] = []
+var _hint: Label
 var _line: Label
 var _cards: VBoxContainer
 var _buttons: Array[Button] = []
@@ -33,8 +38,11 @@ func _ready() -> void:
 	_build()
 
 
-func open(offer: Array[ArtifactData], line := -1) -> void:
+func open(offer: Array[ArtifactData], line := -1, picks := 1) -> void:
 	_offer = offer
+	_picks_left = mini(picks, offer.size())
+	_taken.clear()
+	_hint.text = "PICK %s · RAISES ORE PRICES" % ("ONE GIFT" if _picks_left == 1 else "%d GIFTS" % _picks_left)
 	_line.text = LINES[line if line >= 0 else randi() % LINES.size()]
 	for child in _cards.get_children():
 		child.queue_free()
@@ -47,8 +55,8 @@ func open(offer: Array[ArtifactData], line := -1) -> void:
 	for button in _buttons:
 		button.disabled = true
 	await get_tree().create_timer(INPUT_DELAY, true).timeout
-	for button in _buttons:
-		button.disabled = false
+	for i in _buttons.size():
+		_buttons[i].disabled = _taken.has(i)
 
 
 func is_open() -> bool:
@@ -59,12 +67,19 @@ func offer() -> Array[ArtifactData]:
 	return _offer
 
 
-## Takes the offer's i-th artifact and closes.
+## Takes the offer's i-th artifact; closes once every pick is taken.
 func pick(i: int) -> void:
-	if not visible or i < 0 or i >= _offer.size():
+	if not visible or i < 0 or i >= _offer.size() or _taken.has(i):
 		return
 	var data := _offer[i]
-	close()
+	_taken.append(i)
+	_picks_left -= 1
+	if _picks_left <= 0:
+		close()
+	else:
+		_buttons[i].disabled = true
+		_buttons[i].text = "TAKEN"
+		_hint.text = "PICK ONE MORE"
 	chosen.emit(data)
 
 
@@ -160,10 +175,9 @@ func _build() -> void:
 	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(W.text(_line, 28, W.SAND))
-	var hint := Label.new()
-	hint.text = "PICK ONE GIFT · RAISES ORE PRICES"
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(W.text(hint, 20, W.SAND.darkened(0.3)))
+	_hint = Label.new()
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(W.text(_hint, 20, W.SAND.darkened(0.3)))
 
 	_cards = VBoxContainer.new()
 	_cards.add_theme_constant_override(&"separation", 14)

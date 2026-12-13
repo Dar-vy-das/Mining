@@ -6,6 +6,7 @@ extends Node
 const GAME := preload("res://scenes/game/game.tscn")
 ## Clear columns are checked (no caves, nothing unbreakable) down to this depth.
 const GUARANTEED_ROWS := 720
+const NO_RECT := Rect2i()
 
 var _failures := 0
 
@@ -246,43 +247,47 @@ func _ready() -> void:
 		terrain.remove_block(plain_cell, &"skill")
 	_check(Run.money == money_plain, "without relics dirt, clay, stone and granite pay nothing")
 	_check(not "level" in Run and not "xp" in Run, "no XP or levels in a run")
-	var all_artifacts := Artifacts.all()
-	_check(all_artifacts.size() == 18, "ground artifacts: 2 price rares, 1 price legendary, 5 digging, 3 base-value, 6 service and 1 cargo relics (%d)" % all_artifacts.size())
-	_check(all_artifacts.all(func(data: ArtifactData) -> bool: return data.item == &"" and not String(data.stat).trim_prefix("value_").trim_prefix("base_") in Items.DATA),
-			"no ground artifact boosts a single ore or crystal (those are the Miner's)")
+	var all_artifacts := ArtifactManager.for_machine(player)
+	var shared := Artifacts.all().filter(func(data: ArtifactData) -> bool: return data.machine == &"")
+	var basic_only := Artifacts.all().filter(func(data: ArtifactData) -> bool: return data.machine == &"basic")
+	# Two shared legendary slots are still open (to be picked).
+	_check(Artifacts.all().size() == 37 and shared.size() == 28 and basic_only.size() == 9 and all_artifacts.size() == 37,
+			"relics: 28 for every machine + 9 Basic-only (Basic can find %d)" % all_artifacts.size())
+	_check(shared.all(func(data: ArtifactData) -> bool: return data.item == &"" and not String(data.stat).trim_prefix("value_").trim_prefix("base_").trim_prefix("double_") in Items.DATA),
+			"no shared relic boosts a single ore or crystal (those are the Miner's and the machine's own)")
 	var ids := {}
 	var forms := {}
 	var per_rarity := {}
-	var rarity_ok := true
-	for data in all_artifacts:
+	for data in Artifacts.all():
 		ids[data.id] = true
 		forms[data.form] = true
-		per_rarity[data.rarity] = per_rarity.get(data.rarity, 0) + 1
-		match data.rarity:
-			ArtifactData.Rarity.COMMON:
-				rarity_ok = rarity_ok and data.id in [&"gravedigger_shovel", &"lucky_dice", &"canary_cage", &"emergency_kit"] \
-						and data.stat in [&"money_per_soil", &"lucky_chance", &"coal_chance", &"shop_repair"] and data.add > 0.0
-			ArtifactData.Rarity.RARE:
-				if data.id == &"rock_crusher":
-					rarity_ok = rarity_ok and data.stat == &"money_per_rock" and data.add > 0.0
-				elif data.id == &"idol_scale":
-					rarity_ok = rarity_ok and data.stat == &"gem_double" and data.add > 0.0
-				elif data.id in [&"gas_card", &"five_year_warranty", &"miners_bell", &"hagglers_horn", &"cargo_compactor"]:
-					rarity_ok = rarity_ok and data.stat in [&"free_fuel", &"free_repair", &"miner_offer_extra", &"shop_discount", &"crystal_cargo_free"] and data.add > 0.0 and data.fuel_only == (data.id == &"gas_card")
-				elif data.id in [&"miners_lamp", &"cutters_loupe"]:
-					rarity_ok = rarity_ok and data.stat in [&"base_ore", &"base_crystal"] and is_equal_approx(data.add, 0.2) and not data.gift
-				else:
-					rarity_ok = rarity_ok and data.stat in [&"value_ore", &"value_crystal"] and is_equal_approx(data.mult, 0.5)
-			ArtifactData.Rarity.LEGENDARY:
-				if data.id == &"mother_lode_map":
-					rarity_ok = rarity_ok and data.stat == &"base_all" and is_equal_approx(data.add, 0.15)
-				elif data.id == &"loyalty_card":
-					rarity_ok = rarity_ok and data.stat == &"shop_stock" and data.add > 0.0
-				else:
-					rarity_ok = rarity_ok and data.stat == &"value_all" and is_equal_approx(data.mult, 0.5)
-	_check(ids.size() == all_artifacts.size() and forms.size() == all_artifacts.size(), "every artifact is unique and has its own look")
-	_check(rarity_ok and per_rarity.get(ArtifactData.Rarity.RARE) == 11 and per_rarity.get(ArtifactData.Rarity.LEGENDARY) == 3 and per_rarity.get(ArtifactData.Rarity.COMMON) == 4,
-			"common: digging money; rare: ores or crystals +50%, base value or a free service; legendary: both +50%, base value or the Loyalty Card")
+		var key := "%s_%d" % [data.machine, data.rarity]
+		per_rarity[key] = per_rarity.get(key, 0) + 1
+	_check(ids.size() == Artifacts.all().size() and forms.size() == Artifacts.all().size(), "every artifact is unique and has its own look")
+	var tiers_ok := true
+	for rarity in ArtifactData.Rarity.values():
+		tiers_ok = tiers_ok and per_rarity.get("_%d" % rarity) == (8 if rarity == ArtifactData.Rarity.LEGENDARY else 10) and per_rarity.get("basic_%d" % rarity) == 3
+	_check(tiers_ok, "10 common, 10 rare and 8 legendary shared relics (2 to come); 3 / 3 / 3 Basic ones")
+	var by_tier := {
+		ArtifactData.Rarity.COMMON: [&"gravedigger_shovel", &"rock_crusher", &"canary_cage", &"emergency_kit", &"miners_lamp", &"cutters_loupe",
+				&"welding_torch", &"scrap_satchel", &"crash_helmet", &"raffle_ticket", &"lucky_dice", &"gold_pan", &"coal_stoker"],
+		ArtifactData.Rarity.RARE: [&"junk_totem", &"crystal_jar", &"idol_scale", &"five_year_warranty", &"miners_bell", &"hagglers_horn",
+				&"cargo_compactor", &"loyalty_card", &"restock_token", &"tip_jar", &"gas_card", &"twin_nugget_charm", &"gold_hopper"],
+		ArtifactData.Rarity.LEGENDARY: [&"molten_blower", &"mother_lode_map", &"rigged_wheel", &"xray_goggles", &"old_miners_pick",
+				&"all_seeing_eye", &"phoenix_feather", &"twin_gift", &"gold_reserve", &"midas_touch", &"alchemists_carburetor"],
+	}
+	var rarity_ok := true
+	for data in Artifacts.all():
+		rarity_ok = rarity_ok and (by_tier[data.rarity] as Array).has(data.id) and (data.add != 0.0 or data.mult != 0.0) and data.description != ""
+	_check(rarity_ok, "each relic is in its tier and does something")
+	var relic_machine: MachineData = player.machine.duplicate()
+	relic_machine.id = &"test_other"
+	var machine_saved := player.machine
+	player.machine = relic_machine
+	var other_pool := artifacts.available()
+	player.machine = machine_saved
+	_check(other_pool.size() > 0 and other_pool.all(func(data: ArtifactData) -> bool: return data.machine == &"") and ArtifactManager.for_machine(player).size() == 37,
+			"another machine never finds Basic's relics (Gas Card, Lucky Dice, ...)")
 	var generated_ok := not artifacts.blocks.is_empty()
 	for cell: Vector2i in artifacts.blocks:
 		var held: ArtifactData = artifacts.blocks[cell]
@@ -363,6 +368,16 @@ func _ready() -> void:
 	_check(all_plain and relic_blocks.get_child_count() == 0, "with every artifact owned, blocks become plain relics")
 	await _frames(2)
 	_check(artifacts.owned.size() == all_artifacts.size() and artifacts.roll() == null and hud.relic_count() == all_artifacts.size(), "all %d artifacts collected and on the HUD shelf" % all_artifacts.size())
+	# Relics that would make the checks below random or off are cancelled
+	# (test_neutral); their own checks switch them back on.
+	for pair: Array in [[&"phoenix", -1.0], [&"midas_chance", -1.0], [&"carburetor_fuel", -Artifacts.CARBURETOR_FUEL],
+			[&"gold_reserve", -Artifacts.RESERVE_FUEL], [&"fuel_per_coal", -Artifacts.STOKER_FUEL], [&"relic_repair", -Artifacts.TORCH_REPAIR],
+			[&"cargo", -Artifacts.SATCHEL_CARGO], [&"gold_cargo_free", -1.0], [&"double_gold", -Artifacts.TWIN_NUGGET_CHANCE],
+			[&"shop_tip", -Artifacts.TIP_PER_SHOP], [&"shop_restock", -1.0], [&"wheel_raffle", -1.0], [&"wheel_rigged", -1.0],
+			[&"miner_foil_all", -1.0], [&"miner_picks_extra", -1.0], [&"eye_sight", -1.0], [&"relic_compass", -1.0]]:
+		player.stats.add_modifier(pair[0], pair[1], 0.0, &"test_neutral")
+	player.stats.add_modifier(&"fall_damage", 0.0, Artifacts.HELMET_SAVE, &"test_neutral")
+	player.stats.add_modifier(&"value_gold", 0.0, -Artifacts.GOLD_PAN_MULT, &"test_neutral")
 	money_before = Run.money
 	player.stats.add_modifier(&"lucky_chance", -1.0, 0.0, &"test_scrap_luck")  # Lucky Dice is owned
 	player.stats.add_modifier(&"coal_chance", -1.0, 0.0, &"test_scrap_luck")  # ... and the Canary Cage
@@ -426,7 +441,7 @@ func _ready() -> void:
 	drops.collect_all()
 	_check(Run.inventory == {&"ruby": 1} and Run.money == money_before, "picking it up puts it in the inventory (still no money)")
 	shop.sell_all()
-	_check(Run.money - money_before == roundi(100 * 1.35 * 1.5 * 1.5), "ruby pays 100 +20%% (Cutter's Loupe) +15%% (Mother Lode Map) x1.5 (Crystal Fuel Can) x1.5 (Molten Blower) = $304 (got $%d)" % (Run.money - money_before))
+	_check(Run.money - money_before == roundi(100 * 1.2 * 1.5 * 1.5), "ruby pays 100 +20%% (Cutter's Loupe) x1.5 (Crystal Jar) x1.5 (Molten Blower) = $270 (got $%d)" % (Run.money - money_before))
 	money_before = Run.money
 	player.stats.add_modifier(&"double_gold", -0.5, 0.0, &"test_no_double")  # one gold for the sums
 	terrain.set_block(probe, Terrain.Block.GOLD)
@@ -449,8 +464,8 @@ func _ready() -> void:
 	player.stats.remove_source(&"test_idol")
 	drops._drops.clear()
 	money_before += roundi(Artifacts.ROCK_MONEY) + 2 * roundi(Artifacts.SOIL_MONEY)  # gold in rock, two quartz in dirt
-	_check(Run.money - money_before == roundi(50 * 1.35 * 1.5 * 1.5), "Basic: gold pays 50 +20%% (Miner's Lamp) +15%% x1.5 x1.5 = $152 (got $%d)" % (Run.money - money_before))
-	# Basic: gold can drop twice (double_gold); over 100% (Gold Sieve) one more for sure.
+	_check(Run.money - money_before == roundi(50 * 1.2 * 1.5 * 1.5), "Basic: gold pays 50 +20%% (Miner's Lamp) x1.5 x1.5 = $135 (got $%d)" % (Run.money - money_before))
+	# Basic: gold can drop twice (double_gold); over 100% one more for sure.
 	player.stats.add_modifier(&"double_gold", 0.5, 0.0, &"test_double")
 	terrain.set_block(probe, Terrain.Block.GOLD)
 	terrain.remove_block(probe, &"skill")
@@ -588,6 +603,182 @@ func _ready() -> void:
 	await _frames(90)
 	_check(is_equal_approx(eye_zoom, 0.5) and is_equal_approx(eye_camera.zoom.x, 1.0), "standing at the totem zooms out to x0.5, stepping off zooms back (x%s)" % String.num(eye_zoom, 2))
 	_check(terrain.get_block(eye) == Terrain.Block.EYE, "the totem stays after you leave")
+	# --- The new relics (every artifact is owned; test_neutral cancels the
+	# ones below, each check switches its own back on) ---
+	var compass: Compass = game.get_node("Compass")
+	# All-Seeing Eye: stepping onto an eye pans to the nearest other eye below and points at it.
+	player.stats.add_modifier(&"eye_sight", 1.0, 0.0, &"test_eye")
+	player.global_position = terrain.cell_center(eye + Vector2i.UP)
+	player.velocity = Vector2.ZERO
+	await _frames(20)
+	var next_eye := compass.eye_target
+	var panning: bool = game._eye_pan != null and game._eye_pan.is_running() and eye_camera.offset.length() > 1.0
+	var closest_ok: bool = next_eye != Terrain.NO_CELL and next_eye != eye and next_eye.y >= eye.y
+	for other: Vector2i in eyes:
+		if other != eye and other.y >= eye.y + 1:
+			closest_ok = closest_ok and Vector2(next_eye - (eye + Vector2i.UP)).length() <= Vector2(other - (eye + Vector2i.UP)).length() + 0.01
+	_check(closest_ok and panning and compass.targets().has("eye"),
+			"All-Seeing Eye: an eye totem pans the camera to the nearest other eye below, and an arrow points to it (%s)" % next_eye)
+	game._eye_pan.kill()
+	eye_camera.offset = Vector2.ZERO
+	compass.eye_target = Terrain.NO_CELL
+	player.global_position = terrain.cell_center(Vector2i(beside, eye.y - 1)) + Vector2(0, -2)
+	await _frames(5)
+	player.stats.remove_source(&"test_eye")
+	# Mother Lode Map: an arrow to the nearest relic block below.
+	player.stats.add_modifier(&"relic_compass", 1.0, 0.0, &"test_map")
+	var map_from := terrain.cell_at(player.global_position)
+	var relic_aim := compass.nearest_relic(map_from)
+	var nearest_known := INF
+	for cell: Vector2i in artifacts.blocks:
+		if cell.y >= map_from.y:
+			nearest_known = minf(nearest_known, Vector2(cell - map_from).length())
+	_check(relic_aim != Terrain.NO_CELL and relic_aim.y >= map_from.y and (not terrain.is_generated(relic_aim) or terrain.get_block(relic_aim) == Terrain.Block.ARTIFACT)
+			and Vector2(relic_aim - map_from).length() <= nearest_known + 0.01 and compass.targets().has("relic"),
+			"Mother Lode Map: an arrow points to the nearest relic block below")
+	player.stats.remove_source(&"test_map")
+	var spot := map_from + Vector2i(4, 4)
+	terrain.ensure_area(Rect2i(spot - Vector2i(2, 2), Vector2i(5, 5)))
+	var spot_was := terrain.get_block(spot)  # put back after the digging checks
+	drops._drops.clear()
+	# Welding Torch: a relic block dug repairs 20 hull.
+	player.stats.add_modifier(&"relic_repair", Artifacts.TORCH_REPAIR, 0.0, &"test_torch")
+	player.hull = 50.0
+	terrain.set_block(spot, Terrain.Block.ARTIFACT)
+	terrain.remove_block(spot, &"skill")
+	player.stats.remove_source(&"test_torch")
+	_check(is_equal_approx(player.hull, 50.0 + Artifacts.TORCH_REPAIR), "Welding Torch: a relic block dug repairs %d hull" % roundi(Artifacts.TORCH_REPAIR))
+	drops.collect_relics()
+	await _frames(2)
+	player.hull = player.max_hull()
+	# Coal Stoker: mining coal gives fuel.
+	player.stats.add_modifier(&"fuel_per_coal", Artifacts.STOKER_FUEL, 0.0, &"test_stoker")
+	player.fuel = 100.0
+	terrain.set_block(spot, Terrain.Block.COAL)
+	terrain.remove_block(spot, &"skill")
+	player.stats.remove_source(&"test_stoker")
+	_check(is_equal_approx(player.fuel, 100.0 + Artifacts.STOKER_FUEL), "Coal Stoker: a coal ore mined gives +%d fuel" % roundi(Artifacts.STOKER_FUEL))
+	# Midas Touch: an ore drops as gold (sure here), a crystal never.
+	player.stats.add_modifier(&"midas_chance", 2.0, 0.0, &"test_midas")
+	drops._drops.clear()
+	terrain.set_block(spot, Terrain.Block.IRON)
+	terrain.remove_block(spot, &"skill")
+	var midas_ore: StringName = drops._drops[-1].item if drops.count() > 0 else &""
+	terrain.set_block(spot, Terrain.Block.QUARTZ)
+	terrain.remove_block(spot, &"skill")
+	var midas_gem: StringName = drops._drops[-1].item if drops.count() > 0 else &""
+	player.stats.remove_source(&"test_midas")
+	drops._drops.clear()
+	_check(midas_ore == &"gold" and midas_gem == &"quartz", "Midas Touch: a mined ore can drop as gold (crystals never do)")
+	# Gold Pick (part): gold ore breaks in one hit.
+	terrain.set_block(spot, Terrain.Block.GOLD)
+	var gold_health := terrain.health(spot)
+	var gold_hit_plain := player.drill_damage(spot)
+	player.stats.add_modifier(&"gold_pick", 1.0, 0.0, &"test_pick")
+	var picked_hit := player.drill_damage(spot)
+	player.stats.remove_source(&"test_pick")
+	terrain.set_block(spot, spot_was)
+	_check(gold_hit_plain < gold_health and is_equal_approx(picked_hit, float(gold_health)),
+			"Gold Pick: gold ore breaks in one hit (%.1f -> %.1f damage of %d)" % [gold_hit_plain, picked_hit, gold_health])
+	# Gold Hopper: gold takes no cargo room.
+	Run.take_inventory()
+	Run.add_item(&"gold", 5)
+	Run.add_item(&"iron", 2)
+	var load_plain := player.cargo_load()
+	player.stats.add_modifier(&"gold_cargo_free", 1.0, 0.0, &"test_hopper")
+	var load_hopper := player.cargo_load()
+	player.stats.remove_source(&"test_hopper")
+	_check(load_plain == 7 and load_hopper == 2, "Gold Hopper: gold takes no cargo room (7 -> 2)")
+	# Gold Reserve: a dry tank burns a cargo gold for 50 fuel.
+	player.stats.add_modifier(&"gold_reserve", Artifacts.RESERVE_FUEL, 0.0, &"test_reserve")
+	player.fuel = 0.5
+	player._spend_fuel(1.0)
+	player.stats.remove_source(&"test_reserve")
+	_check(not player.is_dead and is_equal_approx(player.fuel, Artifacts.RESERVE_FUEL - 0.5) and Run.inventory.get(&"gold", 0) == 4,
+			"Gold Reserve: an empty tank burns a cargo gold for %d fuel instead of ending the run" % roundi(Artifacts.RESERVE_FUEL))
+	Run.take_inventory()
+	# Alchemist's Carburetor: a gold nugget for every 50 fuel burned.
+	var alchemy := [0]
+	player.carburetor_gold.connect(func(_at: Vector2) -> void: alchemy[0] += 1)
+	player.stats.add_modifier(&"carburetor_fuel", Artifacts.CARBURETOR_FUEL, 0.0, &"test_carburetor")
+	player.fuel = 200.0
+	player.carburetor_burned = 0.0
+	player._spend_fuel(120.0)
+	player.stats.remove_source(&"test_carburetor")
+	_check(alchemy[0] == 2 and is_equal_approx(player.carburetor_burned, 20.0) and drops.count() == 2,
+			"Alchemist's Carburetor: 120 fuel burned drops 2 gold nuggets")
+	drops._drops.clear()
+	player.fuel = player.max_fuel()
+	# Phoenix Feather: a crash brings the car back once (sure here).
+	player.stats.add_modifier(&"phoenix", 2.0, 0.0, &"test_phoenix")
+	player.hull = 5.0
+	player.take_damage(50.0, "test crash")
+	player.stats.remove_source(&"test_phoenix")
+	_check(not player.is_dead and not Run.is_over and player.phoenix_used and is_equal_approx(player.hull, player.max_hull()),
+			"Phoenix Feather: a crash can bring the car back with a full hull (then it burns up)")
+	# Crash Helmet: half fall damage.
+	player.stats.add_modifier(&"fall_damage", 0.0, -Artifacts.HELMET_SAVE, &"test_helmet")
+	var helmet_fall := player.fall_damage(6.0)
+	player.stats.remove_source(&"test_helmet")
+	_check(is_equal_approx(helmet_fall, 16.0) and is_equal_approx(player.fall_damage(6.0), 32.0), "Crash Helmet: falls deal half damage (32 -> 16)")
+	var satchel := Artifacts.find(&"scrap_satchel")
+	_check(satchel.stat == &"cargo" and is_equal_approx(satchel.add, 10.0), "Scrap Satchel: +10 cargo")
+	# Raffle Ticket and Rigged Wheel: doubled prizes, always the jackpot.
+	var wheel_screen_r: LuckyWheelScreen = game.get_node("LuckyWheelScreen")
+	player.stats.add_modifier(&"wheel_raffle", 1.0, 0.0, &"test_wheel")
+	player.stats.add_modifier(&"wheel_rigged", 1.0, 0.0, &"test_wheel")
+	var raffle_rng := RandomNumberGenerator.new()
+	raffle_rng.seed = 77
+	var plain_wedges := LuckyWheelScreen.prizes(raffle_rng, 100)
+	game._open_wheel(100, 77)
+	var raffle_ok := wheel_screen_r.wheel_prizes().size() == plain_wedges.size()
+	for i in plain_wedges.size():
+		raffle_ok = raffle_ok and wheel_screen_r.wheel_prizes()[i].count == plain_wedges[i].count * Artifacts.RAFFLE_MULT
+	wheel_screen_r.spin(true)
+	var rigged_ok: bool = wheel_screen_r.wheel_prizes()[wheel_screen_r.result()].jackpot
+	wheel_screen_r.close()
+	get_tree().paused = false
+	player.stats.remove_source(&"test_wheel")
+	_check(raffle_ok, "Raffle Ticket: the lucky wheel's prizes are doubled")
+	_check(rigged_ok, "Rigged Wheel: the wheel lands on its jackpot")
+	# X-Ray Goggles: the gambler's nugget shows through the cans.
+	var gambler_screen_x: GamblerScreen = game.get_node("GamblerScreen")
+	gambler_screen_x.open(100, 5, true)
+	var xray_on := gambler_screen_x._xray
+	gambler_screen_x.close()
+	gambler_screen_x.open(100, 5, false)
+	var xray_off := gambler_screen_x._xray
+	gambler_screen_x.close()
+	get_tree().paused = false
+	await _frames(2)
+	_check(xray_on and not xray_off and player.stats.get_value(&"gambler_xray") > 0.0, "X-Ray Goggles: the gambler's game shows the nugget through the cans")
+	# Old Miner's Pick and Twin Gift: every gift foiled, take two.
+	var miner_screen_t: MinerScreen = game.get_node("MinerScreen")
+	var gifts_at := artifacts.gifts().size()
+	player.stats.add_modifier(&"miner_foil_all", 1.0, 0.0, &"test_gifts")
+	player.stats.add_modifier(&"miner_picks_extra", 1.0, 0.0, &"test_gifts")
+	game._open_gift(100, 5)
+	var all_foiled := miner_screen_t.offer().all(func(data: ArtifactData) -> bool: return data.is_foil())
+	miner_screen_t.pick(0)
+	var still_open := miner_screen_t.is_open()
+	miner_screen_t.pick(0)
+	miner_screen_t.pick(1)
+	await _frames(2)
+	player.stats.remove_source(&"test_gifts")
+	_check(all_foiled, "Old Miner's Pick: every gift the miner offers is rainbow foiled")
+	_check(still_open and not miner_screen_t.is_open() and artifacts.gifts().size() == gifts_at + 2 and not get_tree().paused, "Twin Gift: take two of the miner's gifts (the same one only once)")
+	for data in artifacts.gifts():
+		player.stats.remove_source(data.source())
+		artifacts.owned.erase(data)
+	# Gold Pan and Twin Nugget Charm (Basic): gold +50%, +25% double gold.
+	var pan_before := Items.value_of(&"gold", player.stats)
+	var double_before := player.stats.get_value(&"double_gold")
+	player.stats.add_modifier(&"value_gold", 0.0, Artifacts.GOLD_PAN_MULT, &"test_pan")
+	player.stats.add_modifier(&"double_gold", Artifacts.TWIN_NUGGET_CHANCE, 0.0, &"test_pan")
+	_check(Items.value_of(&"gold", player.stats) == roundi(pan_before * 1.5) or absi(Items.value_of(&"gold", player.stats) - roundi(pan_before * 1.5)) <= 1,
+			"Gold Pan: gold sells for +50%% ($%d -> $%d)" % [pan_before, Items.value_of(&"gold", player.stats)])
+	_check(is_equal_approx(player.stats.get_value(&"double_gold"), double_before + 0.25), "Twin Nugget Charm: +25%% double gold (%d%%)" % roundi(player.stats.get_value(&"double_gold") * 100.0))
+	player.stats.remove_source(&"test_pan")
 
 	# --- Old miner: camps, gifts and foils ---
 	var camps: Array[Vector2i] = []
@@ -628,9 +819,7 @@ func _ready() -> void:
 	price_stats.add_modifier(gold_gift.stat, gold_gift.add, 0.0, &"g1")
 	price_stats.add_modifier(gold_gift.stat, gold_gift.add, 0.0, &"g2")
 	var two_picks := Items.value_of(&"gold", price_stats)
-	var lode := Artifacts.find(&"mother_lode_map")
-	price_stats.add_modifier(lode.stat, lode.add, 0.0, &"lode")
-	_check(two_picks == 90 and Items.value_of(&"gold", price_stats) == 98, "base-value bonuses add up linearly: gold 50 + 2 Gold Spiked Helmets x 40%% = $%d, + Mother Lode Map 15%% = $%d" % [two_picks, Items.value_of(&"gold", price_stats)])
+	_check(two_picks == 90, "base-value bonuses add up linearly: gold 50 + 2 Gold Spiked Helmets x 40%% = $%d" % two_picks)
 	# Landing in his tile opens the gift; leaving after taking one sends him away.
 	var miner_screen: MinerScreen = game.get_node("MinerScreen")
 	var miners: Miners = game.get_node("Miners")
@@ -884,14 +1073,14 @@ func _ready() -> void:
 	_check(fuel_commons == 9 and no_fuel_commons == 6 and basic_parts.all(func(u: UpgradeData) -> bool: return not u.no_fuel_only),
 			"machines without fuel just miss the 3 fuel commons (no stand-ins)")
 	var legendary_ids := legendaries.map(func(u: UpgradeData) -> StringName: return u.id)
-	_check(rares.filter(func(u: UpgradeData) -> bool: return not u.is_legendary()).map(func(u: UpgradeData) -> StringName: return u.id) == [&"shop_compass", &"gold_sieve", &"rebound_hammer", &"deep_bore", &"gold_rush", &"skyhook_magnet", &"long_blades", &"spring_coil", &"gold_grinder", &"road_fury", &"gold_odometer"] and rares.size() == 23 and legendary_ids == [&"long_drill", &"wide_drill", &"spiked_wheels", &"helicopter_wings", &"bedrock_breaker", &"rotor_saw", &"fault_line", &"pogo_stomp", &"lookout_rotor", &"battering_ram", &"wide_plough", &"scrap_trailer"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1 or u.id == &"gold_sieve"),
-			"Basic has 11 rare and 12 legendary parts, one-off but the Gold Sieve")
+	_check(rares.filter(func(u: UpgradeData) -> bool: return not u.is_legendary()).map(func(u: UpgradeData) -> StringName: return u.id) == [&"shop_compass", &"gold_pick", &"rebound_hammer", &"deep_bore", &"gold_rush", &"skyhook_magnet", &"long_blades", &"spring_coil", &"gold_grinder", &"road_fury", &"gold_odometer"] and rares.size() == 23 and legendary_ids == [&"long_drill", &"wide_drill", &"spiked_wheels", &"helicopter_wings", &"bedrock_breaker", &"rotor_saw", &"fault_line", &"pogo_stomp", &"lookout_rotor", &"battering_ram", &"wide_plough", &"scrap_trailer"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1),
+			"Basic has 11 rare and 12 legendary parts, all one-offs")
 	_check(legendaries.all(func(u: UpgradeData) -> bool: return u.id in [&"long_drill", &"helicopter_wings", &"spiked_wheels"] or u.requires != &""),
 			"every legendary part is a playstyle's key part or belongs to its path")
 	var gold_sniffer: UpgradeData = commons.filter(func(u: UpgradeData) -> bool: return u.id == &"gold_sniffer")[0]
 	_check(gold_sniffer.max_level() == 1, "Gold Sniffer has no range to upgrade (1 level)")
-	var sieve: UpgradeData = rares.filter(func(u: UpgradeData) -> bool: return u.id == &"gold_sieve")[0]
-	_check(sieve.is_unlimited() and not sieve.is_maxed(99) and sieve.stat == &"double_gold" and sieve.percent, "Gold Sieve: rare, no level limit, raises the gold double-drop chance")
+	var pick_part: UpgradeData = rares.filter(func(u: UpgradeData) -> bool: return u.id == &"gold_pick")[0]
+	_check(pick_part.max_level() == 1 and pick_part.stat == &"gold_pick" and pick_part.needs_item == &"gold", "Gold Pick: a rare one-off (gold ore breaks in one hit)")
 	_check(UpgradeData.load_for(&"no_such_machine").is_empty(), "parts are per machine (a machine without a parts folder has none)")
 	var first_shop := shallowest
 	Run.take_inventory()
@@ -928,14 +1117,14 @@ func _ready() -> void:
 		legendary_elsewhere = legendary_elsewhere or (roll[0] + roll[1]).any(func(u: UpgradeData) -> bool: return u.is_legendary())
 	player.stats.remove_source(&"test_no_loyalty")
 	_check(wild_rarities.size() == 2 and not wild_rarities.has(UpgradeData.Rarity.COMMON) and not legendary_elsewhere, "the wild part is rare or legendary; legendaries only turn up there")
-	var sieve_part := shop.find(&"gold_sieve")
+	var sieve_part := shop.find(&"gold_pick")
 	var depth_now := Run.depth
 	Run.depth = Items.min_depth(&"gold") - 1
 	var sieve_early := shop._can_fit(sieve_part)
 	Run.depth = Items.min_depth(&"gold")
 	var sieve_late := shop._can_fit(sieve_part)
 	Run.depth = depth_now
-	_check(not sieve_early and sieve_late, "the Gold Sieve is only stocked once gold can be dug (%d m)" % Items.min_depth(&"gold"))
+	_check(not sieve_early and sieve_late, "the Gold Pick is only stocked once gold can be dug (%d m)" % Items.min_depth(&"gold"))
 	var drill_bit := shop.find(&"drill_power")
 	# Haggler's Horn is owned: 25% off; full prices from here on.
 	var haggled := shop.price(drill_bit)
@@ -1025,6 +1214,35 @@ func _ready() -> void:
 	_check(is_equal_approx(kit_first, 30.0 + Artifacts.KIT_REPAIR) and is_equal_approx(player.hull, kit_first),
 			"Emergency Kit: the first visit to a shop repairs %d hull, coming back doesn't" % roundi(Artifacts.KIT_REPAIR))
 	shop.close()
+	await _frames(3)
+	# Tip Jar: the first visit to a shop pays TIP_PER_SHOP for every shop visited.
+	var tip_shop := NO_RECT
+	for rect: Rect2i in terrain.shops:
+		if not shop.visited(hash(rect)):
+			tip_shop = rect
+	player.stats.add_modifier(&"shop_tip", Artifacts.TIP_PER_SHOP, 0.0, &"test_tip")
+	shop.close()
+	get_tree().paused = false
+	await _frames(2)
+	Run.take_inventory()
+	var cash_before_tip := Run.money
+	game._check_shop(Vector2i(0, -1000))
+	game._check_shop(tip_shop.position)
+	await _frames(3)
+	var tip_paid := Run.money - cash_before_tip
+	player.stats.remove_source(&"test_tip")
+	_check(tip_shop != NO_RECT and tip_paid == roundi(Artifacts.TIP_PER_SHOP) * shop.shops_visited() and shop.shops_visited() >= 2,
+			"Tip Jar: a new shop pays $%d for each of the %d shops visited ($%d)" % [roundi(Artifacts.TIP_PER_SHOP), shop.shops_visited(), tip_paid])
+	# Restock Token: one free reroll of a shop's parts.
+	shop.browse_parts()
+	var no_token := shop.can_restock()
+	player.stats.add_modifier(&"shop_restock", 1.0, 0.0, &"test_restock")
+	var token_ready := shop.can_restock()
+	var rerolled := shop.restock()
+	_check(not no_token and token_ready and rerolled and not shop.restock() and not shop.can_restock() and shop.wild_part() == shop._roll(hash([shop._seed, &"restock"]))[2],
+			"Restock Token: a shop restocks its parts once, for free")
+	player.stats.remove_source(&"test_restock")
+	shop.close()
 	game._check_shop(first_shop.position)
 	player.hull = player.max_hull()
 	await _frames(3)
@@ -1051,7 +1269,6 @@ func _ready() -> void:
 	var all_hit := player.drill_cells(down, Vector2i.DOWN).all(func(cell: Vector2i) -> bool: return terrain.damage_at(cell) > 0.0)
 	_check(all_hit, "one drill hit damages all 6 blocks")
 	# Compass parts: arrows to the nearest shop and gold ore.
-	var compass: Compass = game.get_node("Compass")
 	_check(compass.targets().is_empty(), "no compass arrows without the parts")
 	player.stats.add_modifier(&"shop_compass", 1.0, 0.0, &"test_compass")
 	player.stats.add_modifier(&"gold_finder", 1.0, 0.0, &"test_compass")

@@ -27,6 +27,10 @@ const ZOOM_LEVELS: Array[float] = [0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0]
 ## to the normal zoom after) at EYE_ZOOM_SPEED zoom per second.
 const EYE_ZOOM := 0.5
 const EYE_ZOOM_SPEED := 1.5
+## All-Seeing Eye relic: stepping onto an eye pans the camera to the nearest
+## other eye over EYE_PAN_TIME s, holds it EYE_HOLD_TIME s and pans back.
+const EYE_PAN_TIME := 1.0
+const EYE_HOLD_TIME := 1.2
 ## Lookout Rotor: flying eases the camera out to this zoom.
 const LOOKOUT_ZOOM := 0.65
 ## Cheat game speeds (Engine.time_scale), cycled by one button.
@@ -76,6 +80,8 @@ var _repair_screen: RepairScreen
 ## Camera zoom without the All-Seeing Eye (cheats change it).
 var _base_zoom := 1.0
 var _on_eye := false
+## All-Seeing Eye relic: the camera pan to the next eye (null: none running).
+var _eye_pan: Tween
 ## Cheat: huge drill power (Dev panel).
 var _super_drill := false
 ## Relic showcase cheat: the next run starts with every artifact around the spawn.
@@ -138,6 +144,14 @@ func _ready() -> void:
 	_drops.setup(_terrain, _player)
 	_drops.collected.connect(_on_drop_collected)
 	_player.odometer_gold.connect(func(at: Vector2) -> void: _drops.spawn(&"gold", at))
+	_player.carburetor_gold.connect(func(at: Vector2) -> void:
+		_drops.spawn(&"gold", at)  # Alchemist's Carburetor
+		Fx.float_text(self, at + Vector2(0, -40), "ALCHEMY!", Color(1, 0.85, 0.25), 24))
+	_player.reserve_burned.connect(func(fuel: float) -> void:  # Gold Reserve
+		Fx.float_text(self, _player.global_position + Vector2(0, -70), "GOLD BURNED! +%d FUEL" % roundi(fuel), Color(1, 0.75, 0.2), 30))
+	_player.revived.connect(func() -> void:  # Phoenix Feather
+		Fx.burst(self, _player.global_position, 110.0, Color(1, 0.5, 0.15), 0.7)
+		Fx.float_text(self, _player.global_position + Vector2(0, -80), "PHOENIX! BACK FROM THE ASHES", Color(1, 0.6, 0.2), 34))
 	_player.rammed.connect(func(cell: Vector2i) -> void:
 		Fx.float_text(self, _terrain.cell_center(cell) + Vector2(0, -40), "RAM!", Color(1, 0.5, 0.2), 30))
 	_drops.relic_collected.connect(_collect_artifact)
@@ -192,7 +206,7 @@ func _physics_process(delta: float) -> void:
 	var head_half := (Worm.HEAD_RADIUS + 0.5) * Terrain.BLOCK_SIZE
 	_drops.eat_in(Rect2(_terrain.cell_center(_worm.head) - Vector2.ONE * head_half, Vector2.ONE * head_half * 2.0))
 	if _worm.has_caught(cell) and not _player.god_mode:
-		_player.die("Eaten by the worm")
+		_player.die("Eaten by the worm", false)
 		return
 	_check_shop(cell)
 	_check_camps(cell)
@@ -230,6 +244,10 @@ func _check_shop(cell: Vector2i) -> void:
 		if first_visit and kit > 0.0 and _player.hull < _player.max_hull():  # Emergency Kit
 			_player.heal(kit)
 			Fx.float_text(self, _player.global_position + Vector2(0, -70), "+%d HULL" % roundi(kit), Color(0.4, 1, 0.95), 34)
+		var tip := roundi(_player.stats.get_value(&"shop_tip") * _shop.shops_visited())
+		if first_visit and tip > 0:  # Tip Jar
+			Run.add_money(tip)
+			Fx.float_text(self, _player.global_position + Vector2(0, -110), "TIP JAR +$%d" % tip, Color(0.5, 1, 0.55), 30)
 
 
 func _camps(kind: StringName) -> NpcCamps:
@@ -268,7 +286,7 @@ func _check_camps(cell: Vector2i) -> void:
 			&"wheel":
 				_open_wheel(npc.y + 1, hash([Run.seed, npc, &"wheel"]))
 			&"gambler":
-				_gambler_screen.open(Run.money, hash([Run.seed, npc, &"gambler"]))
+				_gambler_screen.open(Run.money, hash([Run.seed, npc, &"gambler"]), _player.stats.get_value(&"gambler_xray") > 0.0)
 			&"station":
 				_station_screen.open(_player, npc.y + 1, hash([Run.seed, npc]))
 			&"repair":
@@ -278,7 +296,11 @@ func _check_camps(cell: Vector2i) -> void:
 func _open_wheel(depth: int, spin_seed: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = spin_seed
-	_wheel_screen.open(LuckyWheelScreen.prizes(rng, depth), spin_seed)
+	var prizes := LuckyWheelScreen.prizes(rng, depth)
+	if _player.stats.get_value(&"wheel_raffle") > 0.0:  # Raffle Ticket
+		for prize in prizes:
+			prize.count *= Artifacts.RAFFLE_MULT
+	_wheel_screen.open(prizes, spin_seed, _player.stats.get_value(&"wheel_rigged") > 0.0)
 
 
 ## The wheel's prize pops out of the wheel as pickups (cargo room applies).
@@ -327,7 +349,10 @@ func _on_gamble_finished(stake: int, won: bool) -> void:
 func _open_gift(depth: int, gift_seed: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = gift_seed
-	_miner_screen.open(Artifacts.miner_offer(rng, depth, Artifacts.MINER_OFFER + int(_player.stats.get_value(&"miner_offer_extra"))))
+	var stats := _player.stats
+	var offer := Artifacts.miner_offer(rng, depth, Artifacts.MINER_OFFER + int(stats.get_value(&"miner_offer_extra")),
+			stats.get_value(&"miner_foil_all") > 0.0)
+	_miner_screen.open(offer, -1, 1 + int(stats.get_value(&"miner_picks_extra")))
 
 
 func _on_gift_chosen(data: ArtifactData) -> void:
@@ -351,6 +376,9 @@ func _on_block_dug(payload: Dictionary) -> void:
 	if payload.block == Terrain.Block.STONE and randf() < stats.get_value(&"coal_chance"):
 		_drops.spawn(&"coal", at)  # Canary Cage: a lump of coal falls out of the stone
 		Fx.float_text(self, at + Vector2(0, -60), "COAL!", Color(0.75, 0.75, 0.8), 24)
+	if data.get("item", &"") == &"coal" and stats.get_value(&"fuel_per_coal") > 0.0 and _player.uses_fuel:
+		_player.add_fuel(stats.get_value(&"fuel_per_coal"))  # Coal Stoker
+		Fx.float_text(self, at + Vector2(0, -60), "+%d FUEL" % roundi(stats.get_value(&"fuel_per_coal")), Color(1, 0.6, 0.2), 22)
 	if randf() < stats.get_value(&"lucky_chance"):
 		_drops.spawn(&"gold", at)  # Lucky Dice: a gold nugget pops out
 		Fx.float_text(self, at + Vector2(0, -84), "LUCKY! GOLD!", Color(1, 0.85, 0.25), 26)
@@ -362,6 +390,10 @@ func _on_block_dug(payload: Dictionary) -> void:
 		# The artifact drops as a pickup; picking it up grants and reveals it.
 		var relic := _artifacts.take(payload.cell)
 		_drops.spawn_relic(relic, at)
+		var weld := stats.get_value(&"relic_repair")
+		if weld > 0.0 and _player.hull < _player.max_hull():  # Welding Torch
+			_player.heal(weld)
+			Fx.float_text(self, at + Vector2(0, -70), "+%d HULL" % roundi(weld), Color(0.4, 1, 0.95), 28)
 		Fx.burst(self, at, 50.0, relic.rarity_color() if relic else Color(1, 0.8, 0.3), 0.4)
 	else:
 		# The ground pays only with a relic (money_per_<material>): ores and
@@ -376,14 +408,18 @@ func _on_block_dug(payload: Dictionary) -> void:
 		# sold at the next shop.
 		# double_<item> (Basic: gold) and the Idol Scale (gems) can drop more:
 		# a chance above 1 drops one for sure and rolls for the rest.
-		var chance := stats.get_value(StringName("double_" + data.item))
+		var item: StringName = data.item
+		if Items.ORES.has(item) and item != &"gold" and randf() < stats.get_value(&"midas_chance"):
+			item = &"gold"  # Midas Touch
+			Fx.float_text(self, at + Vector2(0, -60), "MIDAS!", Color(1, 0.85, 0.25), 28)
+		var chance := stats.get_value(StringName("double_" + item))
 		if data.has("gem"):
 			Fx.burst(self, at, 40.0, data.gem)
 			chance += stats.get_value(&"gem_double")
 		chance = maxf(0.0, chance)
 		var count := 1 + floori(chance) + (1 if randf() < fposmod(chance, 1.0) else 0)
 		for i in count:
-			_drops.spawn(data.item, at)
+			_drops.spawn(item, at)
 		if count > 1:
 			Fx.float_text(self, at + Vector2(0, -42), "x%d!" % count, Color(1, 0.8, 0.3), 30)
 
@@ -434,14 +470,14 @@ func _on_run_ended(reason: String) -> void:
 	_repair_screen.close()
 	get_tree().paused = true
 	Profile.record_run(Run.max_depth)
-	_game_over.show_result(reason, _artifacts.owned)
+	_game_over.show_result(reason, _artifacts.owned, ArtifactManager.for_machine(_player).size())
 
 
-## Relic showcase: every artifact in Artifacts.all() (new ones included)
+## Relic showcase: every artifact the machine can find (new ones included)
 ## stacked in a column straight down from the cave floor under the car, so
 ## digging down collects them one after another, even with the worm chasing.
 func _lay_out_showcase() -> void:
-	var all := Artifacts.all()
+	var all := ArtifactManager.for_machine(_player)
 	var floor_cell := _terrain.spawn_cell() + Vector2i.DOWN
 	for i in all.size():
 		_artifacts.place(floor_cell + Vector2i(0, i), all[i])
@@ -483,7 +519,7 @@ func _add_cheats() -> void:
 		_restart())
 	Dev.add_cheat(self, "+1 artifact", func() -> void: _collect_artifact(_artifacts.roll(), _player.global_position))
 	Dev.add_cheat(self, "All artifacts", func() -> void:
-		for found in Artifacts.all():
+		for found in ArtifactManager.for_machine(_player):
 			_artifacts.grant(found))
 	Dev.add_cheat(self, "Open shop", func() -> void: _shop.open())
 	Dev.add_cheat(self, "Miner's gift", func() -> void:
@@ -508,7 +544,7 @@ func _add_cheats() -> void:
 		_gambler_screen.open(Run.money, randi()))
 	Dev.add_cheat(self, "Teleport down 10 m", func() -> void: _teleport_down(10))
 	Dev.add_cheat(self, "Teleport down 50 m", func() -> void: _teleport_down(50))
-	Dev.add_cheat(self, "Die", func() -> void: _player.die("Self-destruct (cheat)"))
+	Dev.add_cheat(self, "Die", func() -> void: _player.die("Self-destruct (cheat)", false))
 
 
 func _exit_tree() -> void:
@@ -540,12 +576,34 @@ func _update_eye(cell: Vector2i, delta: float) -> void:
 	var on_eye := _player.is_on_floor() and _terrain.get_block(cell + Vector2i.DOWN) == Terrain.Block.EYE
 	if on_eye and not _on_eye:
 		Fx.float_text(self, _player.global_position + Vector2(0, -70), "THE EYE SEES ALL", Color(1, 0.8, 0.3), 34)
+		if _player.stats.get_value(&"eye_sight") > 0.0:
+			_show_next_eye(cell + Vector2i.DOWN)
 	_on_eye = on_eye
 	var target := minf(EYE_ZOOM, _base_zoom) if on_eye else _base_zoom
 	if _player.is_flying() and _player.stats.get_value(&"lookout") > 0.0:
 		target = minf(target, LOOKOUT_ZOOM)
 	if not is_equal_approx(_camera.zoom.x, target):
 		_camera.zoom = _camera.zoom.move_toward(Vector2(target, target), EYE_ZOOM_SPEED * delta)
+
+
+## All-Seeing Eye relic: from the eye at `base` (its plinth), finds the
+## nearest other eye at or below, pans the camera there and back, and points
+## the compass at it. Returns that eye's plinth (NO_CELL: none).
+func _show_next_eye(base: Vector2i) -> Vector2i:
+	var next := _compass.nearest_eye(base, base)
+	_compass.eye_target = next
+	if next == Terrain.NO_CELL:
+		return next
+	_terrain.ensure_area(Rect2i(next - Vector2i(12, 16), Vector2i(25, 30)))
+	var offset := _terrain.cell_center(next + Vector2i.UP) - _player.global_position
+	if _eye_pan:
+		_eye_pan.kill()
+	_eye_pan = create_tween()
+	_eye_pan.tween_property(_camera, ^"offset", offset, EYE_PAN_TIME).set_trans(Tween.TRANS_SINE)
+	_eye_pan.tween_interval(EYE_HOLD_TIME)
+	_eye_pan.tween_property(_camera, ^"offset", Vector2.ZERO, EYE_PAN_TIME).set_trans(Tween.TRANS_SINE)
+	Fx.float_text(self, _player.global_position + Vector2(0, -110), "ANOTHER EYE...", Color(1, 0.8, 0.3), 28)
+	return next
 
 
 func _zoom_text() -> String:

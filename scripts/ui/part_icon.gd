@@ -80,14 +80,20 @@ func _draw_part(id: StringName) -> void:
 			var needle := Vector2.from_angle(-PI * 0.3 + sin(_time * 2.0) * 0.25)
 			_poly([needle * 16, needle.orthogonal() * 4, -needle * 10, -needle.orthogonal() * 4], Color(1, 0.3, 0.65))
 			draw_circle(Vector2.ZERO, 3, OUTLINE)
-		&"gold_sieve":
-			draw_rect(Rect2(-26, -14, 52, 10), Color(0.5, 0.35, 0.2))
-			for x in range(-22, 24, 6):
-				draw_line(Vector2(x, -4), Vector2(x, 4), STEEL, 1.5)
-			draw_line(Vector2(-24, 4), Vector2(24, 4), STEEL, 2)
-			for i in 3:
-				var fall := fmod(_time * 0.8 + i / 3.0, 1.0)
-				_nugget(Vector2(-12 + i * 12, 8 + fall * 18), 4.5, Color(GOLD, 1.0 - fall * 0.5))
+		&"gold_pick":
+			# A pick swinging into a gold nugget, which cracks and sparks.
+			var swing := absf(sin(_time * 3.0))
+			var hit := swing > 0.9
+			_nugget(Vector2(12, 14), 11, GOLD)
+			if hit:
+				_crack(Vector2(8, 6), [Vector2(13, 13), Vector2(10, 19), Vector2(15, 24)])
+				for i in 4:
+					draw_line(Vector2(6, 4), Vector2(6, 4) + Vector2.from_angle(-PI * 0.2 - i * 0.5) * 12, W.BLAZE, 2)
+			draw_set_transform(Vector2(SIZE, SIZE) / 2.0 + Vector2(-14, 6), -0.9 + swing * 0.9)
+			draw_line(Vector2.ZERO, Vector2(0, -30), OUTLINE, 7)
+			draw_line(Vector2.ZERO, Vector2(0, -30), Color(0.5, 0.33, 0.18), 4)
+			_poly([Vector2(-6, -34), Vector2(24, -30), Vector2(26, -26), Vector2(-2, -26), Vector2(-20, -24), Vector2(-24, -30)], GOLD)
+			draw_set_transform(Vector2(SIZE, SIZE) / 2.0)
 		&"long_drill":
 			_drill(Vector2(-28, 0), 0.0, 58.0, 22.0, spin)
 		&"wide_drill":

@@ -26,6 +26,7 @@ const LINES: Array[String] = [
 ]
 
 var _prizes: Array[Dictionary] = []
+var _rigged := false
 var _rng := RandomNumberGenerator.new()
 var _result := -1
 var _angle := 0.0
@@ -58,7 +59,7 @@ static func prizes(rng: RandomNumberGenerator, depth: int) -> Array[Dictionary]:
 			var affordable := items.filter(func(id: StringName) -> bool: return Items.DATA[id].value <= cash)
 			item = affordable[rng.randi_range(0, affordable.size() - 1)] if not affordable.is_empty() else items[0]
 		var count := clampi(floori(cash / Items.DATA[item].value), 1, MAX_COUNT)
-		result.append({"item": item, "count": count})
+		result.append({"item": item, "count": count, "jackpot": share == SEGMENTS.max()})
 	for i in range(result.size() - 1, 0, -1):
 		var j := rng.randi_range(0, i)
 		var swap := result[i]
@@ -74,8 +75,10 @@ func _ready() -> void:
 	_build()
 
 
-func open(wheel_prizes: Array[Dictionary], spin_seed: int) -> void:
+## `rigged` (Rigged Wheel relic): the spin lands on the jackpot wedge.
+func open(wheel_prizes: Array[Dictionary], spin_seed: int, rigged := false) -> void:
 	_prizes = wheel_prizes
+	_rigged = rigged
 	_rng.seed = spin_seed
 	_result = -1
 	_spin_t = -1.0
@@ -109,6 +112,10 @@ func spin(instant := false) -> void:
 	if not visible or _result != -1:
 		return
 	_result = _rng.randi_range(0, _prizes.size() - 1)
+	if _rigged:
+		for i in _prizes.size():
+			if _prizes[i].get("jackpot", false):
+				_result = i
 	var wedge := TAU / _prizes.size()
 	# The pointer is at the top: turn so the result's centre ends up there.
 	var target := -PI / 2.0 - (_result + 0.5) * wedge + _rng.randf_range(-0.35, 0.35) * wedge

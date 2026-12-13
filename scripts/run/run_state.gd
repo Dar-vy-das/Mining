@@ -88,6 +88,16 @@ func add_item(item: StringName, amount := 1) -> void:
 	inventory_changed.emit()
 
 
+## Takes `amount` of `item` out of the inventory (as much as there is).
+func remove_item(item: StringName, amount := 1) -> void:
+	var left: int = inventory.get(item, 0) - amount
+	if left > 0:
+		inventory[item] = left
+	else:
+		inventory.erase(item)
+	inventory_changed.emit()
+
+
 ## Empties the inventory and returns what was in it.
 func take_inventory() -> Dictionary:
 	var taken := inventory
