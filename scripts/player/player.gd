@@ -129,6 +129,11 @@ var stats := StatBlock.new({
 	&"side_power": 0.0,    # extra drill power drilling sideways (Side Bit part)
 	&"drive_fuel_saving": 0.0, # driving fuel per second saved (Freewheel Hub part)
 	&"gold_ballast": 0.0,  # sideways drill power per gold in cargo, at most this much (Gold Ballast part)
+	# Stand-ins for the fuel commons on machines without fuel:
+	&"money_per_gold": 0.0, # money for every gold collected (Gold Plating part)
+	&"rotor_gold_power": 0.0, # extra Rotor Saw power on gold ore (Gilded Blades part)
+	&"gold_spotter": 0.0,  # blocks around the car gold glows through while flying (Gold Spotter part)
+	&"gold_tread": 0.0,    # wheel power per gold in cargo, at most this much (Gold Tread part)
 	&"fly_speed": 0.0,     # climb speed while holding fly_up, 0 = can't fly (Helicopter Wings part)
 	&"money_per_soil": 0.0, # money per plain block dug: dirt / clay (Gravedigger Shovel relic)
 	&"money_per_rock": 0.0, # stone / granite (Rock Crusher relic)
@@ -507,6 +512,11 @@ func fury_stacks() -> int:
 	return mini(run_cells, FURY_MAX_STACKS) if stats.get_value(&"road_fury") > 0.0 else 0
 
 
+## Gold Tread: wheel power from the gold in cargo.
+func tread_power() -> float:
+	return minf(float(Run.inventory.get(&"gold", 0)), stats.get_value(&"gold_tread"))
+
+
 ## Gold Ballast: sideways drill power from the gold in cargo.
 func ballast_power() -> float:
 	return minf(float(Run.inventory.get(&"gold", 0)), stats.get_value(&"gold_ballast"))
@@ -716,7 +726,7 @@ func _saw_floor(delta: float) -> void:
 ## Road Fury stacks), doubled while Gold Grinder cuts are left; cutting out
 ## gold ore refills them.
 func _cut_floor(share: float) -> void:
-	var power := stats.get_value(&"wheel_power") + fury_stacks() * FURY_STACK_POWER
+	var power := stats.get_value(&"wheel_power") + fury_stacks() * FURY_STACK_POWER + tread_power()
 	if grinder_cuts > 0:
 		share *= 2.0
 		grinder_cuts -= 1
@@ -744,7 +754,10 @@ func _rotor_saw(delta: float) -> void:
 		var here := _current_cell()
 		for cell in rotor_cells():
 			if terrain.is_diggable(cell):
-				terrain.damage_block(cell, drill_damage(cell, stats.get_value(&"rotor_power")), &"drill", cell - here)
+				var power := stats.get_value(&"rotor_power")
+				if terrain.get_block(cell) == Terrain.Block.GOLD:
+					power += stats.get_value(&"rotor_gold_power")  # Gilded Blades
+				terrain.damage_block(cell, drill_damage(cell, power), &"drill", cell - here)
 
 
 ## The cells the Rotor Saw reaches: every cell up to 1 + rotor_reach (Long

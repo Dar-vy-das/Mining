@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"gilded_blades"
+display_name = "Gilded Blades"
+description = "+5 Rotor Saw power on gold ore per level."
+order = 53
+color = Color(1, 0.8, 0.2, 1)
+stat = &"rotor_gold_power"
+add = 5.0
+mult = 0.0
+levels = 5
+requires = &"rotor_saw"
+no_fuel_only = true

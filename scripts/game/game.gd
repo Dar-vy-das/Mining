@@ -371,6 +371,10 @@ func _on_drop_collected(item: StringName, at: Vector2) -> void:
 	var burn := _player.stats.get_value(&"fuel_per_gold")
 	if _player.is_flying():
 		burn += _player.stats.get_value(&"fuel_per_gold_flying")  # Gold Lift
+	var plating := roundi(_player.stats.get_value(&"money_per_gold"))
+	if item == &"gold" and plating > 0:  # Gold Plating
+		Run.add_money(plating)
+		Fx.float_text(self, at + Vector2(0, -32), "+$%d" % plating, Color(0.5, 1, 0.55), 24)
 	if item == &"gold" and burn > 0.0 and _player.uses_fuel:
 		_player.add_fuel(burn)
 		Fx.float_text(self, at + Vector2(0, -32), "+%d FUEL" % int(burn), Color(1, 0.6, 0.2), 24)

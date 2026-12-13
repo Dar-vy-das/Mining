@@ -784,25 +784,30 @@ func _ready() -> void:
 	var rares := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_rare())
 	var legendaries := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_legendary())
 	var common_ids := commons.map(func(u: UpgradeData) -> StringName: return u.id)
-	_check(common_ids == [&"drill_power", &"hull", &"shock_absorbers", &"magnet", &"cargo_rack", &"gold_sniffer", &"ore_bit", &"rock_teeth", &"gold_burner", &"saw_teeth", &"gold_lift", &"lean_mixture", &"side_bit", &"freewheel_hub", &"gold_ballast"], "Basic's common parts: %s" % str(common_ids))
+	_check(common_ids == [&"drill_power", &"hull", &"shock_absorbers", &"magnet", &"cargo_rack", &"gold_sniffer", &"ore_bit", &"rock_teeth", &"gold_burner", &"saw_teeth", &"gold_lift", &"lean_mixture", &"side_bit", &"freewheel_hub", &"gold_ballast", &"gold_plating", &"gilded_blades", &"gold_spotter", &"gold_tread"], "Basic's common parts: %s" % str(common_ids))
 	var drill_path := basic_parts.filter(func(u: UpgradeData) -> bool: return u.requires == &"long_drill")
 	var drill_rarities := [0, 0, 0]
-	for u: UpgradeData in drill_path:
+	for u: UpgradeData in drill_path.filter(func(u: UpgradeData) -> bool: return not u.no_fuel_only):
 		drill_rarities[u.rarity] += 1
 	_check(drill_rarities == [3, 3, 3] and drill_path.all(func(u: UpgradeData) -> bool: return u.is_rare() or u.max_level() == 5),
 			"the drilling path (needs Long Drill): 3 legendary, 3 rare and 3 common parts (5 levels each)")
 	var fly_path := basic_parts.filter(func(u: UpgradeData) -> bool: return u.requires in [&"helicopter_wings", &"rotor_saw", &"pogo_stomp"])
 	var fly_rarities := [0, 0, 0]
-	for u: UpgradeData in fly_path:
+	for u: UpgradeData in fly_path.filter(func(u: UpgradeData) -> bool: return not u.no_fuel_only):
 		fly_rarities[u.rarity] += 1
 	_check(fly_rarities == [3, 3, 3] and fly_path.all(func(u: UpgradeData) -> bool: return u.is_rare() or u.max_level() == 5),
 			"the flying path (needs Helicopter Wings): 3 legendary, 3 rare and 3 common parts")
 	var drive_path := basic_parts.filter(func(u: UpgradeData) -> bool: return u.requires == &"spiked_wheels")
 	var drive_rarities := [0, 0, 0]
-	for u: UpgradeData in drive_path:
+	for u: UpgradeData in drive_path.filter(func(u: UpgradeData) -> bool: return not u.no_fuel_only):
 		drive_rarities[u.rarity] += 1
 	_check(drive_rarities == [3, 3, 3] and drive_path.all(func(u: UpgradeData) -> bool: return u.is_rare() or u.max_level() == 5),
 			"the driving path (needs Spiked Wheels): 3 legendary, 3 rare and 3 common parts")
+	var all_paths := drill_path + fly_path + drive_path
+	var no_fuel_commons := all_paths.filter(func(u: UpgradeData) -> bool: return u.rarity == UpgradeData.Rarity.COMMON and not u.fuel_only).size()
+	var fuel_commons := all_paths.filter(func(u: UpgradeData) -> bool: return u.rarity == UpgradeData.Rarity.COMMON and not u.no_fuel_only).size()
+	_check(fuel_commons == 9 and no_fuel_commons == 9 and basic_parts.all(func(u: UpgradeData) -> bool: return not (u.fuel_only and u.no_fuel_only)),
+			"each fuel common has a stand-in for machines without fuel: 9 commons either way")
 	var legendary_ids := legendaries.map(func(u: UpgradeData) -> StringName: return u.id)
 	_check(rares.filter(func(u: UpgradeData) -> bool: return not u.is_legendary()).map(func(u: UpgradeData) -> StringName: return u.id) == [&"shop_compass", &"gold_sieve", &"rebound_hammer", &"deep_bore", &"gold_rush", &"skyhook_magnet", &"long_blades", &"spring_coil", &"gold_grinder", &"road_fury", &"gold_odometer"] and rares.size() == 28 and legendary_ids == [&"long_drill", &"wide_drill", &"spiked_wheels", &"ejector_seat", &"flamethrower_drill", &"turbo_drill", &"helicopter_wings", &"roof_drill", &"relic_dowser", &"bedrock_breaker", &"rotor_saw", &"fault_line", &"pogo_stomp", &"lookout_rotor", &"battering_ram", &"wide_plough", &"scrap_trailer"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1 or u.id == &"gold_sieve"),
 			"Basic has 11 rare and 17 legendary parts, one-off but the Gold Sieve")
@@ -1045,6 +1050,23 @@ func _ready() -> void:
 	_check(is_equal_approx(after_gold, 51.0) and is_equal_approx(player.fuel, 51.0), "Gold Burner: every gold collected restores +1 fuel (not other ores)")
 	Run.take_inventory()
 	player.fuel = player.max_fuel()
+	# Stand-ins: only for machines without fuel (Gold Plating instead of Gold Burner).
+	var plating := shop.find(&"gold_plating")
+	var fuel_machine_fit := not shop._can_fit(plating) and shop._can_fit(shop.find(&"ore_bit"))
+	player.uses_fuel = false
+	var no_fuel_fit := shop._can_fit(plating) and not shop._can_fit(shop.find(&"lean_mixture")) and not shop._can_fit(shop.find(&"freewheel_hub"))
+	player.uses_fuel = true
+	_check(fuel_machine_fit and no_fuel_fit, "fuel parts only for fuel machines, their stand-ins only for the others")
+	player.stats.add_modifier(&"money_per_gold", 3.0, 0.0, &"test_plating")
+	var plated_cash := Run.money
+	game._on_drop_collected(&"gold", player.global_position)
+	_check(Run.money == plated_cash + 3, "Gold Plating: every gold collected pays +$3")
+	player.stats.add_modifier(&"gold_tread", 5.0, 0.0, &"test_plating")
+	Run.take_inventory()
+	Run.add_item(&"gold", 8)
+	_check(is_equal_approx(player.tread_power(), 5.0), "Gold Tread: +1 wheel power per gold in cargo, 5 per level at most")
+	Run.take_inventory()
+	player.stats.remove_source(&"test_plating")
 	# Fault Line: a broken dirt block shatters the touching dirt, without chaining.
 	shop.buy(shop.find(&"fault_line"))
 	var fault_cell := path_here + Vector2i.DOWN
@@ -1338,6 +1360,15 @@ func _ready() -> void:
 	Input.action_press(&"fly_up")
 	await _frames(6)
 	var sky_range := player.magnet_range()
+	var spot_cell := terrain.cell_at(player.global_position) + Vector2i(2, 1)
+	var spot_was := terrain.get_block(spot_cell)
+	terrain.set_block(spot_cell, Terrain.Block.GOLD)
+	var spotter: Compass = game.get_node("Compass")
+	var unspotted := spotter.spotted_gold().is_empty()
+	player.stats.add_modifier(&"gold_spotter", 2.0, 0.0, &"test_spotter")
+	_check(unspotted and spotter.spotted_gold().has(spot_cell), "Gold Spotter: while flying, gold within its range glows")
+	player.stats.remove_source(&"test_spotter")
+	terrain.set_block(spot_cell, spot_was)
 	var fuel_before_burn := player.fuel
 	player._use_fuel(1.0, 0)  # one second hovering
 	var burned := fuel_before_burn - player.fuel

@@ -33,6 +33,9 @@ const PARTS_DIR := "res://data/parts/"
 @export var requires: StringName
 ## Only for machines that run on fuel (fuel savings and refills).
 @export var fuel_only := false
+## Only for machines that don't run on fuel: the stand-in for a fuel part
+## of the same path (so every machine gets 3 commons a path).
+@export var no_fuel_only := false
 ## Show the stat as a percentage (0.5 = "50%") in the shop.
 @export var percent := false
 

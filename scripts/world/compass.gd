@@ -6,6 +6,8 @@ extends Node2D
 ## - Trader's Compass (shop_compass): the nearest seller (pink).
 ## - Relic Dowser (relic_compass): the nearest relic block (its rarity colour).
 ## - Gold Sniffer (gold_finder): the nearest gold ore block generated so far (gold).
+## - Gold Spotter (gold_spotter, machines without fuel): while flying, gold ore
+##   within that many blocks glows through the rock.
 ## Targets are looked up every RETARGET seconds; an arrow hides once its
 ## target is next to the car.
 
@@ -82,9 +84,29 @@ func _retarget() -> void:
 			_targets.append({"kind": "gold", "at": _terrain.cell_center(gold), "color": GOLD_COLOR})
 
 
+## Gold Spotter: gold ore cells within gold_spotter blocks, while flying.
+func spotted_gold() -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	var reach := int(_player.stats.get_value(&"gold_spotter"))
+	if reach <= 0 or not _player.is_flying():
+		return cells
+	var center := _terrain.cell_at(_player.global_position)
+	for dy in range(-reach, reach + 1):
+		for dx in range(-reach, reach + 1):
+			var cell := center + Vector2i(dx, dy)
+			if _terrain.get_block(cell) == Terrain.Block.GOLD:
+				cells.append(cell)
+	return cells
+
+
 func _draw() -> void:
 	if _player == null or _player.is_dead:
 		return
+	var glow := 0.5 + 0.5 * sin(_time * 5.0)
+	for cell in spotted_gold():
+		var rect := Rect2(to_local(_terrain.cell_center(cell)) - Vector2.ONE * Terrain.BLOCK_SIZE / 2.0, Vector2.ONE * Terrain.BLOCK_SIZE)
+		draw_rect(rect.grow(4.0 * glow), Color(GOLD_COLOR, 0.25 + 0.2 * glow))
+		draw_rect(rect, GOLD_COLOR, false, 3.0)
 	var car := to_local(_player.global_position)
 	for target in _targets:
 		var to: Vector2 = to_local(target.at) - car

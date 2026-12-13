@@ -120,7 +120,8 @@ func wild_part() -> UpgradeData:
 ## fuel parts only for machines that run on fuel.
 func _can_fit(data: UpgradeData) -> bool:
 	return not data.is_maxed(Run.upgrade_level(data.id)) and (data.requires == &"" or Run.upgrade_level(data.requires) > 0) \
-			and (not data.fuel_only or player == null or player.uses_fuel)
+			and (not data.fuel_only or player == null or player.uses_fuel) \
+			and (not data.no_fuel_only or player == null or not player.uses_fuel)
 
 
 ## Makes the shop with `stock_seed` the current one: its stock is rolled on
