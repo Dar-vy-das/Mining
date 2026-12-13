@@ -1174,13 +1174,15 @@ func _ready() -> void:
 	# Driving path. Scrap Trailer: cargo, tank and wheel power; it and the Wide Plough widen the cut.
 	var cargo_before := player.stats.get_value(&"cargo")
 	var tank_before := player.max_fuel()
+	var wheels_plain := player.wheel_cells()
 	shop.buy(shop.find(&"scrap_trailer"))
 	var below_car := terrain.cell_at(player.global_position) + Vector2i.DOWN
 	_check(is_equal_approx(player.stats.get_value(&"cargo"), cargo_before + Player.TRAILER_CARGO) and is_equal_approx(player.max_fuel(), tank_before + Player.TRAILER_FUEL)
-			and is_equal_approx(player.stats.get_value(&"wheel_power"), Player.TRAILER_WHEEL_POWER) and player.wheel_cells().has(below_car - Vector2i(player.facing, 0)),
-			"Scrap Trailer: +10 cargo, +50 tank, +5 wheel power, and its wheel cuts the floor behind")
+			and is_equal_approx(player.stats.get_value(&"wheel_power"), Player.TRAILER_WHEEL_POWER) and player.wheel_cells() == wheels_plain,
+			"Scrap Trailer: +10 cargo, +50 tank, +5 wheel power (it doesn't cut on its own)")
 	shop.buy(shop.find(&"wide_plough"))
-	_check(player.wheel_cells().has(below_car + Vector2i(player.facing, 0)), "Wide Plough: the wheels also cut the floor ahead")
+	_check(player.wheel_cells().has(below_car + Vector2i(player.facing, 0)) and player.wheel_cells().has(below_car - Vector2i(player.facing, 0)),
+			"Wide Plough: the cut covers the car + the trailer + one more cell ahead")
 	# The trailer rolls over a 1-block hole; a run-up into a wall rams it.
 	shop.buy(shop.find(&"battering_ram"))
 	var rams := [0]
@@ -1413,8 +1415,12 @@ func _ready() -> void:
 	for dx in range(-2, 3):
 		terrain.set_block(pogo_top + Vector2i(dx, 1), -1)
 	var pogo_hull := player.hull
-	await _frames(40)
+	var charges: Array[int] = []
+	for f in 40:
+		await get_tree().physics_frame
+		charges.append(player.pogo_charge())
 	var stomped := terrain.get_block(pogo_top + Vector2i(0, 6)) == -1 and terrain.get_block(pogo_top + Vector2i(1, 6)) == Terrain.Block.STONE
+	_check(charges.has(1) and not charges.has(3), "the springs glow as the fall gets long enough for a wider stomp")
 	_check(stomped and hops[0] >= 1 and is_equal_approx(player.hull, pogo_hull),
 			"Pogo Stomp: a 5-block fall breaks the stone below (1 wide), hops back up and does no fall damage")
 	player.global_position = pogo_home

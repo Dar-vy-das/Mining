@@ -24,6 +24,7 @@ var body_color := Color(0.96, 0.72, 0.15)
 var drill_reach := 0
 var drill_width := 0
 var springs := false
+var pogo_charge := 0  # Pogo Stomp tier of the fall so far (0-3): the springs glow
 var ejector_seats := 0  # Ejector Seat: one rocket seat per ejection left
 var flamethrower := false
 var turbos := false
@@ -242,11 +243,16 @@ func _draw_battering_ram() -> void:
 ## Pogo Stomp: coils between the hull and each wheel, bouncing.
 func _draw_springs() -> void:
 	var bounce := sin(_time * 10.0) * 1.5
+	var color := Color(0.3, 1, 0.95).lerp(Color(1, 0.85, 0.3), pogo_charge / 3.0)
+	if pogo_charge > 0:
+		var pulse := 0.6 + 0.4 * sin(_time * 14.0)
+		for wx: float in [-18.0, 18.0]:
+			draw_circle(Vector2(wx, 9), 6.0 + pogo_charge * 3.0, Color(color, 0.18 * pogo_charge * pulse))
 	for wx: float in [-18.0, 18.0]:
 		var points := PackedVector2Array()
 		for k in 7:
 			points.append(Vector2(wx + (5.0 if k % 2 else -5.0), 4.0 + k * 1.8 + bounce * k / 6.0))
-		draw_polyline(points, Color(0.3, 1, 0.95), 2.5)
+		draw_polyline(points, color, 2.5 + pogo_charge * 0.5)
 
 
 ## Pogo Stomp: a hydraulic ram between the wheels ending in a hazard-striped stomp plate.

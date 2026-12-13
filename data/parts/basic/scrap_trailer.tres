@@ -6,7 +6,7 @@
 script = ExtResource("1_upgrade")
 id = &"scrap_trailer"
 display_name = "Scrap Trailer"
-description = "A towed scrap cart: the longer car rolls over 1-block holes while driving, its spiked wheel cuts the floor behind, +5 wheel power, +10 cargo and +50 fuel tank."
+description = "A towed scrap cart: the longer car rolls over 1-block holes while driving, +5 wheel power, +10 cargo and +50 fuel tank."
 order = 45
 color = Color(1, 0.72, 0.15, 1)
 rarity = 2

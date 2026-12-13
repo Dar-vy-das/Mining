@@ -6,7 +6,7 @@
 script = ExtResource("1_upgrade")
 id = &"wide_plough"
 display_name = "Wide Plough"
-description = "A plough blade on the wheels: they also cut the floor block ahead of the car (and the trailer's)."
+description = "A plough blade on the wheels: the cut covers the car, the trailer (if fitted) and one more block ahead."
 order = 44
 color = Color(1, 0.72, 0.15, 1)
 rarity = 2

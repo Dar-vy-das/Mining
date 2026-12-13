@@ -377,6 +377,7 @@ func _physics_process(delta: float) -> void:
 	_visual.drill_reach = int(stats.get_value(&"drill_reach"))
 	_visual.drill_width = int(stats.get_value(&"drill_width"))
 	_visual.springs = stats.get_value(&"pogo_stomp") > 0.0
+	_visual.pogo_charge = pogo_charge()
 	_visual.ejector_seats = ejections_left()
 	_visual.flamethrower = Run.upgrade_level(&"flamethrower_drill") > 0
 	_visual.turbos = Run.upgrade_level(&"turbo_drill") > 0
@@ -436,6 +437,19 @@ func _pogo_stomp(fall_blocks: float) -> void:
 	var hop := (POGO_HOP + stats.get_value(&"pogo_hop")) * Terrain.BLOCK_SIZE
 	velocity.y = -sqrt(2.0 * gravity * hop)
 	bounced.emit()
+
+
+## Pogo Stomp tier of the fall so far (0: too short, 1: 1 block, 2: 3 wide,
+## 3: 5 wide): the springs glow brighter as it rises.
+func pogo_charge() -> int:
+	if stats.get_value(&"pogo_stomp") <= 0.0 or is_grounded() or _flying:
+		return 0
+	var fallen := (global_position.y - _fall_start_y) / Terrain.BLOCK_SIZE
+	if fallen >= POGO_WIDEST_FALL:
+		return 3
+	if fallen >= POGO_WIDE_FALL:
+		return 2
+	return 1 if fallen >= POGO_MIN_FALL else 0
 
 
 ## The blocks a Pogo Stomp after `fall_blocks` hits: the one under the car,
@@ -774,7 +788,8 @@ func rotor_cells() -> Array[Vector2i]:
 
 
 ## The floor cells the wheels cut: under the car's two wheels (one if both
-## are on it), under the Scrap Trailer behind, and with the Wide Plough one more ahead.
+## are on it). The Wide Plough widens the cut to the car + the Scrap Trailer
+## behind (if fitted) + one more cell ahead.
 func wheel_cells() -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
 	for x: float in [-WHEEL_X, WHEEL_X]:
@@ -782,10 +797,11 @@ func wheel_cells() -> Array[Vector2i]:
 		if not cells.has(cell):
 			cells.append(cell)
 	var below := _current_cell() + Vector2i.DOWN
-	if stats.get_value(&"trailer") > 0.0 and not cells.has(below - Vector2i(facing, 0)):
-		cells.append(below - Vector2i(facing, 0))
-	if stats.get_value(&"wide_plough") > 0.0 and not cells.has(below + Vector2i(facing, 0)):
-		cells.append(below + Vector2i(facing, 0))
+	if stats.get_value(&"wide_plough") > 0.0:
+		if stats.get_value(&"trailer") > 0.0 and not cells.has(below - Vector2i(facing, 0)):
+			cells.append(below - Vector2i(facing, 0))
+		if not cells.has(below + Vector2i(facing, 0)):
+			cells.append(below + Vector2i(facing, 0))
 	return cells
 
 
