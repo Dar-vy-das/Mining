@@ -925,13 +925,13 @@ func _ready() -> void:
 	var gap_ok := true
 	var spaced := {&"eye": eyes.duplicate()}
 	for kind: StringName in Terrain.NPC_KINDS:
-		spaced[kind] = []
+		spaced[Terrain.feature_group(kind)] = []
 	for cy in range(0, 45):
 		for cx: int in strip_chunks:
 			for kind: StringName in Terrain.NPC_KINDS:
 				var at := terrain.npc_cell(Vector2i(cx, cy), kind)
 				if at != Terrain.NO_CELL:
-					spaced[kind].append(at)
+					spaced[Terrain.feature_group(kind)].append(at)
 	var spaced_count := 0
 	for kind: StringName in spaced:
 		var list: Array = spaced[kind]
@@ -939,7 +939,7 @@ func _ready() -> void:
 		for i in list.size():
 			for j in range(i + 1, list.size()):
 				gap_ok = gap_ok and Vector2(list[i] - list[j]).length() >= Terrain.FEATURE_MIN_GAP
-	_check(gap_ok and spaced_count > 50, "no two eyes, or NPCs of the same kind, closer than %d cells (%d checked)" % [Terrain.FEATURE_MIN_GAP, spaced_count])
+	_check(gap_ok and spaced_count > 50, "no two eyes, NPCs of the same kind, or a lucky wheel and a gambler, closer than %d cells (%d checked)" % [Terrain.FEATURE_MIN_GAP, spaced_count])
 	var shop_gap_ok := true
 	var shop_columns_used := {}
 	for band in 40:

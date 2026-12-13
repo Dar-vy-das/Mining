@@ -80,6 +80,14 @@ const EYE_CHANCE := 0.1
 ## Two eyes, or two NPCs of the same kind, never stand closer than this many
 ## cells (the one in the losing chunk isn't placed, see _features_of).
 const FEATURE_MIN_GAP := 16.0
+## Kinds spaced as one (a lucky wheel and a gambler never stand close
+## together either); any other kind is its own group.
+const FEATURE_GROUPS := {&"wheel": &"games", &"gambler": &"games"}
+
+
+## The spacing group of a feature kind (FEATURE_GROUPS, else the kind).
+static func feature_group(kind: StringName) -> StringName:
+	return FEATURE_GROUPS.get(kind, kind)
 const EYE_MIN_ROW := 12
 ## Miner camps: a chunk without an eye holds one with MINER_CHANCE (none
 ## above MINER_MIN_ROW): a small cave inside the chunk where an old miner
@@ -648,21 +656,26 @@ func _features_of(chunk: Vector2i) -> Dictionary:
 	if _features.has(chunk):
 		return _features[chunk]
 	var result := _raw_features(chunk).duplicate()
-	# Spacing: a feature gives way to the same kind in a neighbouring chunk
-	# closer than FEATURE_MIN_GAP that wins the tie-break (_feature_rank).
-	for kind: StringName in [&"eye"] + NPC_KINDS:
+	# Spacing: a feature gives way to one of its group (FEATURE_GROUPS) in a
+	# neighbouring chunk closer than FEATURE_MIN_GAP that wins the tie-break
+	# (_feature_rank).
+	var kinds: Array[StringName] = [&"eye"]
+	kinds.append_array(NPC_KINDS)
+	for kind: StringName in kinds:
 		var at: Vector2i = result[kind]
 		if at == NO_CELL:
 			continue
 		for dy in range(-1, 2):
 			for dx in range(-1, 2):
 				var other := chunk + Vector2i(dx, dy)
-				if other == chunk:
+				if other == chunk or _feature_rank(other) > _feature_rank(chunk):
 					continue
-				var theirs: Vector2i = _raw_features(other)[kind]
-				if theirs != NO_CELL and Vector2(theirs - at).length() < FEATURE_MIN_GAP \
-						and _feature_rank(other) < _feature_rank(chunk):
-					at = NO_CELL
+				var raw := _raw_features(other)
+				for their_kind: StringName in kinds:
+					var theirs: Vector2i = raw[their_kind]
+					if theirs != NO_CELL and feature_group(their_kind) == feature_group(kind) \
+							and Vector2(theirs - at).length() < FEATURE_MIN_GAP:
+						at = NO_CELL
 		if at == NO_CELL:
 			var none: Array[Vector2i] = []
 			result[kind] = NO_CELL
