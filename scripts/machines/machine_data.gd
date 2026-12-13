@@ -12,7 +12,7 @@ const MACHINE_DIR := "res://data/machines/"
 @export var order := 0
 @export var color := Color(0.96, 0.72, 0.15)
 ## Whether the machine runs on fuel. If false it never runs out, has no fuel
-## bar and fuel caches give it nothing.
+## bar, no gas stations or shop pump, and no fuel parts (UpgradeData.fuel_only).
 @export var uses_fuel := true
 ## Base stat overrides on top of Player defaults, e.g. {&"max_fuel": 150.0}.
 ## double_<item> is the chance a mined <item> drops a second one (Basic: gold 50%).

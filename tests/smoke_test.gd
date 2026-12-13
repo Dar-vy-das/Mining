@@ -1352,6 +1352,18 @@ func _ready() -> void:
 	shop.buy(shop.find(&"saw_teeth"))
 	_check(player.rotor_cells().size() == 14 and is_equal_approx(player.drill_damage(rotor_cell, player.stats.get_value(&"rotor_power")), rotor_before + 0.3),
 			"Long Blades: the Rotor Saw reaches 2 blocks out; Saw Teeth: +3 power on its hits")
+	terrain.set_block(rotor_cell, Terrain.Block.GOLD)
+	var gold_saw := player.drill_damage(rotor_cell, player.stats.get_value(&"rotor_power"))
+	player.stats.add_modifier(&"rotor_gold_power", 5.0, 0.0, &"test_gilded")
+	player._rotor_timer = 0.0
+	Input.action_press(&"fly_up")
+	player._flying = true
+	player._rotor_saw(Player.DRILL_TICK)
+	Input.action_release(&"fly_up")
+	player._flying = false
+	_check(is_equal_approx(terrain.damage_at(rotor_cell), gold_saw + 0.5) or not terrain.has_block(rotor_cell),
+			"Gilded Blades: +5 Rotor Saw power on gold ore (%.2f)" % terrain.damage_at(rotor_cell))
+	player.stats.remove_source(&"test_gilded")
 	terrain.set_block(rotor_cell, -1)
 	player.stats.add_modifier(&"magnet_range", 2.0, 0.0, &"test_skyhook")
 	shop.buy(shop.find(&"skyhook_magnet"))
