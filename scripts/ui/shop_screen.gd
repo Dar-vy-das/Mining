@@ -26,8 +26,8 @@ const COMMONS_PER_SHOP := 2
 const LOYAL_COMMONS := 3
 const LOYAL_RARES := 1
 ## Chance weight of each rarity (UpgradeData.Rarity order) for the wild part
-## (never common).
-const WILD_RARITY_WEIGHT: Array[float] = [0.0, 3.0, 2.0]
+## (never common): legendary in about 15% of shops (always if no rare is left).
+const WILD_RARITY_WEIGHT: Array[float] = [0.0, 85.0, 15.0]
 ## What a common part costs in the first shop (ore pays roughly $135 by then).
 const BASE_PRICE := 70
 ## Prices multiply by this for every shop visited before (1st shop: x1). Ore

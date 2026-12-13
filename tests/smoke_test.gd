@@ -1198,14 +1198,18 @@ func _ready() -> void:
 	var first_stock := shop._roll(hash(first_shop))
 	_check(first_stock[1] + first_stock[0] == stocked and first_stock[2] == shop.wild_part(), "the same shop seed rolls the same stock")
 	var wild_rarities := {}
+	var wild_legendaries := 0
 	var legendary_elsewhere := false
 	player.stats.add_modifier(&"shop_stock", -1.0, 0.0, &"test_no_loyalty")  # its rare slot would take the only open rare
 	for i in 300:
 		var roll := shop._roll(i)
 		wild_rarities[roll[2].rarity] = true
+		if roll[2].is_legendary():
+			wild_legendaries += 1
 		legendary_elsewhere = legendary_elsewhere or (roll[0] + roll[1]).any(func(u: UpgradeData) -> bool: return u.is_legendary())
 	player.stats.remove_source(&"test_no_loyalty")
 	_check(wild_rarities.size() == 2 and not wild_rarities.has(UpgradeData.Rarity.COMMON) and not legendary_elsewhere, "the wild part is rare or legendary; legendaries only turn up there")
+	_check(wild_legendaries > 20 and wild_legendaries < 75, "a legendary is in about 15%% of shops (%d of 300)" % wild_legendaries)
 	var sieve_part := shop.find(&"gold_pick")
 	var depth_now := Run.depth
 	Run.depth = Items.min_depth(&"gold") - 1
