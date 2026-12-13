@@ -104,7 +104,7 @@ func _ready() -> void:
 	var fall_ticks := Run.ticks
 	await _frames(90)
 	_check(terrain.cell_at(player.global_position) == fall_from + Vector2i(0, 6) and Run.ticks - fall_ticks == Ticks.MOVE + 5 * Ticks.FALL_ROW
-			and Ticks.FALL_ROW * 2 == Ticks.MOVE,
+			and Ticks.FALL_ROW * 2 == Ticks.MOVE and Ticks.MOVE == 4 and Ticks.DRILL_HIT == 1,
 			"a 6-row fall: the first row a full move, the other 5 half a move each (%d ticks, got %d)" % [Ticks.MOVE + 5 * Ticks.FALL_ROW, Run.ticks - fall_ticks])
 	player.heal(player.max_hull())
 
