@@ -327,8 +327,8 @@ func _on_block_dug(payload: Dictionary) -> void:
 	var at := _terrain.cell_center(payload.cell)
 	var fuel: float = stats.get_value(StringName("fuel_per_" + data.material))
 	if randf() < stats.get_value(&"lucky_chance"):
-		Run.add_money(Artifacts.LUCKY_MONEY)
-		Fx.float_text(self, at + Vector2(0, -84), "LUCKY! +$%d" % Artifacts.LUCKY_MONEY, Color(1, 0.85, 0.25), 26)
+		_drops.spawn(&"gold", at)  # Lucky Dice: a gold nugget pops out
+		Fx.float_text(self, at + Vector2(0, -84), "LUCKY! GOLD!", Color(1, 0.85, 0.25), 26)
 	if fuel > 0.0:
 		_player.add_fuel(fuel)
 	if data.has("ore"):

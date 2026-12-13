@@ -394,8 +394,10 @@ func _ready() -> void:
 	player.stats.add_modifier(&"lucky_chance", 1.0, 0.0, &"test_luck")
 	terrain.set_block(probe, Terrain.Block.DIRT)
 	money_before = Run.money
+	var drops_before_luck := drops.count()
 	terrain.remove_block(probe, &"skill")
-	_check(Run.money - money_before == Artifacts.LUCKY_MONEY + roundi(Artifacts.SOIL_MONEY), "Lucky Dice: a lucky block pays $%d (+ the shovel's $%d)" % [Artifacts.LUCKY_MONEY, Artifacts.SOIL_MONEY])
+	_check(drops.count() == drops_before_luck + 1 and drops._drops[-1].item == &"gold" and Run.money - money_before == roundi(Artifacts.SOIL_MONEY),
+			"Lucky Dice: a lucky block drops a gold nugget (and the shovel still pays $%d)" % Artifacts.SOIL_MONEY)
 	player.stats.remove_source(&"test_luck")
 	player.stats.add_modifier(&"lucky_chance", -1.0, 0.0, &"test_luck")
 	drops._drops.clear()  # ore dug by earlier steps may be lying around or carried

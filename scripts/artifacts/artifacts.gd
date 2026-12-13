@@ -7,7 +7,7 @@ extends RefCounted
 ## - LEGENDARY: ores and crystals both sell for +50%.
 ## - Digging: Gravedigger Shovel (COMMON) pays for dirt / clay, Rock Crusher
 ##   (RARE) for stone / granite, Lucky Dice (COMMON) gives every block dug a
-##   LUCKY_CHANCE to pay LUCKY_MONEY. Idol Scale (RARE): a mined crystal has
+##   LUCKY_CHANCE to drop a gold nugget. Idol Scale (RARE): a mined crystal has
 ##   GEM_DOUBLE_CHANCE to drop a second gem.
 ## - Flying: Gyro Bore (LEGENDARY) drills sideways while flying; it only
 ##   turns up once Helicopter Wings are fitted (ArtifactData.requires).
@@ -28,9 +28,8 @@ const ALL_MULT := 0.5
 ## Money per plain block dug: soil (dirt, clay) and rock (stone, granite).
 const SOIL_MONEY := 1.0
 const ROCK_MONEY := 2.0
-## Lucky Dice: chance per block dug to pay LUCKY_MONEY.
-const LUCKY_CHANCE := 0.05
-const LUCKY_MONEY := 10
+## Lucky Dice: chance per block dug to drop a gold nugget (a gold ore pickup).
+const LUCKY_CHANCE := 0.02
 ## Idol Scale: chance a mined crystal drops a second gem.
 const GEM_DOUBLE_CHANCE := 0.2
 
@@ -79,7 +78,7 @@ static func all() -> Array[ArtifactData]:
 				R.RARE, F.ROCK_CRUSHER, Color(0.45, 0.45, 0.48), &"money_per_rock", 0.0)
 		crusher.add = ROCK_MONEY
 		_all.append(crusher)
-		var dice := ArtifactData.new(&"lucky_dice", "Lucky Dice", "Every block you dig has a %d%% chance to pay $%d." % [roundi(LUCKY_CHANCE * 100.0), LUCKY_MONEY],
+		var dice := ArtifactData.new(&"lucky_dice", "Lucky Dice", "Every block you dig has a %d%% chance to drop a gold nugget." % roundi(LUCKY_CHANCE * 100.0),
 				R.COMMON, F.LUCKY_DICE, Color(0.95, 0.92, 0.85), &"lucky_chance", 0.0)
 		dice.add = LUCKY_CHANCE
 		_all.append(dice)
