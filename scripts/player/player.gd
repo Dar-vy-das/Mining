@@ -127,6 +127,10 @@ var stats := StatBlock.new({
 	&"fly_speed": 0.0,     # climb speed while holding fly_up, 0 = can't fly (Helicopter Wings part)
 	&"money_per_soil": 0.0, # money per plain block dug: dirt / clay (Gravedigger Shovel relic)
 	&"money_per_rock": 0.0, # stone / granite (Rock Crusher relic)
+	&"free_fuel": 0.0,     # 1+: gas station fill-ups cost nothing (Gas Card relic)
+	&"free_repair": 0.0,   # 1+: repair shop repairs cost nothing (Lifetime Warranty relic)
+	&"miner_offer_extra": 0.0, # more gifts in the old miner's offer (Miner's Bell relic)
+	&"shop_stock": 0.0,    # 1+: shops stock more parts (Loyalty Card relic)
 	&"coal_chance": 0.0,   # chance per stone block dug to drop a lump of coal (Canary Cage relic)
 	&"lucky_chance": 0.0,  # chance per block dug to drop a gold nugget (Lucky Dice relic)
 	&"fuel_per_soil": 0.0, # fuel gained per block of a material

@@ -114,6 +114,10 @@ func _draw_artifact() -> void:
 		F.CUTTERS_LOUPE: _cutters_loupe(c)
 		F.LODE_MAP: _lode_map(c)
 		F.CANARY_CAGE: _canary_cage(c)
+		F.GAS_CARD: _gas_card(c)
+		F.WARRANTY: _warranty(c)
+		F.MINERS_BELL: _miners_bell(c)
+		F.LOYALTY_CARD: _loyalty_card(c)
 
 
 ## A block of packed earth with the relic stuck in it at an angle, mostly
@@ -874,11 +878,92 @@ func _nugget(at: Vector2, r: float, c: Color, gem: bool) -> void:
 	draw_circle(at + Vector2(-r * 0.3, -r * 0.35), r * 0.22, c.lightened(0.4))
 
 
+## A greasy plastic gas card, bent at one corner, a fuel-drop logo and a
+## chip; it glints, and a drop of fuel drips from it now and then.
+func _gas_card(c: Color) -> void:
+	var tilt := sin(_time * 1.4) * 0.08
+	_xform(-0.2 + tilt)
+	_poly([Vector2(-48, -30), Vector2(48, -30), Vector2(48, 22), Vector2(36, 32), Vector2(-48, 32)], OUTLINE)
+	_poly([Vector2(-44, -26), Vector2(44, -26), Vector2(44, 20), Vector2(34, 28), Vector2(-44, 28)], c)
+	draw_rect(Rect2(-44, -14, 88, 10), OUTLINE)
+	draw_rect(Rect2(-34, 4, 16, 12), GOLD)
+	draw_rect(Rect2(-34, 4, 16, 12), OUTLINE, false, 1.5)
+	# Fuel-drop logo.
+	_poly([Vector2(22, -2), Vector2(30, 12), Vector2(22, 20), Vector2(14, 12)], Color(1, 0.95, 0.85))
+	draw_string(W.title_font(), Vector2(-10, 24), "GAS", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, OUTLINE)
+	var glint := fmod(_time * 0.7, 1.0)
+	draw_line(Vector2(-44 + glint * 88, -26), Vector2(-54 + glint * 88, 28), Color(1, 1, 1, 0.35), 4)
+	_xform()
+	var drip := fmod(_time * 0.9, 1.0)
+	draw_circle(Vector2(30, 34 + drip * 16), 3.5 * (1.0 - drip * 0.4), Color(1, 0.6, 0.15, 1.0 - drip))
+
+
+## A rolled-up warranty certificate tied with red tape and a wax seal, a
+## wrench crossed behind it.
+func _warranty(c: Color) -> void:
+	_xform(0.6)
+	draw_rect(Rect2(-6, -48, 12, 96), OUTLINE)
+	draw_rect(Rect2(-4, -46, 8, 92), STEEL)
+	draw_circle(Vector2(0, -48), 12, OUTLINE)
+	draw_circle(Vector2(0, -48), 9, STEEL)
+	draw_circle(Vector2(0, -54), 6, Color(0.14, 0.11, 0.09))
+	_xform()
+	_poly([Vector2(-40, -22), Vector2(40, -22), Vector2(40, 22), Vector2(-40, 22)], BONE)
+	for y in [-10.0, -2.0, 6.0]:
+		draw_line(Vector2(-30, y), Vector2(20, y), Color(0.45, 0.4, 0.35), 2)
+	draw_string(W.title_font(), Vector2(-30, -12), "FOREVER", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, c.darkened(0.5))
+	draw_line(Vector2(-40, 0), Vector2(40, 0), W.BLOOD, 4)
+	var pulse := 1.0 + 0.06 * sin(_time * 3.0)
+	draw_circle(Vector2(26, 12), 13 * pulse, OUTLINE)
+	draw_circle(Vector2(26, 12), 11 * pulse, W.BLOOD)
+	draw_circle(Vector2(26, 12), 5, W.BLOOD.lightened(0.25))
+
+
+## A dented brass bell on a bracket, swinging and ringing (sound lines), a
+## pickaxe-shaped clapper.
+func _miners_bell(c: Color) -> void:
+	draw_line(Vector2(-30, -46), Vector2(30, -46), OUTLINE, 7)
+	draw_line(Vector2(-30, -46), Vector2(30, -46), LEATHER, 4)
+	var swing := sin(_time * 4.0) * 0.35
+	_xform(swing, Vector2(0, -44))
+	_poly([Vector2(-10, 4), Vector2(10, 4), Vector2(16, 26), Vector2(30, 56), Vector2(-30, 56), Vector2(-16, 26)], c)
+	draw_line(Vector2(-30, 56), Vector2(30, 56), OUTLINE, 5)
+	draw_line(Vector2(-8, 20), Vector2(-14, 48), Color(1, 1, 1, 0.45), 3)
+	_rust(Vector2(14, 40), 6, 2)
+	draw_line(Vector2(0, 50), Vector2(0, 62), OUTLINE, 3)
+	_poly([Vector2(-8, 60), Vector2(8, 60), Vector2(0, 66)], STEEL)
+	_xform()
+	if absf(swing) > 0.25:  # ding
+		var side := signf(swing)
+		for i in 2:
+			draw_arc(Vector2(side * 36, 6), 8.0 + i * 7.0, -0.7 if side > 0 else PI - 0.7, 0.7 if side > 0 else PI + 0.7, 6, BONE, 2.5)
+
+
+## A punched loyalty card on a chain: a row of skull stamps, the last hole
+## glowing as it gets punched, a pink "CRAZY" logo.
+func _loyalty_card(c: Color) -> void:
+	for k in 4:
+		draw_circle(Vector2(0, -48 + k * 6), 2.2, W.CHROME.darkened(0.2))
+	_poly([Vector2(-46, -26), Vector2(46, -26), Vector2(46, 30), Vector2(-46, 30)], OUTLINE)
+	_poly([Vector2(-42, -22), Vector2(42, -22), Vector2(42, 26), Vector2(-42, 26)], Color(0.15, 0.1, 0.13))
+	draw_string(W.title_font(), Vector2(-36, -4), "CRAZY", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, c)
+	for i in 5:
+		var at := Vector2(-30 + i * 15, 14)
+		if i < 4:
+			draw_circle(at, 6, BONE)
+			draw_circle(at + Vector2(-2, -1), 1.4, OUTLINE)
+			draw_circle(at + Vector2(2, -1), 1.4, OUTLINE)
+		else:
+			var glow := 0.5 + 0.5 * sin(_time * 5.0)
+			draw_circle(at, 6 + glow * 2.0, Color(c, 0.4 * glow))
+			draw_circle(at, 5, OUTLINE)
+
+
 ## A rusty birdcage on a hook: a yellow canary hopping on its perch,
 ## chirping, a lump of coal glinting on the cage floor.
 func _canary_cage(c: Color) -> void:
 	var swing := sin(_time * 1.8) * 0.08
-	draw_set_transform(Vector2(0, -46), swing, Vector2.ONE)
+	_xform(swing, Vector2(0, -46))
 	# Hook and ring.
 	draw_arc(Vector2(0, -6), 6, PI, TAU, 8, OUTLINE, 5)
 	draw_arc(Vector2(0, -6), 6, PI, TAU, 8, STEEL, 2.5)
@@ -914,7 +999,7 @@ func _canary_cage(c: Color) -> void:
 	if fmod(_time, 2.0) < 0.5:  # chirp
 		draw_arc(bird + Vector2(18, -14), 5, -0.8, 0.8, 6, BONE, 2)
 		draw_arc(bird + Vector2(18, -14), 9, -0.8, 0.8, 6, BONE, 2)
-	draw_set_transform(Vector2.ZERO)
+	_xform()
 
 
 ## A dented carbide miner's lamp in a scrap cage, its flame throwing light

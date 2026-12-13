@@ -52,7 +52,7 @@ func has(id: StringName) -> bool:
 func available() -> Array[ArtifactData]:
 	var result: Array[ArtifactData] = []
 	for data in Artifacts.all():
-		if not has(data.id) and not loose.has(data) and unlocked(data):
+		if not has(data.id) and not loose.has(data) and unlocked(data) and (not data.fuel_only or _player == null or _player.uses_fuel):
 			result.append(data)
 	return result
 

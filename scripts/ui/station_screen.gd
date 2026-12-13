@@ -116,7 +116,8 @@ func _refresh() -> void:
 	elif offer.amount <= 0.0:
 		_fill.text = "NO CASH, NO GAS"
 	else:
-		_fill.text = ("FILL UP  +%d  ·  $%d" if full else "ALL YOUR CASH  +%d  ·  $%d") % [roundi(offer.amount), offer.cost]
+		_fill.text = "FILL UP  +%d  ·  FREE!" % roundi(offer.amount) if offer.cost == 0 \
+				else ("FILL UP  +%d  ·  $%d" if full else "ALL YOUR CASH  +%d  ·  $%d") % [roundi(offer.amount), offer.cost]
 	_fill.disabled = offer.amount <= 0.0
 
 

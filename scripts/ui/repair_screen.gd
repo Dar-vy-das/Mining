@@ -25,6 +25,8 @@ static func price_per_hull(depth: int) -> float:
 ## missing if `money` covers it, else as much as `money` pays for.
 static func quote(player: Player, depth: int, money: int) -> Dictionary:
 	var missing := maxf(0.0, player.max_hull() - player.hull)
+	if player.stats.get_value(&"free_repair") > 0.0:
+		return {"amount": missing, "cost": 0}  # Lifetime Warranty
 	var per := price_per_hull(depth)
 	var cost := ceili(missing * per - 0.0001)
 	if cost <= money:
@@ -36,7 +38,7 @@ static func quote(player: Player, depth: int, money: int) -> Dictionary:
 ## Repairs (as far as the cash goes): pays and returns the hull restored.
 static func repair(player: Player, depth: int) -> float:
 	var offer := quote(player, depth, Run.money)
-	if offer.amount <= 0.0 or not Run.spend_money(offer.cost):
+	if offer.amount <= 0.0 or (offer.cost > 0 and not Run.spend_money(offer.cost)):
 		return 0.0
 	player.heal(offer.amount)
 	return offer.amount
@@ -72,5 +74,6 @@ func _refresh() -> void:
 	elif offer.amount <= 0.0:
 		_fill.text = "NO CASH, NO FIX"
 	else:
-		_fill.text = ("FIX IT UP  +%d  ·  $%d" if full else "ALL YOUR CASH  +%d  ·  $%d") % [roundi(offer.amount), offer.cost]
+		_fill.text = "FIX IT UP  +%d  ·  FREE!" % roundi(offer.amount) if offer.cost == 0 \
+				else ("FIX IT UP  +%d  ·  $%d" if full else "ALL YOUR CASH  +%d  ·  $%d") % [roundi(offer.amount), offer.cost]
 	_fill.disabled = offer.amount <= 0.0

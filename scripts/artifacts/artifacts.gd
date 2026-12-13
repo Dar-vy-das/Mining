@@ -10,6 +10,9 @@ extends RefCounted
 ##   LUCKY_CHANCE to drop a gold nugget, Canary Cage (COMMON) gives every
 ##   stone block dug a COAL_CHANCE to drop a lump of coal. Idol Scale (RARE):
 ##   a mined crystal has GEM_DOUBLE_CHANCE to drop a second gem.
+## - Services: Gas Card (RARE, fuel machines) makes fill-ups free, Lifetime
+##   Warranty (RARE) repairs, Miner's Bell (RARE) adds BELL_EXTRA gifts to the
+##   miner's offer, Loyalty Card (LEGENDARY) makes shops stock more.
 ## - Base value: Miner's Lamp (RARE, every ore) and Cutter's Loupe (RARE,
 ##   every crystal) add BASE_SHARE of the base value, Mother Lode Map
 ##   (LEGENDARY) a smaller share of everything's.
@@ -56,6 +59,8 @@ const ITEM_FORMS := {
 ## and by the ground relics for ores, crystals and everything.
 const BASE_SHARE := {&"item": 0.4, &"ore": 0.2, &"crystal": 0.2, &"all": 0.15}
 const MINER_OFFER := 3
+## Miner's Bell: this many more gifts in every offer.
+const BELL_EXTRA := 2
 ## Item gifts on offer: items found down to this many metres below the camp.
 const MINER_LOOKAHEAD := 40
 
@@ -93,19 +98,36 @@ static func all() -> Array[ArtifactData]:
 				R.COMMON, F.CANARY_CAGE, Items.color(&"coal"), &"coal_chance", 0.0)
 		canary.add = COAL_CHANCE
 		_all.append(canary)
+		var gas_card := ArtifactData.new(&"gas_card", "Gas Card", "Fill-ups at gas stations are free.",
+				R.RARE, F.GAS_CARD, Color(1.0, 0.45, 0.1), &"free_fuel", 0.0)
+		gas_card.add = 1.0
+		gas_card.fuel_only = true
+		_all.append(gas_card)
+		var warranty := ArtifactData.new(&"lifetime_warranty", "Lifetime Warranty", "Repairs at repair shops are free.",
+				R.RARE, F.WARRANTY, Color(0.3, 1.0, 0.95), &"free_repair", 0.0)
+		warranty.add = 1.0
+		_all.append(warranty)
+		var bell := ArtifactData.new(&"miners_bell", "Miner's Bell", "The old miner offers %d gifts to choose from instead of %d." % [MINER_OFFER + BELL_EXTRA, MINER_OFFER],
+				R.RARE, F.MINERS_BELL, Color(0.85, 0.65, 0.3), &"miner_offer_extra", 0.0)
+		bell.add = BELL_EXTRA
+		_all.append(bell)
+		var loyalty := ArtifactData.new(&"loyalty_card", "Loyalty Card", "Shops stock more: 3 common parts, a rare part and a rare-or-legendary part.",
+				R.LEGENDARY, F.LOYALTY_CARD, Color(1.0, 0.3, 0.65), &"shop_stock", 0.0)
+		loyalty.add = 1.0
+		_all.append(loyalty)
 	return _all
 
 
-## The Miner's MINER_OFFER gifts to choose from at a depth: relics for
-## different items found down to MINER_LOOKAHEAD below, one of them foiled
-## (RAINBOW: +25%).
-static func miner_offer(rng: RandomNumberGenerator, depth: int) -> Array[ArtifactData]:
+## The Miner's `count` gifts (MINER_OFFER, more with the Miner's Bell) to
+## choose from at a depth: relics for different items found down to
+## MINER_LOOKAHEAD below, one of them foiled (RAINBOW: +25%).
+static func miner_offer(rng: RandomNumberGenerator, depth: int, count := MINER_OFFER) -> Array[ArtifactData]:
 	var items: Array[StringName] = []
 	for item: StringName in Items.CRYSTALS + Items.ORES:
 		if Items.min_depth(item) <= depth + MINER_LOOKAHEAD:
 			items.append(item)
 	var offer: Array[ArtifactData] = []
-	while offer.size() < MINER_OFFER and not items.is_empty():
+	while offer.size() < count and not items.is_empty():
 		offer.append(miner_gift(items.pop_at(rng.randi_range(0, items.size() - 1))))
 	var foiled := offer[rng.randi_range(0, offer.size() - 1)]
 	set_foil(foiled, ArtifactData.Foil.RAINBOW)

@@ -293,7 +293,7 @@ func _on_refuelled(amount: float, cost: int) -> void:
 		return
 	var at := _player.global_position + Vector2(0, -70)
 	Fx.float_text(self, at, "+%d FUEL" % roundi(amount), Color(1, 0.75, 0.2), 34)
-	Fx.float_text(self, at + Vector2(0, -40), "-$%d" % cost, W_BLOOD, 28)
+	Fx.float_text(self, at + Vector2(0, -40), "-$%d" % cost if cost > 0 else "FREE!", W_BLOOD if cost > 0 else Color(0.5, 1, 0.55), 28)
 
 
 ## A repair at the mechanic's (he stays for the next visit).
@@ -302,7 +302,7 @@ func _on_repaired(amount: float, cost: int) -> void:
 		return
 	var at := _player.global_position + Vector2(0, -70)
 	Fx.float_text(self, at, "+%d HULL" % roundi(amount), Color(0.4, 1, 0.95), 34)
-	Fx.float_text(self, at + Vector2(0, -40), "-$%d" % cost, W_BLOOD, 28)
+	Fx.float_text(self, at + Vector2(0, -40), "-$%d" % cost if cost > 0 else "FREE!", W_BLOOD if cost > 0 else Color(0.5, 1, 0.55), 28)
 
 
 ## The gambler's game: the stake is lost, or paid back PAYOUT times.
@@ -322,7 +322,7 @@ func _on_gamble_finished(stake: int, won: bool) -> void:
 func _open_gift(depth: int, gift_seed: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = gift_seed
-	_miner_screen.open(Artifacts.miner_offer(rng, depth))
+	_miner_screen.open(Artifacts.miner_offer(rng, depth, Artifacts.MINER_OFFER + int(_player.stats.get_value(&"miner_offer_extra"))))
 
 
 func _on_gift_chosen(data: ArtifactData) -> void:

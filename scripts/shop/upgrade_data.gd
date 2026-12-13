@@ -33,6 +33,9 @@ const PARTS_DIR := "res://data/parts/"
 @export var requires: StringName
 ## Only for machines that run on fuel (fuel savings and refills).
 @export var fuel_only := false
+## Only stocked once this item can be dug (Run.depth >= Items.min_depth), e.g.
+## the Gold Sieve waits for gold.
+@export var needs_item: StringName
 ## Only for machines that don't run on fuel: the stand-in for a fuel part
 ## of the same path (so every machine gets 3 commons a path).
 @export var no_fuel_only := false

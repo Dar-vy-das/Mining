@@ -10,6 +10,7 @@ description = "A rattling scrap sieve under the drill: +15% chance a gold ore dr
 order = 16
 color = Color(1, 0.82, 0.2, 1)
 rarity = 1
+needs_item = &"gold"
 stat = &"double_gold"
 add = 0.15
 mult = 0.0

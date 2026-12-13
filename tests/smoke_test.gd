@@ -61,7 +61,7 @@ func _ready() -> void:
 	var machines := MachineData.load_all()
 	_check(not machines.is_empty() and machines[0].id == &"basic", "machines loaded, Basic first (%d)" % machines.size())
 	_check(player.machine != null and player.machine.id == &"basic", "run uses the selected machine (Basic)")
-	_check(player.uses_fuel and is_equal_approx(player.max_fuel(), 250.0) and player.fuel > 240.0, "Basic runs on fuel with a 250 tank")
+	_check(player.uses_fuel and is_equal_approx(player.max_fuel(), 300.0) and player.fuel > 290.0, "Basic runs on fuel with a 300 tank")
 	_check(is_equal_approx(player.stats.get_value(&"value_gold"), 1.0) and is_equal_approx(player.stats.get_value(&"double_gold"), 0.5), "Basic: gold sells at its normal price, but drops twice 50% of the time")
 
 	# --- Movement & digging ---
@@ -247,7 +247,7 @@ func _ready() -> void:
 	_check(Run.money == money_plain, "without relics dirt, clay, stone and granite pay nothing")
 	_check(not "level" in Run and not "xp" in Run, "no XP or levels in a run")
 	var all_artifacts := Artifacts.all()
-	_check(all_artifacts.size() == 11, "ground artifacts: 2 price rares, 1 legendary, 4 digging, 3 base-value relics and the Gyro Bore (%d)" % all_artifacts.size())
+	_check(all_artifacts.size() == 15, "ground artifacts: 2 price rares, 1 price legendary, 5 digging, 3 base-value and 4 service relics (%d)" % all_artifacts.size())
 	_check(all_artifacts.all(func(data: ArtifactData) -> bool: return data.item == &"" and not String(data.stat).trim_prefix("value_").trim_prefix("base_") in Items.DATA),
 			"no ground artifact boosts a single ore or crystal (those are the Miner's)")
 	var ids := {}
@@ -267,6 +267,8 @@ func _ready() -> void:
 					rarity_ok = rarity_ok and data.stat == &"money_per_rock" and data.add > 0.0
 				elif data.id == &"idol_scale":
 					rarity_ok = rarity_ok and data.stat == &"gem_double" and data.add > 0.0
+				elif data.id in [&"gas_card", &"lifetime_warranty", &"miners_bell"]:
+					rarity_ok = rarity_ok and data.stat in [&"free_fuel", &"free_repair", &"miner_offer_extra"] and data.add > 0.0 and data.fuel_only == (data.id == &"gas_card")
 				elif data.id in [&"miners_lamp", &"cutters_loupe"]:
 					rarity_ok = rarity_ok and data.stat in [&"base_ore", &"base_crystal"] and is_equal_approx(data.add, 0.2) and not data.gift
 				else:
@@ -274,11 +276,13 @@ func _ready() -> void:
 			ArtifactData.Rarity.LEGENDARY:
 				if data.id == &"mother_lode_map":
 					rarity_ok = rarity_ok and data.stat == &"base_all" and is_equal_approx(data.add, 0.15)
+				elif data.id == &"loyalty_card":
+					rarity_ok = rarity_ok and data.stat == &"shop_stock" and data.add > 0.0
 				else:
 					rarity_ok = rarity_ok and data.stat == &"value_all" and is_equal_approx(data.mult, 0.5)
 	_check(ids.size() == all_artifacts.size() and forms.size() == all_artifacts.size(), "every artifact is unique and has its own look")
-	_check(rarity_ok and per_rarity.get(ArtifactData.Rarity.RARE) == 6 and per_rarity.get(ArtifactData.Rarity.LEGENDARY) == 2 and per_rarity.get(ArtifactData.Rarity.COMMON) == 3,
-			"common: digging money; rare: ores or crystals +50%; legendary: both +50%")
+	_check(rarity_ok and per_rarity.get(ArtifactData.Rarity.RARE) == 9 and per_rarity.get(ArtifactData.Rarity.LEGENDARY) == 3 and per_rarity.get(ArtifactData.Rarity.COMMON) == 3,
+			"common: digging money; rare: ores or crystals +50%, base value or a free service; legendary: both +50%, base value or the Loyalty Card")
 	var generated_ok := not artifacts.blocks.is_empty()
 	for cell: Vector2i in artifacts.blocks:
 		var held: ArtifactData = artifacts.blocks[cell]
@@ -636,7 +640,9 @@ func _ready() -> void:
 	player.global_position = terrain.cell_center(camp)
 	player.velocity = Vector2.ZERO
 	await _frames(30)
-	_check(miner_screen.is_open() and miner_screen.offer().size() == 3 and get_tree().paused, "landing in the miner's tile opens his gift (game paused)")
+	_check(miner_screen.is_open() and miner_screen.offer().size() == Artifacts.MINER_OFFER + Artifacts.BELL_EXTRA and get_tree().paused,
+			"landing in the miner's tile opens his gift (game paused), %d to choose from with the Miner's Bell" % (Artifacts.MINER_OFFER + Artifacts.BELL_EXTRA))
+	_check(Artifacts.miner_offer(RandomNumberGenerator.new(), 120).size() == Artifacts.MINER_OFFER, "... (%d without it)" % Artifacts.MINER_OFFER)
 	miner_screen._offer[0] = Artifacts.miner_gift(&"gold")
 	miner_screen.pick(0)
 	await _frames(10)
@@ -761,6 +767,9 @@ func _ready() -> void:
 	await _frames(5)
 	_check(shuffled and Run.money == 0 and cash_in > 0, "he shows the nugget and shuffles; a wrong can loses the stake (all in: $%d -> $0)" % cash_in)
 	# Gas station: land at the pump to fill up (paid per unit); it stays.
+	# Gas Card and Lifetime Warranty are owned: paid service first, free after.
+	player.stats.add_modifier(&"free_fuel", -1.0, 0.0, &"test_paid")
+	player.stats.add_modifier(&"free_repair", -1.0, 0.0, &"test_paid")
 	var station_screen: StationScreen = game.get_node("StationScreen")
 	var stations: GasStations = game.get_node("Stations")
 	_check(npc_found[&"station"].size() >= 4, "gas stations are common (%d in the strip)" % npc_found[&"station"].size())
@@ -831,6 +840,15 @@ func _ready() -> void:
 			"short of cash, he patches what your cash covers (+%d hull for $%d)" % [roundi(short_repair.amount), short_repair.cost])
 	player.hull = player.max_hull()
 	_check(RepairScreen.price_per_hull(200) > RepairScreen.price_per_hull(20), "repairs cost more deeper down")
+	player.stats.remove_source(&"test_paid")
+	Run.money = 0
+	player.hull = 10.0
+	player.fuel = 10.0
+	var free_fix := RepairScreen.repair(player, 100)
+	var free_fill := FuelPump.fill(player, 100)
+	_check(is_equal_approx(player.hull, player.max_hull()) and is_equal_approx(player.fuel, player.max_fuel()) and free_fix > 0.0 and free_fill > 0.0 and Run.money == 0,
+			"Lifetime Warranty and Gas Card: repairs and fill-ups are free (with no cash)")
+	player.stats.add_modifier(&"free_fuel", -1.0, 0.0, &"test_paid")
 	player.fuel = player.max_fuel()
 	Run.money = money_saved
 	player.global_position = car_home
@@ -891,18 +909,33 @@ func _ready() -> void:
 	_check(not shop.showing_sale(), "BROWSE PARTS goes on to the parts")
 	var stocked := shop.stock()
 	var stocked_rares := stocked.filter(func(u: UpgradeData) -> bool: return u.is_rare())
-	_check(stocked.size() == ShopScreen.COMMONS_PER_SHOP + ShopScreen.RARES_PER_SHOP and stocked_rares.size() == ShopScreen.RARES_PER_SHOP
-			and stocked_rares.all(func(u: UpgradeData) -> bool: return not u.is_legendary()), "a shop stocks %d common parts and %d rare one" % [ShopScreen.COMMONS_PER_SHOP, ShopScreen.RARES_PER_SHOP])
-	_check(shop.wild_part() != null and not stocked.has(shop.wild_part()), "... and one wild part, not one of the others (%s)" % shop.wild_part().id)
+	_check(shop.loyal() and stocked.size() == ShopScreen.LOYAL_COMMONS + ShopScreen.LOYAL_RARES and stocked_rares.size() == ShopScreen.LOYAL_RARES
+			and stocked_rares.all(func(u: UpgradeData) -> bool: return not u.is_legendary()), "with the Loyalty Card a shop stocks %d common parts and %d rare one" % [ShopScreen.LOYAL_COMMONS, ShopScreen.LOYAL_RARES])
+	_check(shop.wild_part() != null and shop.wild_part().is_rare() and not stocked.has(shop.wild_part()), "... and one wild rare-or-legendary part, not one of the others (%s)" % shop.wild_part().id)
+	player.stats.add_modifier(&"shop_stock", -1.0, 0.0, &"test_no_loyalty")
+	var plain_roll := shop._roll(4242)
+	player.stats.remove_source(&"test_no_loyalty")
+	_check((plain_roll[0] as Array).size() == ShopScreen.COMMONS_PER_SHOP and (plain_roll[1] as Array).is_empty() and plain_roll[2] != null and (plain_roll[2] as UpgradeData).is_rare(),
+			"without it a shop stocks just %d common parts and the wild rare-or-legendary part (3 offers)" % ShopScreen.COMMONS_PER_SHOP)
 	var first_stock := shop._roll(hash(first_shop))
 	_check(first_stock[1] + first_stock[0] == stocked and first_stock[2] == shop.wild_part(), "the same shop seed rolls the same stock")
 	var wild_rarities := {}
 	var legendary_elsewhere := false
+	player.stats.add_modifier(&"shop_stock", -1.0, 0.0, &"test_no_loyalty")  # its rare slot would take the only open rare
 	for i in 300:
 		var roll := shop._roll(i)
 		wild_rarities[roll[2].rarity] = true
 		legendary_elsewhere = legendary_elsewhere or (roll[0] + roll[1]).any(func(u: UpgradeData) -> bool: return u.is_legendary())
-	_check(wild_rarities.size() == 3 and not legendary_elsewhere, "the wild part can be common, rare or legendary; legendaries only turn up there")
+	player.stats.remove_source(&"test_no_loyalty")
+	_check(wild_rarities.size() == 2 and not wild_rarities.has(UpgradeData.Rarity.COMMON) and not legendary_elsewhere, "the wild part is rare or legendary; legendaries only turn up there")
+	var sieve_part := shop.find(&"gold_sieve")
+	var depth_now := Run.depth
+	Run.depth = Items.min_depth(&"gold") - 1
+	var sieve_early := shop._can_fit(sieve_part)
+	Run.depth = Items.min_depth(&"gold")
+	var sieve_late := shop._can_fit(sieve_part)
+	Run.depth = depth_now
+	_check(not sieve_early and sieve_late, "the Gold Sieve is only stocked once gold can be dug (%d m)" % Items.min_depth(&"gold"))
 	var drill_bit := shop.find(&"drill_power")
 	_check(shop.shop_index() == 0 and shop.price(drill_bit) == ShopScreen.BASE_PRICE, "a common part costs $%d in the first shop" % ShopScreen.BASE_PRICE)
 	_check(shop.price(shop.find(&"shop_compass")) == 105 and shop.price(shop.find(&"long_drill")) == 140, "rare parts cost x1.5, legendary ones x2")
@@ -923,22 +956,7 @@ func _ready() -> void:
 	Run.upgrades.erase(bought.id)
 	shop._stocks.erase(hash(first_shop))
 	shop.enter(hash(first_shop))
-	# Rainbow foil: one common part per shop, its level gives +25%.
-	var foil_part := shop.foiled_part()
-	_check(foil_part != null and shop.stock().has(foil_part) and foil_part.rarity == UpgradeData.Rarity.COMMON, "one of the shop's common parts is rainbow foil (%s)" % foil_part.id)
-	var foil_stat_before := player.stats.get_value(foil_part.stat)
-	player.stats.add_modifier(foil_part.stat, foil_part.add, foil_part.mult, &"plain_preview")
-	var plain_gain := player.stats.get_value(foil_part.stat) - foil_stat_before
-	player.stats.remove_source(&"plain_preview")
-	Run.add_money(1000)
-	shop.buy(foil_part)
-	var foil_gain := player.stats.get_value(foil_part.stat) - foil_stat_before
-	_check(is_equal_approx(foil_gain, plain_gain * (1.0 + ShopScreen.FOIL_BOOST)) and shop.foiled_part() == null, "buying it gives +25%% (%s instead of %s)" % [foil_gain, plain_gain])
-	player.stats.remove_source(StringName("upgrade_" + foil_part.id))
-	Run.upgrades.erase(foil_part.id)
-	shop._stocks.erase(hash(first_shop))
-	shop.enter(hash(first_shop))
-	shop._foiled = null  # plain prices and gains below
+	_check(not "_foiled" in shop and not shop.has_method(&"foiled_part"), "no rainbow foil parts in shops")
 	Run.spend_money(Run.money)
 	_check(not shop.buy(shop.find(&"drill_power")) and Run.upgrade_level(&"drill_power") == 0, "can't buy parts without money")
 	Run.add_money(5000)
@@ -962,6 +980,7 @@ func _ready() -> void:
 	var short_deal := FuelPump.quote(player, Run.depth, Run.money)
 	FuelPump.fill(player, Run.depth)
 	_check(short_deal.cost <= 3 and Run.money == 3 - short_deal.cost and player.fuel > 50.0 and player.fuel < player.max_fuel(), "short of cash, the pump sells what your cash buys")
+	player.stats.remove_source(&"test_paid")
 	Run.money = short_cash
 	player.fuel = player.max_fuel()
 	player.take_damage(30.0)
