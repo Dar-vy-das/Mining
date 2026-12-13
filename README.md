@@ -43,7 +43,9 @@ Core loop: **pick a machine → dig down → earn money from ores and crystals �
       - Common: **Side Bit** (+4 drill power drilling sideways per level, `side_power`; Battering Ram hits too), **Gold Tread** (+4 wheel power per level **while the cargo holds 10+ gold**, `gold_tread`, `Player.TREAD_GOLD`, tag "TREAD +n"), **Gold Ballast** (each gold in cargo adds +1 sideways drill power, up to +5 per level, `gold_ballast`, tag "BALLAST +n").
     - **Machines without fuel** never see the fuel commons (`UpgradeData.fuel_only`: Gold Burner, Gold Lift, Lean Mixture) and get no stand-ins, so their drilling and flying paths have fewer commons.
   - **Arrow parts** (Trader's Compass, Gold Sniffer, Gas Radar) have **no range to upgrade**, and all only point at things **at or below the car's row** — you dig down, so they never point back up.
-  - **Rare parts** are drastic one-offs (one level, cyan border), and each changes how the car looks:
+  - **Rarity colours in the shop** (`UpgradeData.RARITY_COLOR`): every part row shows its rarity (COMMON / RARE / LEGENDARY) and is framed in its colour — **common gray, rare blue, legendary gold** — the name, label, border, picture frame and price button.
+  - **One playstyle per run:** once a key part is fitted (Long Drill, Helicopter Wings or Spiked Wheels, `UpgradeData.KEY_PARTS`), the other two never turn up in a shop again (`UpgradeData.chosen_playstyle`, `ShopScreen._can_fit`), and their path parts need them, so the whole other paths are gone.
+  - **Rare parts** are drastic one-offs (one level, blue border), and each changes how the car looks:
     - **Trader's Compass**: a pink arrow by the car points to the nearest seller below, generated yet or not (`shop_compass`, `Terrain.nearest_shop`);
     - **Gold Pick**: `gold_pick` 1 — **gold ore breaks in one hit** (`Player.drill_damage`); **only stocked once gold can be dug** (`needs_item = &"gold"`, 150 m). (The old Gold Sieve is now the Twin Nugget Charm relic.)
   - **Legendary parts** (gold, wild slot only) belong to the playstyles only: the three key parts and their paths. Also drawn on the car:

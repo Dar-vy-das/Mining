@@ -12,7 +12,8 @@ extends Resource
 enum Rarity { COMMON, RARE, LEGENDARY }
 
 const RARITY_NAME: Array[String] = ["COMMON", "RARE", "LEGENDARY"]
-const RARITY_COLOR: Array[Color] = [Color(0.85, 0.8, 0.7), Color(0.3, 1, 0.95), Color(1, 0.72, 0.15)]
+## Shop colours: common gray, rare blue, legendary gold.
+const RARITY_COLOR: Array[Color] = [Color(0.7, 0.72, 0.75), Color(0.3, 0.6, 1.0), Color(1.0, 0.72, 0.15)]
 
 const PARTS_DIR := "res://data/parts/"
 
@@ -31,6 +32,19 @@ const PARTS_DIR := "res://data/parts/"
 @export var levels := 1
 ## A part that must be fitted first for this one to turn up in shops (&"": none).
 @export var requires: StringName
+
+## The playstyles' key parts (drilling, flying, driving); every path part
+## requires one of them. Once one is fitted the others never turn up again
+## (ShopScreen._can_fit), so a run follows one playstyle.
+const KEY_PARTS: Array[StringName] = [&"long_drill", &"helicopter_wings", &"spiked_wheels"]
+
+
+## The key part fitted this run, or &"" while no playstyle is chosen.
+static func chosen_playstyle() -> StringName:
+	for id in KEY_PARTS:
+		if Run.upgrade_level(id) > 0:
+			return id
+	return &""
 ## Only for machines that run on fuel (fuel savings and refills).
 @export var fuel_only := false
 ## Only stocked once this item can be dug (Run.depth >= Items.min_depth), e.g.

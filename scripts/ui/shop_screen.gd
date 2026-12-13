@@ -112,8 +112,12 @@ func wild_part() -> UpgradeData:
 
 ## Not maxed, any part it requires (UpgradeData.requires) is fitted, the
 ## item it works on (UpgradeData.needs_item) can be dug at this depth, and
-## fuel parts only for machines that run on fuel.
+## fuel parts only for machines that run on fuel, and no other playstyle's
+## key part once one is fitted (UpgradeData.KEY_PARTS).
 func _can_fit(data: UpgradeData) -> bool:
+	var playstyle := UpgradeData.chosen_playstyle()
+	if UpgradeData.KEY_PARTS.has(data.id) and playstyle != &"" and playstyle != data.id:
+		return false
 	return not data.is_maxed(Run.upgrade_level(data.id)) and (data.requires == &"" or Run.upgrade_level(data.requires) > 0) \
 			and (data.needs_item == &"" or Run.depth >= Items.min_depth(data.needs_item)) \
 			and (not data.fuel_only or player == null or player.uses_fuel) \
@@ -382,8 +386,8 @@ func _make_row(data: UpgradeData) -> PanelContainer:
 	var level := Run.upgrade_level(data.id)
 	var cost := price(data)
 	var row := PanelContainer.new()
-	var accent := data.rarity_color() if data.is_rare() else data.color.darkened(0.25)
-	var bg: Color = [W.OIL.lightened(0.04), Color(0.04, 0.12, 0.13), Color(0.15, 0.09, 0.02)][data.rarity]
+	var accent := data.rarity_color()
+	var bg: Color = [Color(0.1, 0.1, 0.11), Color(0.04, 0.07, 0.16), Color(0.15, 0.09, 0.02)][data.rarity]
 	var style: StyleBoxFlat = W.panel(accent, bg)
 	style.content_margin_top = 8
 	style.content_margin_bottom = 12
@@ -406,16 +410,14 @@ func _make_row(data: UpgradeData) -> PanelContainer:
 	hbox.add_child(info)
 	var title := Label.new()
 	title.text = data.display_name.to_upper()
-	info.add_child(W.title(title, 28, data.color.lightened(0.2)))
+	info.add_child(W.title(title, 28, data.rarity_color().lightened(0.25)))
 	var pips := Label.new()
-	if data.is_rare() and data.max_level() != 1:
+	if data.max_level() != 1:
 		var levels := "LV %d" % level if data.is_unlimited() else "LV %d/%d" % [level, data.max_level()]
-		pips.text = "%s PART · %s    %s" % [data.rarity_name(), levels, _effect_text(data, level)]
-	elif data.is_rare():
-		pips.text = "%s PART" % data.rarity_name()
+		pips.text = "%s · %s    %s" % [data.rarity_name(), levels, _effect_text(data, level)]
 	else:
-		pips.text = "LV %d/%d    %s" % [level, data.max_level(), _effect_text(data, level)]
-	info.add_child(W.text(pips, 20, data.rarity_color() if data.is_rare() else data.color))
+		pips.text = "%s PART" % data.rarity_name()
+	info.add_child(W.text(pips, 20, data.rarity_color()))
 	var desc := Label.new()
 	desc.text = data.description
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -426,7 +428,7 @@ func _make_row(data: UpgradeData) -> PanelContainer:
 	button.custom_minimum_size = Vector2(130, 76)
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	button.text = "$%d" % cost
-	var color: Color = [Color(0.3, 0.5, 0.15), Color(0.15, 0.45, 0.5), Color(0.6, 0.4, 0.08)][data.rarity]
+	var color: Color = [Color(0.38, 0.4, 0.42), Color(0.15, 0.3, 0.6), Color(0.6, 0.4, 0.08)][data.rarity]
 	W.button(button, color, 28)
 	button.pressed.connect(func() -> void: buy(data))
 	hbox.add_child(button)

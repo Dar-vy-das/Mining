@@ -1574,6 +1574,14 @@ func _ready() -> void:
 	Input.action_press(&"move_left")
 	await _frames(12)
 	Input.action_release(&"move_left")
+	var styles_locked := UpgradeData.chosen_playstyle() == &"long_drill" and not shop._can_fit(shop.find(&"spiked_wheels")) \
+			and not shop._can_fit(shop.find(&"helicopter_wings")) and not shop.buy(shop.find(&"spiked_wheels"))
+	var style_rolls_ok := true
+	for i in 100:
+		var style_roll := shop._roll(i)
+		style_rolls_ok = style_rolls_ok and not (style_roll[0] + style_roll[1] + [style_roll[2]]).any(func(u) -> bool: return u != null and u.id in [&"spiked_wheels", &"helicopter_wings"])
+	_check(styles_locked and style_rolls_ok, "once Long Drill is fitted, the other playstyles' key parts (Spiked Wheels, Helicopter Wings) never turn up")
+	Run.upgrades.erase(&"long_drill")  # the tests try every playstyle in one run
 	var drive_locked := not shop._can_fit(shop.find(&"battering_ram")) and not shop._can_fit(shop.find(&"side_bit"))
 	shop.buy(shop.find(&"spiked_wheels"))
 	_check(drive_locked and shop._can_fit(shop.find(&"battering_ram")) and shop._can_fit(shop.find(&"side_bit")), "the driving path's parts only turn up once Spiked Wheels are fitted")

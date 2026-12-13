@@ -30,7 +30,7 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var rect := Rect2(Vector2.ZERO, Vector2(SIZE, SIZE))
-	var frame := data.rarity_color() if data and data.is_rare() else (data.color.darkened(0.2) if data else STEEL)
+	var frame := data.rarity_color() if data else STEEL
 	draw_rect(rect, Color(0.09, 0.07, 0.06))
 	draw_rect(rect.grow(-3), Color(0.14, 0.11, 0.09))
 	draw_rect(rect, frame, false, 4.0 if data and data.is_legendary() else 3.0)
