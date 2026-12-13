@@ -6,6 +6,8 @@ extends CanvasLayer
 ## Wasteland styled, over a dusty, scorched vignette.
 
 const WORM_WARNING_CELLS := 4
+## Hull and fuel gauges flash LOW! under this share.
+const LOW_GAUGE := 0.25
 const W := preload("res://scripts/ui/wasteland.gd")
 
 var _player: Player
@@ -22,6 +24,7 @@ var _cargo_label := Label.new()
 var _buffs := HFlowContainer.new()
 var _buff_text := ""
 var _tick_meter := Control.new()
+var _gauges: Array[Control] = []
 ## 1 right after the worm took a turn, fading to 0.
 var _tick_flash := 0.0
 
@@ -35,6 +38,8 @@ func _ready() -> void:
 	for bar: StatBar in [_hull_bar, _fuel_bar]:
 		bar.background_color = Color(W.OIL, 0.8)
 		bar.text_color = W.SAND.lightened(0.3)
+		bar.corner_radius = 2
+		_gauge_frame(bar)
 	_hull_bar.fill_color = W.BLOOD.lightened(0.1)
 	_fuel_bar.fill_color = W.FIRE
 	_tick_meter.position = Vector2(0, 104)
@@ -45,6 +50,31 @@ func _ready() -> void:
 	_buffs.add_theme_constant_override(&"h_separation", 10)
 	_buffs.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_relics.add_sibling(_buffs)
+
+
+## Scrap-gauge look over a bar: welded segment lines, a gloss streak, a
+## riveted rusty frame, and a red flashing LOW! under LOW_GAUGE.
+func _gauge_frame(bar: StatBar) -> void:
+	var frame := Control.new()
+	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.draw.connect(func() -> void:
+		var size := frame.size
+		var ratio := clampf(bar.value / bar.max_value, 0.0, 1.0) if bar.max_value > 0.0 else 0.0
+		for i in range(1, 10):
+			var x := size.x * i / 10.0
+			frame.draw_line(Vector2(x, 3), Vector2(x, size.y - 3), Color(0, 0, 0, 0.35), 2.0)
+		frame.draw_rect(Rect2(3, 3, size.x * ratio - 6, size.y * 0.22), Color(1, 1, 1, 0.13))
+		if ratio < LOW_GAUGE and ratio > 0.0:
+			var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 110.0)
+			frame.draw_rect(Rect2(Vector2.ZERO, size), Color(1, 0.1, 0.05, 0.25 * pulse))
+			frame.draw_string(W.title_font(), Vector2(size.x - 70, size.y * 0.75), "LOW!", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 0.85, 0.3, pulse))
+		frame.draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK, false, 5.0)
+		frame.draw_rect(Rect2(Vector2(2, 2), size - Vector2(4, 4)), W.RUST_DARK, false, 2.0)
+		for corner: Vector2 in [Vector2(7, 7), Vector2(size.x - 7, 7), Vector2(7, size.y - 7), Vector2(size.x - 7, size.y - 7)]:
+			W.rivet(frame, corner, 3.5))
+	bar.add_child(frame)
+	_gauges.append(frame)
 
 
 ## Worm.TICKS_PER_TURN pips, right-aligned: the ticks spent toward the
@@ -72,8 +102,8 @@ func _draw_ticks() -> void:
 func _add_vignette() -> void:
 	var gradient := Gradient.new()
 	gradient.set_color(0, Color(0.4, 0.2, 0.05, 0.0))
-	gradient.set_color(1, Color(0.22, 0.08, 0.02, 0.6))
-	gradient.add_point(0.55, Color(0.4, 0.2, 0.05, 0.0))
+	gradient.set_color(1, Color(0.2, 0.05, 0.01, 0.85))
+	gradient.add_point(0.45, Color(0.4, 0.15, 0.03, 0.0))
 	var texture := GradientTexture2D.new()
 	texture.gradient = gradient
 	texture.fill = GradientTexture2D.FILL_RADIAL
@@ -119,6 +149,8 @@ func _process(delta: float) -> void:
 	_worm_label.text = "WORM\n%d m" % gap
 	_tick_flash = maxf(0.0, _tick_flash - delta * 3.0)
 	_tick_meter.queue_redraw()
+	for gauge in _gauges:
+		gauge.queue_redraw()
 	_update_buffs()
 	if gap < WORM_WARNING_CELLS:
 		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 90.0)

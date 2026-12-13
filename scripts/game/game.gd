@@ -155,6 +155,10 @@ func _ready() -> void:
 	_smith_screen.add_sibling(_shaman_screen)
 	_shaman_screen.finished.connect(_on_dice_rolled)
 	_totems.setup(_terrain, _player)
+	var darkness := Darkness.new()
+	darkness.name = "Darkness"
+	_break_fx.add_sibling(darkness)
+	darkness.setup(_player, _terrain, _worm, _artifacts, _camps)
 	_miner_screen.chosen.connect(_on_gift_chosen)
 
 	_player.terrain = _terrain

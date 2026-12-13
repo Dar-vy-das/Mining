@@ -144,7 +144,7 @@ const SHOP_ROW := 2
 ##   host: what an ore / gem sits in (soil / rock), so per-material bonuses for
 ##   the surrounding ground (e.g. money_per_rock) also count for it.
 const BLOCK_DATA := {
-	Block.GRASS: {"color": Color(0.36, 0.62, 0.23), "health": 3, "material": &"soil"},
+	Block.GRASS: {"color": Color(0.55, 0.42, 0.2), "health": 3, "material": &"soil"},
 	Block.DIRT: {"color": Color(0.55, 0.36, 0.2), "health": 3, "material": &"soil"},
 	Block.CLAY: {"color": Color(0.66, 0.42, 0.3), "health": 5, "material": &"soil"},
 	Block.STONE: {"color": Color(0.45, 0.45, 0.48), "health": 9, "material": &"rock"},
@@ -1071,6 +1071,16 @@ func _draw_tile(image: Image, block: int, variant: int, rng: RandomNumberGenerat
 				fill.call(44, 44, 20, 14, base.lightened(0.12))
 				fill.call(48, 40, 10, 6, base.lightened(0.12))
 				fill.call(50, 48, 4, 4, base.darkened(0.2))
+			3 when not rock:  # a buried rusty can and a bolt
+				fill.call(46, 40, 16, 22, Color(0.42, 0.2, 0.08))
+				fill.call(48, 42, 12, 18, Color(0.6, 0.3, 0.1))
+				fill.call(48, 48, 12, 3, Color(0.3, 0.14, 0.06))
+				fill.call(16, 18, 8, 8, Color(0.35, 0.33, 0.32))
+				fill.call(18, 20, 4, 4, Color(0.55, 0.53, 0.5))
+			3:  # rusted rebar through the rock
+				for k in 9:
+					fill.call(6 + k * 8, 50 - k * 4, 8, 5, Color(0.45, 0.2, 0.08))
+					fill.call(8 + k * 8, 50 - k * 4, 3, 2, Color(0.7, 0.36, 0.14))
 			6:  # a dark stain
 				fill.call(16, 40, 22, 18, base.darkened(0.1))
 				fill.call(20, 36, 12, 26, base.darkened(0.1))

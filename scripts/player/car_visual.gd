@@ -14,6 +14,8 @@ const ARMOR_DARK := Color(0.17, 0.15, 0.13)
 const GLASS := Color(0.95, 0.55, 0.15)
 const TIRE := Color(0.09, 0.09, 0.09)
 const DRILL := Color(0.72, 0.74, 0.78)
+## Seconds between exhaust backfires.
+const BACKFIRE_EVERY := 2.7
 
 var facing := 1
 var drill_down := false
@@ -71,12 +73,26 @@ func _poly(points: Array, color: Color) -> void:
 func _draw() -> void:
 	if trailer:
 		_draw_trailer()
-	# Exhaust stacks behind the cab, spitting fire (more while drilling).
+	# Exhaust stacks behind the cab, spitting fire (more while drilling) and
+	# black smoke, with a big backfire every BACKFIRE_EVERY seconds.
+	var backfire := maxf(0.0, 1.0 - fposmod(_time, BACKFIRE_EVERY) * 5.0)
 	for i in 2:
 		var x := -26.0 + i * 7.0
+		for k in 4:
+			var life := fposmod(_time * 1.3 + k * 0.25 + i * 0.12, 1.0)
+			var puff := _p(x + 2.5 - life * 26.0, -44.0 - life * 34.0)
+			draw_circle(puff, 3.0 + life * 7.0, Color(0.08, 0.07, 0.07, 0.45 * (1.0 - life)))
 		draw_rect(Rect2(_p(x + 2.5, 0).x - 2.5, -40, 5, 22), W.CHROME.darkened(0.4))
-		var fire := 14.0 + (12.0 if drilling else 0.0)
-		W.flame(self, _p(x + 2.5, -40), 7.0, fire, _time, i * 1.7)
+		var fire := 14.0 + (12.0 if drilling else 0.0) + 30.0 * backfire
+		W.flame(self, _p(x + 2.5, -40), 7.0 + 5.0 * backfire, fire, _time, i * 1.7)
+	if backfire > 0.6:
+		draw_circle(_p(-22, -62), 10.0 * backfire, Color(1.0, 0.85, 0.4, 0.5 * backfire))
+	# Dust kicked up behind the wheels while driving.
+	if driving and not flying:
+		for k in 6:
+			var life := fposmod(_time * 2.2 + k / 6.0, 1.0)
+			var puff := _p(-30.0 - life * 40.0, 24.0 - life * 18.0 + sin(k * 2.1) * 4.0)
+			draw_circle(puff, 4.0 + life * 9.0, Color(0.62, 0.48, 0.32, 0.4 * (1.0 - life)))
 	# Cab with a slit window and a roll cage.
 	_poly([Vector2(-28, -14), Vector2(-28, -30), Vector2(-6, -30), Vector2(2, -14)], ARMOR_DARK)
 	_poly([Vector2(-24, -24), Vector2(-6, -24), Vector2(-4, -20), Vector2(-24, -20)], GLASS)
@@ -173,6 +189,14 @@ func _draw_drill() -> void:
 		draw_line(base_a.lerp(tip, t), base_b.lerp(tip, t), DRILL.darkened(0.45), 2.0)
 	if carbide_tip:
 		_draw_carbide_tip(base_a, base_b, tip)
+	if drilling:
+		# Sparks spraying back off the bit.
+		var back := (base_a + base_b) / 2.0 - tip
+		for i in 8:
+			var life := fposmod(_time * 4.0 + i * 0.125, 1.0)
+			var dir := back.normalized().rotated(sin(i * 2.7) * 1.1)
+			var spark := tip + dir * life * 46.0 + Vector2(0, life * life * 22.0)
+			draw_line(spark, spark - dir * 6.0, Color(1.0, 0.85 - life * 0.4, 0.35, 1.0 - life), 2.0)
 	if hammer_ready:
 		var pulse := 0.6 + 0.4 * sin(_time * 18.0)
 		draw_circle(tip, 9.0 + 4.0 * pulse, Color(1, 0.5, 0.1, 0.35 * pulse))

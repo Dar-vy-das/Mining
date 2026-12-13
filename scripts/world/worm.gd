@@ -167,6 +167,11 @@ func has_caught(cell: Vector2i) -> bool:
 
 ## Drawn position `at` cells back along the path (0 = head's cell),
 ## interpolating between neighbouring path cells.
+## World position of the drawn head (its maw).
+func head_position() -> Vector2:
+	return to_global(_path_pos(_lag))
+
+
 func _path_pos(at: float) -> Vector2:
 	if path.is_empty():
 		return _cell_pos(head)
