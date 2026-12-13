@@ -6,12 +6,11 @@
 script = ExtResource("1_upgrade")
 id = &"gold_tread"
 display_name = "Gold Tread"
-description = "Every gold in cargo adds +1 wheel power, up to +5 per level."
-order = 55
+description = "With 10+ gold in cargo, +4 wheel power per level."
+order = 50
 color = Color(1, 0.8, 0.2, 1)
 stat = &"gold_tread"
-add = 5.0
+add = 4.0
 mult = 0.0
 levels = 5
 requires = &"spiked_wheels"
-no_fuel_only = true

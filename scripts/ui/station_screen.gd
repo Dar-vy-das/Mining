@@ -1,9 +1,8 @@
 class_name StationScreen
 extends CanvasLayer
 ## The gas station's pump: pauses the game and offers a fill-up to a full
-## tank, priced per unit of fuel by depth (FuelPump). A station closes down
-## after a fill-up (you step out, it's gone); leave without filling and it
-## stays for later. Loud on purpose: a flashing, wobbling title between
+## tank, priced per unit of fuel by depth (FuelPump). Stations stay: every
+## time you land at the pump it opens again. Loud on purpose: a flashing, wobbling title between
 ## hazard stripes and an attendant yelling at you.
 ## RepairScreen is the same screen for the mechanic (hull for cash).
 

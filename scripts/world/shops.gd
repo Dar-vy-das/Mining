@@ -7,8 +7,8 @@ extends Node2D
 ## a spiked tyre, a skull on a pole, a gear swinging from the roof, a scrap
 ## heap (Terrain.shop_cave; each shop picks its own props). Placeholder art
 ## drawn in code. A seller the worm eats (Terrain.shop_destroyed) goes in a
-## burst of debris; one you visited packs up and vanishes in a puff of smoke
-## (Terrain.shop_closed).
+## burst of debris; one whose floor is dug out runs off in a puff of smoke
+## (Terrain.shop_closed). Visiting doesn't end a shop: it opens every time.
 
 const W := preload("res://scripts/ui/wasteland.gd")
 const MOLE := Color(0.33, 0.25, 0.24)

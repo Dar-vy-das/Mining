@@ -260,8 +260,8 @@ func _ready() -> void:
 		per_rarity[data.rarity] = per_rarity.get(data.rarity, 0) + 1
 		match data.rarity:
 			ArtifactData.Rarity.COMMON:
-				rarity_ok = rarity_ok and data.id in [&"gravedigger_shovel", &"lucky_dice"] \
-						and data.stat in [&"money_per_soil", &"lucky_chance"] and data.add > 0.0
+				rarity_ok = rarity_ok and data.id in [&"gravedigger_shovel", &"lucky_dice", &"canary_cage"] \
+						and data.stat in [&"money_per_soil", &"lucky_chance", &"coal_chance"] and data.add > 0.0
 			ArtifactData.Rarity.RARE:
 				if data.id == &"rock_crusher":
 					rarity_ok = rarity_ok and data.stat == &"money_per_rock" and data.add > 0.0
@@ -273,13 +273,11 @@ func _ready() -> void:
 					rarity_ok = rarity_ok and data.stat in [&"value_ore", &"value_crystal"] and is_equal_approx(data.mult, 0.5)
 			ArtifactData.Rarity.LEGENDARY:
 				if data.id == &"mother_lode_map":
-					rarity_ok = rarity_ok and data.stat == &"base_all" and is_equal_approx(data.add, 0.12)
-				elif data.id == &"gyro_bore":
-					rarity_ok = rarity_ok and data.stat == &"fly_side_dig" and data.requires == &"helicopter_wings"
+					rarity_ok = rarity_ok and data.stat == &"base_all" and is_equal_approx(data.add, 0.15)
 				else:
 					rarity_ok = rarity_ok and data.stat == &"value_all" and is_equal_approx(data.mult, 0.5)
 	_check(ids.size() == all_artifacts.size() and forms.size() == all_artifacts.size(), "every artifact is unique and has its own look")
-	_check(rarity_ok and per_rarity.get(ArtifactData.Rarity.RARE) == 6 and per_rarity.get(ArtifactData.Rarity.LEGENDARY) == 3,
+	_check(rarity_ok and per_rarity.get(ArtifactData.Rarity.RARE) == 6 and per_rarity.get(ArtifactData.Rarity.LEGENDARY) == 2 and per_rarity.get(ArtifactData.Rarity.COMMON) == 3,
 			"common: digging money; rare: ores or crystals +50%; legendary: both +50%")
 	var generated_ok := not artifacts.blocks.is_empty()
 	for cell: Vector2i in artifacts.blocks:
@@ -363,6 +361,7 @@ func _ready() -> void:
 	_check(artifacts.owned.size() == all_artifacts.size() and artifacts.roll() == null and hud.relic_count() == all_artifacts.size(), "all %d artifacts collected and on the HUD shelf" % all_artifacts.size())
 	money_before = Run.money
 	player.stats.add_modifier(&"lucky_chance", -1.0, 0.0, &"test_scrap_luck")  # Lucky Dice is owned
+	player.stats.add_modifier(&"coal_chance", -1.0, 0.0, &"test_scrap_luck")  # ... and the Canary Cage
 	terrain.set_block(probe, Terrain.Block.ARTIFACT)
 	terrain.remove_block(probe, &"skill")
 	player.stats.remove_source(&"test_scrap_luck")
@@ -400,6 +399,18 @@ func _ready() -> void:
 			"Lucky Dice: a lucky block drops a gold nugget (and the shovel still pays $%d)" % Artifacts.SOIL_MONEY)
 	player.stats.remove_source(&"test_luck")
 	player.stats.add_modifier(&"lucky_chance", -1.0, 0.0, &"test_luck")
+	# Canary Cage: only stone drops coal.
+	player.stats.add_modifier(&"coal_chance", 1.0, 0.0, &"test_canary")
+	drops._drops.clear()
+	terrain.set_block(probe, Terrain.Block.DIRT)
+	terrain.remove_block(probe, &"skill")
+	var canary_dirt := drops.count()
+	terrain.set_block(probe, Terrain.Block.STONE)
+	terrain.remove_block(probe, &"skill")
+	_check(canary_dirt == 0 and drops.count() == 1 and drops._drops[-1].item == &"coal" and is_equal_approx(Artifacts.COAL_CHANCE, 0.1),
+			"Canary Cage: a stone block has a 10% chance to drop a lump of coal (dirt never does)")
+	player.stats.remove_source(&"test_canary")
+	player.stats.add_modifier(&"coal_chance", -1.0, 0.0, &"test_luck")
 	drops._drops.clear()  # ore dug by earlier steps may be lying around or carried
 	Run.take_inventory()
 	player.stats.add_modifier(&"gem_double", -1.0, 0.0, &"test_no_idol")  # Idol Scale is owned: no second gem here
@@ -411,7 +422,7 @@ func _ready() -> void:
 	drops.collect_all()
 	_check(Run.inventory == {&"ruby": 1} and Run.money == money_before, "picking it up puts it in the inventory (still no money)")
 	shop.sell_all()
-	_check(Run.money - money_before == roundi(100 * 1.32 * 1.5 * 1.5), "ruby pays 100 +20%% (Cutter's Loupe) +12%% (Mother Lode Map) x1.5 (Crystal Fuel Can) x1.5 (Molten Blower) = $297 (got $%d)" % (Run.money - money_before))
+	_check(Run.money - money_before == roundi(100 * 1.35 * 1.5 * 1.5), "ruby pays 100 +20%% (Cutter's Loupe) +15%% (Mother Lode Map) x1.5 (Crystal Fuel Can) x1.5 (Molten Blower) = $304 (got $%d)" % (Run.money - money_before))
 	money_before = Run.money
 	player.stats.add_modifier(&"double_gold", -0.5, 0.0, &"test_no_double")  # one gold for the sums
 	terrain.set_block(probe, Terrain.Block.GOLD)
@@ -434,7 +445,7 @@ func _ready() -> void:
 	player.stats.remove_source(&"test_idol")
 	drops._drops.clear()
 	money_before += roundi(Artifacts.ROCK_MONEY) + 2 * roundi(Artifacts.SOIL_MONEY)  # gold in rock, two quartz in dirt
-	_check(Run.money - money_before == roundi(50 * 1.32 * 1.5 * 1.5), "Basic: gold pays 50 +20%% (Miner's Lamp) +12%% x1.5 x1.5 = $149 (got $%d)" % (Run.money - money_before))
+	_check(Run.money - money_before == roundi(50 * 1.35 * 1.5 * 1.5), "Basic: gold pays 50 +20%% (Miner's Lamp) +15%% x1.5 x1.5 = $152 (got $%d)" % (Run.money - money_before))
 	# Basic: gold can drop twice (double_gold); over 100% (Gold Sieve) one more for sure.
 	player.stats.add_modifier(&"double_gold", 0.5, 0.0, &"test_double")
 	terrain.set_block(probe, Terrain.Block.GOLD)
@@ -463,6 +474,7 @@ func _ready() -> void:
 	player.stats.remove_source(&"test_luck")
 	# No luck from here on, so money sums stay exact (Lucky Dice is owned).
 	player.stats.add_modifier(&"lucky_chance", -1.0, 0.0, &"test_no_luck")
+	player.stats.add_modifier(&"coal_chance", -1.0, 0.0, &"test_no_luck")
 	# Drops: fall and rest on the ground, picked up by touching the car,
 	# pulled in from range by the Magnet.
 	var car_cell := terrain.cell_at(player.global_position)
@@ -614,7 +626,7 @@ func _ready() -> void:
 	var two_picks := Items.value_of(&"gold", price_stats)
 	var lode := Artifacts.find(&"mother_lode_map")
 	price_stats.add_modifier(lode.stat, lode.add, 0.0, &"lode")
-	_check(two_picks == 90 and Items.value_of(&"gold", price_stats) == 96, "base-value bonuses add up linearly: gold 50 + 2 Gold Spiked Helmets x 40%% = $%d, + Mother Lode Map 12%% = $%d" % [two_picks, Items.value_of(&"gold", price_stats)])
+	_check(two_picks == 90 and Items.value_of(&"gold", price_stats) == 98, "base-value bonuses add up linearly: gold 50 + 2 Gold Spiked Helmets x 40%% = $%d, + Mother Lode Map 15%% = $%d" % [two_picks, Items.value_of(&"gold", price_stats)])
 	# Landing in his tile opens the gift; leaving after taking one sends him away.
 	var miner_screen: MinerScreen = game.get_node("MinerScreen")
 	var miners: Miners = game.get_node("Miners")
@@ -748,7 +760,7 @@ func _ready() -> void:
 	gambler_screen.leave()
 	await _frames(5)
 	_check(shuffled and Run.money == 0 and cash_in > 0, "he shows the nugget and shuffles; a wrong can loses the stake (all in: $%d -> $0)" % cash_in)
-	# Gas station: land at the pump to fill up (paid per unit); it closes after a fill-up.
+	# Gas station: land at the pump to fill up (paid per unit); it stays.
 	var station_screen: StationScreen = game.get_node("StationScreen")
 	var stations: GasStations = game.get_node("Stations")
 	_check(npc_found[&"station"].size() >= 4, "gas stations are common (%d in the strip)" % npc_found[&"station"].size())
@@ -775,14 +787,16 @@ func _ready() -> void:
 	await _frames(5)
 	_check(station_open and is_equal_approx(player.fuel, player.max_fuel()) and Run.money == 1000 - station_deal.cost and station_deal.cost > 0 and not station_screen.is_open(),
 			"landing at a gas station's pump fills the tank for $%d" % station_deal.cost)
-	var station_used := stations.is_used(station) and not stations.is_gone(station)
 	player.global_position = terrain.cell_center(station_aside)
 	await _frames(20)
 	player.fuel = 20.0
 	player.global_position = terrain.cell_center(station)
 	await _frames(30)
-	_check(station_used and stations.is_gone(station) and not station_screen.is_open(), "after a fill-up the station closes down once you drive on")
-	# Repair shop: the mechanic patches the hull for cash, then packs up.
+	_check(not stations.is_gone(station) and station_screen.is_open(), "after a fill-up the station stays: it opens again on coming back")
+	await get_tree().create_timer(StationScreen.INPUT_DELAY + 0.1, true).timeout
+	station_screen.leave()
+	await _frames(5)
+	# Repair shop: the mechanic patches the hull for cash, and stays.
 	var repair_screen: RepairScreen = game.get_node("RepairScreen")
 	var mechanics: Mechanics = game.get_node("Mechanics")
 	_check(npc_found[&"repair"].size() >= 2, "repair shops turn up (%d in the strip)" % npc_found[&"repair"].size())
@@ -803,7 +817,13 @@ func _ready() -> void:
 			and Run.money == 1000 - repair_deal.cost and not repair_screen.is_open(), "landing at the mechanic's repairs the hull to full for $%d" % repair_deal.cost)
 	player.global_position = terrain.cell_center(mechanic_aside)
 	await _frames(20)
-	_check(mechanics.is_gone(mechanic), "after a repair the mechanic packs up once you drive on")
+	player.hull = player.max_hull() - 10.0
+	player.global_position = terrain.cell_center(mechanic)
+	await _frames(30)
+	_check(not mechanics.is_gone(mechanic) and repair_screen.is_open(), "after a repair the mechanic stays: he opens again on coming back")
+	await get_tree().create_timer(StationScreen.INPUT_DELAY + 0.1, true).timeout
+	repair_screen.leave()
+	await _frames(5)
 	Run.money = 7
 	player.hull = 10.0
 	var short_repair := RepairScreen.quote(player, 100, Run.money)
@@ -821,7 +841,7 @@ func _ready() -> void:
 	var rares := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_rare())
 	var legendaries := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_legendary())
 	var common_ids := commons.map(func(u: UpgradeData) -> StringName: return u.id)
-	_check(common_ids == [&"drill_power", &"hull", &"shock_absorbers", &"magnet", &"cargo_rack", &"gold_sniffer", &"gas_radar", &"ore_bit", &"rock_teeth", &"gold_burner", &"saw_teeth", &"gold_lift", &"lean_mixture", &"side_bit", &"freewheel_hub", &"gold_ballast", &"gold_plating", &"gilded_blades", &"gold_spotter", &"gold_tread"], "Basic's common parts: %s" % str(common_ids))
+	_check(common_ids == [&"drill_power", &"hull", &"magnet", &"cargo_rack", &"gold_sniffer", &"gas_radar", &"ore_bit", &"rock_teeth", &"gold_burner", &"saw_teeth", &"gold_lift", &"lean_mixture", &"side_bit", &"gold_tread", &"gold_ballast"], "Basic's common parts: %s" % str(common_ids))
 	var drill_path := basic_parts.filter(func(u: UpgradeData) -> bool: return u.requires == &"long_drill")
 	var drill_rarities := [0, 0, 0]
 	for u: UpgradeData in drill_path.filter(func(u: UpgradeData) -> bool: return not u.no_fuel_only):
@@ -843,11 +863,13 @@ func _ready() -> void:
 	var all_paths := drill_path + fly_path + drive_path
 	var no_fuel_commons := all_paths.filter(func(u: UpgradeData) -> bool: return u.rarity == UpgradeData.Rarity.COMMON and not u.fuel_only).size()
 	var fuel_commons := all_paths.filter(func(u: UpgradeData) -> bool: return u.rarity == UpgradeData.Rarity.COMMON and not u.no_fuel_only).size()
-	_check(fuel_commons == 9 and no_fuel_commons == 9 and basic_parts.all(func(u: UpgradeData) -> bool: return not (u.fuel_only and u.no_fuel_only)),
-			"each fuel common has a stand-in for machines without fuel: 9 commons either way")
+	_check(fuel_commons == 9 and no_fuel_commons == 6 and basic_parts.all(func(u: UpgradeData) -> bool: return not u.no_fuel_only),
+			"machines without fuel just miss the 3 fuel commons (no stand-ins)")
 	var legendary_ids := legendaries.map(func(u: UpgradeData) -> StringName: return u.id)
-	_check(rares.filter(func(u: UpgradeData) -> bool: return not u.is_legendary()).map(func(u: UpgradeData) -> StringName: return u.id) == [&"shop_compass", &"gold_sieve", &"rebound_hammer", &"deep_bore", &"gold_rush", &"skyhook_magnet", &"long_blades", &"spring_coil", &"gold_grinder", &"road_fury", &"gold_odometer"] and rares.size() == 27 and legendary_ids == [&"long_drill", &"wide_drill", &"spiked_wheels", &"flamethrower_drill", &"turbo_drill", &"helicopter_wings", &"roof_drill", &"relic_dowser", &"bedrock_breaker", &"rotor_saw", &"fault_line", &"pogo_stomp", &"lookout_rotor", &"battering_ram", &"wide_plough", &"scrap_trailer"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1 or u.id == &"gold_sieve"),
-			"Basic has 11 rare and 16 legendary parts, one-off but the Gold Sieve")
+	_check(rares.filter(func(u: UpgradeData) -> bool: return not u.is_legendary()).map(func(u: UpgradeData) -> StringName: return u.id) == [&"shop_compass", &"gold_sieve", &"rebound_hammer", &"deep_bore", &"gold_rush", &"skyhook_magnet", &"long_blades", &"spring_coil", &"gold_grinder", &"road_fury", &"gold_odometer"] and rares.size() == 23 and legendary_ids == [&"long_drill", &"wide_drill", &"spiked_wheels", &"helicopter_wings", &"bedrock_breaker", &"rotor_saw", &"fault_line", &"pogo_stomp", &"lookout_rotor", &"battering_ram", &"wide_plough", &"scrap_trailer"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1 or u.id == &"gold_sieve"),
+			"Basic has 11 rare and 12 legendary parts, one-off but the Gold Sieve")
+	_check(legendaries.all(func(u: UpgradeData) -> bool: return u.id in [&"long_drill", &"helicopter_wings", &"spiked_wheels"] or u.requires != &""),
+			"every legendary part is a playstyle's key part or belongs to its path")
 	var gold_sniffer: UpgradeData = commons.filter(func(u: UpgradeData) -> bool: return u.id == &"gold_sniffer")[0]
 	_check(gold_sniffer.max_level() == 1, "Gold Sniffer has no range to upgrade (1 level)")
 	var sieve: UpgradeData = rares.filter(func(u: UpgradeData) -> bool: return u.id == &"gold_sieve")[0]
@@ -951,29 +973,19 @@ func _ready() -> void:
 	while shop.buy(tank):
 		pass
 	_check(Run.upgrade_level(&"cargo_rack") == tank.max_level() and tank.is_maxed(Run.upgrade_level(&"cargo_rack")), "parts stop at max level (%d)" % tank.max_level())
-	# Shock Absorbers: flat -5 fall damage a landing; falls past 2 blocks deal 8 a block.
-	var fall_6 := player.fall_damage(6.0)
-	shop.buy(shop.find(&"shock_absorbers"))
-	_check(is_equal_approx(player.fall_damage(2.0), 0.0) and is_equal_approx(fall_6, 32.0) and is_equal_approx(player.fall_damage(6.0), 27.0),
-			"fall damage: 2 blocks free, then 8 a block (6 blocks: 32); Shock Absorbers take 5 off")
+	# Fall damage is flat: falls past 2 blocks deal 8 a block.
+	_check(is_equal_approx(player.fall_damage(2.0), 0.0) and is_equal_approx(player.fall_damage(6.0), 32.0) and shop.find(&"shock_absorbers") == null,
+			"fall damage: 2 blocks free, then 8 a block (6 blocks: 32); no Shock Absorbers")
 	shop.close()
 	await _frames(10)
 	_check(not shop.is_open() and not get_tree().paused and terrain.shops.has(first_shop), "leaving the shop resumes, staying in his tile doesn't reopen it")
-	var shop_closed := [false]
-	terrain.shop_closed.connect(func(_rect: Rect2i) -> void: shop_closed[0] = true, CONNECT_ONE_SHOT)
 	game._check_shop(Vector2i(0, -1000))  # stepped out of his tile
-	_check(shop_closed[0] and not terrain.shops.has(first_shop) and terrain.shop_at(first_shop.position) == -1, "stepping out of his tile, the seller packs up and leaves")
-	game._check_shop(first_shop.position)
+	var shop_stays: bool = terrain.shops.has(first_shop) and terrain.shop_at(first_shop.position) != -1 and game._in_shop == game.NO_SHOP
+	game._check_shop(first_shop.position)  # ... and back in
 	await _frames(3)
-	var idle_shop := Rect2i()
-	for other_shop in terrain.shops:
-		if other_shop != first_shop:
-			idle_shop = other_shop
-	game._in_shop = idle_shop
-	shop.used_visit = false  # landed, sold nothing, bought nothing
-	game._check_shop(Vector2i(0, -1000))
-	_check(idle_shop.has_area() and terrain.shops.has(idle_shop) and game._in_shop == game.NO_SHOP, "after an idle visit (nothing sold or bought) the seller stays")
-	_check(not shop.is_open() and terrain.nearest_shop(first_shop.position + Vector2i.UP) != first_shop, "his tile doesn't open again, and the Trader's Compass forgets him")
+	_check(shop_stays and shop.is_open(), "the seller stays after a visit: stepping back into his tile opens the shop again")
+	shop.close()
+	await _frames(3)
 	var other_machine := MachineData.new()
 	other_machine.id = &"other"
 	player.machine = other_machine
@@ -996,11 +1008,10 @@ func _ready() -> void:
 	player._hit(down)
 	var all_hit := player.drill_cells(down, Vector2i.DOWN).all(func(cell: Vector2i) -> bool: return terrain.damage_at(cell) > 0.0)
 	_check(all_hit, "one drill hit damages all 6 blocks")
-	# Compass parts: arrows to the nearest shop, relic and gold ore.
+	# Compass parts: arrows to the nearest shop and gold ore.
 	var compass: Compass = game.get_node("Compass")
 	_check(compass.targets().is_empty(), "no compass arrows without the parts")
 	player.stats.add_modifier(&"shop_compass", 1.0, 0.0, &"test_compass")
-	player.stats.add_modifier(&"relic_compass", 1.0, 0.0, &"test_compass")
 	player.stats.add_modifier(&"gold_finder", 1.0, 0.0, &"test_compass")
 	var at_cell := terrain.cell_at(player.global_position)
 	var gold_cell := at_cell + Vector2i(3, 2)
@@ -1009,11 +1020,6 @@ func _ready() -> void:
 	var shop_rect := terrain.nearest_shop(at_cell)
 	_check(aims.has("shop") and shop_rect.has_area() and shop_rect.has_point(terrain.cell_at(aims.shop)) and shop_rect.position.y >= at_cell.y,
 			"Trader's Compass points at the nearest shop below")
-	var relic_ok: bool = aims.has("relic") and artifacts.blocks.has(terrain.cell_at(aims.relic)) and terrain.cell_at(aims.relic).y >= at_cell.y
-	for relic: Vector2i in artifacts.blocks:
-		if relic.y >= at_cell.y:
-			relic_ok = relic_ok and Vector2(relic - at_cell).length() >= Vector2(terrain.cell_at(aims.relic) - at_cell).length() - 0.01
-	_check(relic_ok, "Relic Dowser points at the nearest relic block below")
 	_check(aims.has("gold") and terrain.cell_at(aims.gold) == gold_cell, "Gold Sniffer points at the nearest gold ore")
 	terrain.set_block(gold_cell, Terrain.Block.STONE)
 	var gold_above := at_cell + Vector2i(1, -1)
@@ -1040,31 +1046,16 @@ func _ready() -> void:
 	_check(compass.nearest_station(radar_from, 15) == Terrain.NO_CELL, "... and none for machines without fuel")
 	stations.enabled = true
 	var radar := shop.find(&"gas_radar")
-	_check(radar.rarity == UpgradeData.Rarity.COMMON and radar.max_level() == 5 and radar.fuel_only and is_equal_approx(radar.add, 15.0), "Gas Radar: common, 5 levels of +15 blocks, fuel machines only")
+	player.stats.add_modifier(&"station_radar", 1.0, 0.0, &"test_radar")
+	var radar_aim: Dictionary = compass.targets()
+	player.stats.remove_source(&"test_radar")
+	_check(radar.rarity == UpgradeData.Rarity.COMMON and radar.max_level() == 1 and radar.fuel_only and radar_aim.has("station"),
+			"Gas Radar: common, one level, fuel machines only; its arrow shows the nearest station (%d blocks around)" % Compass.RADAR_REACH)
 	var no_worm_parts := basic_parts.all(func(u: UpgradeData) -> bool: return not String(u.stat).contains("worm") and u.stat != &"move_speed")
 	_check(no_worm_parts and not "stall_every" in worm, "no part affects the worm or driving speed")
 	var rolled_rare: Array = shop._roll(1)[1]
 	_check(rolled_rare.size() == 1 and not (rolled_rare[0] as UpgradeData).id in [&"long_drill", &"wide_drill"] or rolled_rare.is_empty(), "fitted rare parts aren't stocked again")
 	# Legendary parts.
-	var stone := down + Vector2i.DOWN * 3
-	terrain.set_block(stone, Terrain.Block.STONE)
-	var stone_damage := player.drill_damage(stone)
-	shop.buy(shop.find(&"flamethrower_drill"))
-	_check(is_equal_approx(player.drill_damage(stone), stone_damage + 2.5), "Flamethrower Drill: +25 drill power on rock")
-	var power_now := player.stats.get_value(&"drill_power")
-	shop.buy(shop.find(&"turbo_drill"))
-	_check(player.stats.get_value(&"drill_power") > power_now * 1.9, "Twin-Turbo Drill: double drill power")
-	terrain.set_block(stone, Terrain.Block.DIRT)
-	# Roof Drill: hold fly_up under a ceiling (on the floor) to drill it.
-	var roof := terrain.cell_at(player.global_position) + Vector2i.UP
-	terrain.set_block(roof, Terrain.Block.DIRT)
-	Input.action_press(&"fly_up")
-	await _frames(20)
-	var untouched := terrain.damage_at(roof) == 0.0 and terrain.has_block(roof)
-	shop.buy(shop.find(&"roof_drill"))
-	await _frames(90)
-	Input.action_release(&"fly_up")
-	_check(untouched and not terrain.has_block(roof), "Roof Drill: holding up under a ceiling drills it (not without the part)")
 	# Bedrock Breaker: bedrock can be dug, at BEDROCK_DRILL_HEALTH.
 	var bedrock_cell := terrain.cell_at(player.global_position) + Vector2i(0, 5)
 	terrain.set_block(bedrock_cell, Terrain.Block.BEDROCK)
@@ -1075,7 +1066,7 @@ func _ready() -> void:
 	terrain.damage_block(bedrock_cell, Terrain.BEDROCK_DRILL_HEALTH - 1.0)
 	var bedrock_holds := terrain.has_block(bedrock_cell)
 	terrain.damage_block(bedrock_cell, 1.0)
-	var seller_floor := terrain.shops[0].position + Vector2i.DOWN
+	var seller_floor := terrain.shops[-1].position + Vector2i.DOWN  # (the first shop's tile was dug around by earlier steps)
 	_check(terrain.is_npc_floor(seller_floor) and not terrain.is_diggable(seller_floor) and not terrain.damage_block(seller_floor, 1000.0) and terrain.has_block(seller_floor),
 			"... but the bedrock under a seller or miner never breaks")
 	_check(bedrock_hard and bedrock_soft and bedrock_holds and not terrain.has_block(bedrock_cell),
@@ -1106,23 +1097,23 @@ func _ready() -> void:
 	_check(is_equal_approx(after_gold, 51.0) and is_equal_approx(player.fuel, 51.0), "Gold Burner: every gold collected restores +1 fuel (not other ores)")
 	Run.take_inventory()
 	player.fuel = player.max_fuel()
-	# Stand-ins: only for machines without fuel (Gold Plating instead of Gold Burner).
-	var plating := shop.find(&"gold_plating")
-	var fuel_machine_fit := not shop._can_fit(plating) and shop._can_fit(shop.find(&"ore_bit"))
+	# Fuel parts: only for machines that use fuel.
+	var fuel_machine_fit := shop._can_fit(shop.find(&"gold_burner")) and shop._can_fit(shop.find(&"ore_bit"))
 	player.uses_fuel = false
-	var no_fuel_fit := shop._can_fit(plating) and not shop._can_fit(shop.find(&"lean_mixture")) and not shop._can_fit(shop.find(&"freewheel_hub"))
+	var no_fuel_fit := not shop._can_fit(shop.find(&"gold_burner")) and not shop._can_fit(shop.find(&"lean_mixture")) and shop._can_fit(shop.find(&"ore_bit"))
 	player.uses_fuel = true
-	_check(fuel_machine_fit and no_fuel_fit, "fuel parts only for fuel machines, their stand-ins only for the others")
-	player.stats.add_modifier(&"money_per_gold", 3.0, 0.0, &"test_plating")
-	var plated_cash := Run.money
-	game._on_drop_collected(&"gold", player.global_position)
-	_check(Run.money == plated_cash + 3, "Gold Plating: every gold collected pays +$3")
-	player.stats.add_modifier(&"gold_tread", 5.0, 0.0, &"test_plating")
+	_check(fuel_machine_fit and no_fuel_fit, "fuel parts only for fuel machines")
+	# Gold Tread: +4 wheel power a level while the cargo holds 10+ gold.
+	player.stats.add_modifier(&"gold_tread", 8.0, 0.0, &"test_tread")
 	Run.take_inventory()
-	Run.add_item(&"gold", 8)
-	_check(is_equal_approx(player.tread_power(), 5.0), "Gold Tread: +1 wheel power per gold in cargo, 5 per level at most")
+	Run.add_item(&"gold", Player.TREAD_GOLD - 1)
+	var tread_short := player.tread_power()
+	Run.add_item(&"gold")
+	var tread_on := player.tread_power()
+	var tread_tag: bool = hud.buff_texts().has("TREAD +8")
 	Run.take_inventory()
-	player.stats.remove_source(&"test_plating")
+	player.stats.remove_source(&"test_tread")
+	_check(tread_short == 0.0 and is_equal_approx(tread_on, 8.0) and tread_tag and shop.find(&"gold_tread").add == 4.0, "Gold Tread: +4 wheel power per level once the cargo holds %d gold (none with %d)" % [Player.TREAD_GOLD, Player.TREAD_GOLD - 1])
 	# Fault Line: a broken dirt block shatters the touching dirt, without chaining.
 	shop.buy(shop.find(&"fault_line"))
 	var fault_cell := path_here + Vector2i.DOWN
@@ -1303,13 +1294,7 @@ func _ready() -> void:
 	_check(no_ballast and three_gold and is_equal_approx(player.ballast_power(), 5.0) and is_equal_approx(player.side_power(), 9.0),
 			"Side Bit: +4 sideways power; Gold Ballast: +1 per gold in cargo, 5 per level at most")
 	Run.take_inventory()
-	shop.buy(shop.find(&"freewheel_hub"))
-	player.fuel = 100.0
-	player._use_fuel(1.0, 1)
-	var drive_burn := 100.0 - player.fuel
-	_check(is_equal_approx(drive_burn, maxf(0.1, player.drive_fuel_use - player.stats.get_value(&"fuel_saving")) - 0.1), "Freewheel Hub: driving burns 0.1 fuel/s less (%.2f)" % drive_burn)
-	player.fuel = player.max_fuel()
-	for id: StringName in [&"scrap_trailer", &"wide_plough", &"battering_ram", &"road_fury", &"gold_grinder", &"gold_odometer", &"side_bit", &"gold_ballast", &"freewheel_hub", &"spiked_wheels"]:
+	for id: StringName in [&"scrap_trailer", &"wide_plough", &"battering_ram", &"road_fury", &"gold_grinder", &"gold_odometer", &"side_bit", &"gold_ballast", &"spiked_wheels"]:
 		player.stats.remove_source(StringName("upgrade_" + id))
 		Run.upgrades.erase(id)
 	for cell: Vector2i in road_saved:
@@ -1330,11 +1315,9 @@ func _ready() -> void:
 	Input.action_press(&"fly_up")
 	await _frames(10)
 	var grounded := absf(player.global_position.y - ground_y) < 1.0
-	var gyro := Artifacts.find(&"gyro_bore")
-	var locked := not shop._can_fit(shop.find(&"rotor_saw")) and not ArtifactManager.unlocked(gyro)
+	var locked := not shop._can_fit(shop.find(&"rotor_saw"))
 	shop.buy(shop.find(&"helicopter_wings"))
-	_check(locked and shop._can_fit(shop.find(&"rotor_saw")) and ArtifactManager.unlocked(gyro),
-			"the Rotor Saw part and the Gyro Bore relic only turn up once Helicopter Wings are fitted")
+	_check(locked and shop._can_fit(shop.find(&"rotor_saw")), "the Rotor Saw part only turns up once Helicopter Wings are fitted")
 	await _frames(20)
 	var climbed := ground_y - player.global_position.y
 	Input.action_release(&"fly_up")
@@ -1342,7 +1325,7 @@ func _ready() -> void:
 	var hull_before_drop := player.hull
 	await _frames(60)
 	_check(player.is_on_floor() and is_equal_approx(player.hull, hull_before_drop), "... and it drops back down when released")
-	# Gyro Bore (owned since the All artifacts cheat): flying, drill into a side wall.
+	# Flying into a side wall doesn't drill it (only on the floor).
 	var fly_hits := [0]
 	var count_hit := func() -> void: fly_hits[0] += 1
 	player.drilled.connect(count_hit)
@@ -1356,28 +1339,14 @@ func _ready() -> void:
 			terrain.set_block(cell, Terrain.Block.DIRT)
 	reset_walls.call()
 	await _frames(3)
-	player.stats.add_modifier(&"roof_drill", -player.stats.get_value(&"roof_drill"), 0.0, &"test_no_roof")  # only side hits count
-	player.stats.add_modifier(&"fly_side_dig", -1.0, 0.0, &"test_no_gyro")
 	Input.action_press(&"fly_up")
 	await _frames(6)  # airborne first: on the floor any car drills sideways
 	Input.action_press(&"move_right")
 	await _frames(40)
-	var no_gyro_dug: int = fly_hits[0]
+	var flying_dug: int = fly_hits[0]
 	Input.action_release(&"fly_up")
 	Input.action_release(&"move_right")
-	player.stats.remove_source(&"test_no_gyro")
-	await _frames(40)
-	reset_walls.call()
-	await _frames(3)
-	Input.action_press(&"fly_up")
-	await _frames(6)  # airborne first: on the floor any car drills sideways
-	Input.action_press(&"move_right")
-	await _frames(40)
-	Input.action_release(&"fly_up")
-	Input.action_release(&"move_right")
-	player.stats.remove_source(&"test_no_roof")
-	var right_dug := wall_cells.filter(func(cell: Vector2i) -> bool: return cell.x > heli_cell.x and not terrain.has_block(cell)).size()
-	_check(no_gyro_dug == 0 and fly_hits[0] >= 2 and right_dug >= 1, "Gyro Bore: flying into a wall drills through it (%d hits, %d blocks; %d hits without it)" % [fly_hits[0], right_dug, no_gyro_dug])
+	_check(flying_dug == 0, "flying into a wall doesn't drill it")
 	await _frames(40)
 	# Rotor Saw: flying chews the blocks beside and above, no fuel or ticks per hit.
 	reset_walls.call()
@@ -1386,13 +1355,11 @@ func _ready() -> void:
 	player.velocity = Vector2.ZERO
 	await _frames(20)
 	shop.buy(shop.find(&"rotor_saw"))
-	player.stats.add_modifier(&"roof_drill", -player.stats.get_value(&"roof_drill"), 0.0, &"test_no_roof")  # only saw hits
 	await _frames(3)
 	fly_hits[0] = 0
 	Input.action_press(&"fly_up")
 	await _frames(20)
 	Input.action_release(&"fly_up")
-	player.stats.remove_source(&"test_no_roof")
 	var sawn := wall_cells.filter(func(cell: Vector2i) -> bool: return terrain.damage_at(cell) > 0.0 or not terrain.has_block(cell)).size()
 	_check(sawn >= 2 and fly_hits[0] == 0, "Rotor Saw: flying saws the blocks beside the car (%d) without drill hits (no fuel or ticks)" % sawn)
 	player.drilled.disconnect(count_hit)
@@ -1408,18 +1375,6 @@ func _ready() -> void:
 	shop.buy(shop.find(&"saw_teeth"))
 	_check(player.rotor_cells().size() == 14 and is_equal_approx(player.drill_damage(rotor_cell, player.stats.get_value(&"rotor_power")), rotor_before + 0.3),
 			"Long Blades: the Rotor Saw reaches 2 blocks out; Saw Teeth: +3 power on its hits")
-	terrain.set_block(rotor_cell, Terrain.Block.GOLD)
-	var gold_saw := player.drill_damage(rotor_cell, player.stats.get_value(&"rotor_power"))
-	player.stats.add_modifier(&"rotor_gold_power", 5.0, 0.0, &"test_gilded")
-	player._rotor_timer = 0.0
-	Input.action_press(&"fly_up")
-	player._flying = true
-	player._rotor_saw(Player.DRILL_TICK)
-	Input.action_release(&"fly_up")
-	player._flying = false
-	_check(is_equal_approx(terrain.damage_at(rotor_cell), gold_saw + 0.5) or not terrain.has_block(rotor_cell),
-			"Gilded Blades: +5 Rotor Saw power on gold ore (%.2f)" % terrain.damage_at(rotor_cell))
-	player.stats.remove_source(&"test_gilded")
 	terrain.set_block(rotor_cell, -1)
 	player.stats.add_modifier(&"magnet_range", 2.0, 0.0, &"test_skyhook")
 	shop.buy(shop.find(&"skyhook_magnet"))
@@ -1430,15 +1385,6 @@ func _ready() -> void:
 	Input.action_press(&"fly_up")
 	await _frames(6)
 	var sky_range := player.magnet_range()
-	var spot_cell := terrain.cell_at(player.global_position) + Vector2i(2, 1)
-	var spot_was := terrain.get_block(spot_cell)
-	terrain.set_block(spot_cell, Terrain.Block.GOLD)
-	var spotter: Compass = game.get_node("Compass")
-	var unspotted := spotter.spotted_gold().is_empty()
-	player.stats.add_modifier(&"gold_spotter", 2.0, 0.0, &"test_spotter")
-	_check(unspotted and spotter.spotted_gold().has(spot_cell), "Gold Spotter: while flying, gold within its range glows")
-	player.stats.remove_source(&"test_spotter")
-	terrain.set_block(spot_cell, spot_was)
 	var fuel_before_burn := player.fuel
 	player._use_fuel(1.0, 0)  # one second hovering
 	var burned := fuel_before_burn - player.fuel

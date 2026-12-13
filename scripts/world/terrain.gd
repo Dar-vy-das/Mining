@@ -26,7 +26,7 @@ signal shop_placed(rect: Rect2i)
 signal block_broken(cell: Vector2i, block: int, source: StringName, direction: Vector2i)
 ## A shop cave was eaten by the worm and is gone (no stall, no shop).
 signal shop_destroyed(rect: Rect2i)
-## A seller packed up and left after your visit (close_shop).
+## A seller ran off: his floor was dug out from under him (close_shop).
 signal shop_closed(rect: Rect2i)
 
 ## Chunk edge in blocks. 16 x 80 px = 1280 px: the 720 x 1558 portrait view
@@ -109,8 +109,8 @@ const NPC_RULES := {
 ## on a clear column (so digging down a clear column passes through them),
 ## SHOP_ROW rows into its band. None above SHOP_FIRST_ROW; below it, every band
 ## of SHOP_SPACING rows holds one shop in every stretch of SHOP_SEGMENT columns
-## (3 clear columns), on one of its clear columns picked at random. After a
-## visit the seller leaves (close_shop).
+## (3 clear columns), on one of its clear columns picked at random. Shops stay
+## after a visit (only the worm, or digging out the floor, ends one).
 const SHOP_FIRST_ROW := 30
 const SHOP_SPACING := 20
 const SHOP_SEGMENT := 24
@@ -585,7 +585,7 @@ func shop_cave(rect: Rect2i) -> Array[Vector2i]:
 	return _shop_caves[rect]
 
 
-## The seller packs up and leaves after a visit: the shop is gone for good.
+## The seller runs off (his floor was dug out): the shop is gone for good.
 func close_shop(rect: Rect2i) -> void:
 	if shops.has(rect):
 		shops.erase(rect)
@@ -787,7 +787,7 @@ func _shop_rect_for(cell: Vector2i) -> Rect2i:
 
 
 ## The seller tile of the shop nearest to `cell` at or below its row
-## (generated yet or not, not visited, eaten or pruned), or an empty Rect2i.
+## (generated yet or not, not eaten, run off or pruned), or an empty Rect2i.
 func nearest_shop(cell: Vector2i) -> Rect2i:
 	var band := floori((cell.y - SHOP_FIRST_ROW) / float(SHOP_SPACING))
 	var segment := floori((cell.x - _segment_origin()) / float(SHOP_SEGMENT))

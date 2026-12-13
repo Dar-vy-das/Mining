@@ -69,9 +69,6 @@ var _title: Label
 var _slogan: Label
 var _time := 0.0
 var _strips: Array[Control] = []
-## Whether this visit sold cargo or bought a part (the seller only packs up
-## and leaves after a visit that did; an idle visit leaves him there).
-var used_visit := false
 
 
 func _ready() -> void:
@@ -187,7 +184,6 @@ func open(stock_seed: int = randi()) -> void:
 		return
 	enter(stock_seed)
 	_sale = sell_all()
-	used_visit = not _sale.is_empty()
 	_showing_sale = not _sale.is_empty()
 	visible = true
 	get_tree().paused = true
@@ -238,7 +234,6 @@ func buy(data: UpgradeData) -> bool:
 	if not _can_fit(data) or not Run.spend_money(price(data)):
 		return false
 	Run.upgrades[data.id] = Run.upgrade_level(data.id) + 1
-	used_visit = true
 	player.apply_upgrade(data, 1.0 + (FOIL_BOOST if data == _foiled else 0.0))
 	var rolled: Array = _stocks.get(_seed, [[], [], null, null])
 	if data == rolled[3]:

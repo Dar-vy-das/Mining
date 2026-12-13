@@ -5,8 +5,8 @@ extends NpcCamps
 ## car door, a giant wrench over his shoulder. Around him a garage: a neon
 ## FIX IT sign hung from the roof, a red tool chest, an engine block on a
 ## hoist chain, a pile of spare wheels, a rack of hanging wrenches (each camp
-## picks its own). Land in his tile to repair (RepairScreen); after a repair
-## he packs up when you step out, leave without one and he stays.
+## picks its own). Land in his tile to repair (RepairScreen); he stays, so
+## every visit opens it again.
 
 const SKIN := Color(0.7, 0.5, 0.38)
 const APRON := Color(0.35, 0.28, 0.2)

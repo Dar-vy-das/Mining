@@ -25,11 +25,7 @@ var drill_reach := 0
 var drill_width := 0
 var springs := false
 var pogo_charge := 0  # Pogo Stomp tier of the fall so far (0-3): the springs glow
-var flamethrower := false
-var turbos := false
 var rotor := false   # Helicopter Wings
-var roof_drill := false
-var drill_up := false  # the roof drill is drilling
 var chainsaw := false  # Spiked Wheels
 var pile_driver := false  # Pogo Stomp: a stomp plate between the wheels
 var rotor_saw := false  # Rotor Saw: saw discs on the rotor tips
@@ -133,13 +129,7 @@ func _draw() -> void:
 		_draw_pile_driver()
 	if rotor:
 		_draw_rotor()
-	if turbos:
-		_draw_turbos()
 	_draw_drill()
-	if flamethrower:
-		_draw_flamethrower()
-	if roof_drill:
-		_draw_roof_drill()
 
 
 ## Serrated drill cone with moving spiral stripes.
@@ -294,43 +284,3 @@ func _draw_saw_disc(at: Vector2, r: float) -> void:
 	draw_circle(at, 1.5, W.HAZARD)
 
 
-## Roof Drill: a drill cone on the bonnet pointing up (longer with Long
-## Drill), spinning while it drills the ceiling.
-func _draw_roof_drill() -> void:
-	var spin := _spin if drill_up else 0.0
-	var base_a := _p(4, -14)
-	var base_b := _p(18, -14)
-	var tip := _p(11, -40 - 20 * drill_reach)
-	draw_rect(Rect2(Vector2(minf(base_a.x, base_b.x) - 2, -17), Vector2(18, 4)), ARMOR_DARK)
-	draw_colored_polygon(PackedVector2Array([base_a, base_b, tip]), DRILL)
-	for i in 3:
-		var t := (i + spin) / 3.0
-		draw_line(base_a.lerp(tip, t), base_b.lerp(tip, t), DRILL.darkened(0.45), 2.0)
-
-
-## Twin-Turbo Drill: two turbo snails on the drill housing, spinning.
-func _draw_turbos() -> void:
-	var centers: Array = [Vector2(-8, 26), Vector2(8, 26)] if drill_down else [Vector2(24, -19), Vector2(24, 15)]
-	for c: Vector2 in centers:
-		var p := _p(c.x, c.y)
-		draw_circle(p, 6.5, W.CHROME.darkened(0.15))
-		draw_arc(p, 6.5, 0, TAU, 16, ARMOR_DARK, 1.5)
-		for k in 3:
-			var a := TAU * k / 3.0 + _time * (30.0 if drilling else 6.0)
-			draw_line(p, p + Vector2.from_angle(a) * 5.0, ARMOR_DARK, 1.5)
-		draw_circle(p, 1.6, W.BLAZE)
-
-
-## Flamethrower Drill: a nozzle beside the drill blasting fire along it.
-func _draw_flamethrower() -> void:
-	var length := 30.0 if drilling else 9.0
-	if drill_down:
-		var base := _p(-14, 22)
-		draw_rect(Rect2(base - Vector2(3, 4), Vector2(6, 6)), ARMOR_DARK)
-		draw_set_transform(base, PI, Vector2.ONE)
-	else:
-		var base := _p(31, 12)
-		draw_rect(Rect2(base - Vector2(3, 3), Vector2(6, 6)), ARMOR_DARK)
-		draw_set_transform(base, PI / 2.0 * facing, Vector2.ONE)
-	W.flame(self, Vector2.ZERO, 8.0, length, _time, 2.3)
-	draw_set_transform(Vector2.ZERO)

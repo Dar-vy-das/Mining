@@ -216,16 +216,12 @@ func _generate_around(cell: Vector2i, view_scale: float) -> void:
 	_terrain.ensure_area(Rect2i(cell.x - side, cell.y - half.y, side * 2 + 1, half.y + ahead), GENERATE_BUDGET)
 
 
-## Opens the shop once the car has landed inside a shop cave. Stepping out
-## after a visit that sold or bought something, the seller packs up and
-## leaves; after an idle visit he stays (and opens again on coming back).
+## Opens the shop once the car has landed inside a shop cave. Shops stay:
+## step out and come back, and it opens again.
 func _check_shop(cell: Vector2i) -> void:
 	var shop := _terrain.shop_at(cell)
 	if shop == -1:
-		if _in_shop != NO_SHOP:
-			if _shop.used_visit:
-				_terrain.close_shop(_in_shop)  # the seller packs up and leaves
-			_in_shop = NO_SHOP
+		_in_shop = NO_SHOP
 	elif _terrain.shops[shop] != _in_shop and _player.is_on_floor() and not get_tree().paused:
 		_in_shop = _terrain.shops[shop]
 		_shop.open(hash(_in_shop))
@@ -242,9 +238,10 @@ func _camps(kind: StringName) -> NpcCamps:
 
 ## Opens an NPC's screen once the car has landed in its tile (the old
 ## miner's gift, the lucky wheel's spin, the gambler's game, the gas
-## station's pump, the mechanic's repair); stepping out after a visit that
-## used them sends the NPC away. Walking away without a bet, a fill-up or a
-## repair leaves them there (opens again on coming back).
+## station's pump, the mechanic's repair). The miner, the wheel and the
+## gambler are one-offs: stepping out after using them sends them away
+## (walking away from the gambler without a bet leaves him there). Gas
+## stations and repair shops stay: they open again on every visit.
 func _check_camps(cell: Vector2i) -> void:
 	for kind: StringName in Terrain.NPC_KINDS:
 		var camps := _camps(kind)
@@ -290,21 +287,19 @@ func _on_wheel_finished(item: StringName, count: int) -> void:
 	Fx.float_text(self, at + Vector2(0, -30), "%d × %s!" % [count, Items.display_name(item)], _readable(Items.color(item)), 32)
 
 
-## A fill-up at a gas station: it closes down once you drive on.
+## A fill-up at a gas station (it stays for the next visit).
 func _on_refuelled(amount: float, cost: int) -> void:
 	if amount <= 0.0:
-		return  # drove on without filling: it stays
-	_stations.mark_used(_npc_visit.get(&"station", Terrain.NO_CELL))
+		return
 	var at := _player.global_position + Vector2(0, -70)
 	Fx.float_text(self, at, "+%d FUEL" % roundi(amount), Color(1, 0.75, 0.2), 34)
 	Fx.float_text(self, at + Vector2(0, -40), "-$%d" % cost, W_BLOOD, 28)
 
 
-## A repair at the mechanic's: he packs up once you drive on.
+## A repair at the mechanic's (he stays for the next visit).
 func _on_repaired(amount: float, cost: int) -> void:
 	if amount <= 0.0:
-		return  # drove on without a repair: he stays
-	_mechanics.mark_used(_npc_visit.get(&"repair", Terrain.NO_CELL))
+		return
 	var at := _player.global_position + Vector2(0, -70)
 	Fx.float_text(self, at, "+%d HULL" % roundi(amount), Color(0.4, 1, 0.95), 34)
 	Fx.float_text(self, at + Vector2(0, -40), "-$%d" % cost, W_BLOOD, 28)
@@ -348,6 +343,9 @@ func _on_block_dug(payload: Dictionary) -> void:
 	var stats := _player.stats
 	var at := _terrain.cell_center(payload.cell)
 	var fuel: float = stats.get_value(StringName("fuel_per_" + data.material))
+	if payload.block == Terrain.Block.STONE and randf() < stats.get_value(&"coal_chance"):
+		_drops.spawn(&"coal", at)  # Canary Cage: a lump of coal falls out of the stone
+		Fx.float_text(self, at + Vector2(0, -60), "COAL!", Color(0.75, 0.75, 0.8), 24)
 	if randf() < stats.get_value(&"lucky_chance"):
 		_drops.spawn(&"gold", at)  # Lucky Dice: a gold nugget pops out
 		Fx.float_text(self, at + Vector2(0, -84), "LUCKY! GOLD!", Color(1, 0.85, 0.25), 26)
@@ -393,10 +391,6 @@ func _on_drop_collected(item: StringName, at: Vector2) -> void:
 	var burn := _player.stats.get_value(&"fuel_per_gold")
 	if _player.is_flying():
 		burn += _player.stats.get_value(&"fuel_per_gold_flying")  # Gold Lift
-	var plating := roundi(_player.stats.get_value(&"money_per_gold"))
-	if item == &"gold" and plating > 0:  # Gold Plating
-		Run.add_money(plating)
-		Fx.float_text(self, at + Vector2(0, -32), "+$%d" % plating, Color(0.5, 1, 0.55), 24)
 	if item == &"gold" and burn > 0.0 and _player.uses_fuel:
 		_player.add_fuel(burn)
 		Fx.float_text(self, at + Vector2(0, -32), "+%d FUEL" % int(burn), Color(1, 0.6, 0.2), 24)

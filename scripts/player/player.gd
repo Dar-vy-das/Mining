@@ -24,10 +24,10 @@ const FLY_ACCELERATION := 3200.0
 const FLY_FUEL_USE := 1.0
 ## Wheel centres from the car's centre (x), for Spiked Wheels.
 const WHEEL_X := 18.0
-## Roof Drill: reaches a ceiling at most this far above the car's top (px).
-const ROOF_REACH := 30.0
 ## Fall damage: falls of up to SAFE_FALL_BLOCKS are free; every block more
-## deals FALL_DAMAGE_PER_BLOCK, minus fall_absorb (Shock Absorbers) a landing.
+## deals FALL_DAMAGE_PER_BLOCK.
+## Gold Tread: its wheel power counts while the cargo holds this much gold.
+const TREAD_GOLD := 10
 const SAFE_FALL_BLOCKS := 2
 const FALL_DAMAGE_PER_BLOCK := 8.0
 ## Pogo Stomp: a landing from at least POGO_MIN_FALL blocks hits the blocks
@@ -87,13 +87,10 @@ var stats := StatBlock.new({
 	&"dig_ore": 0.0,
 	&"dig_valuable": 0.0,  # extra drill power on ores and crystals (Ore Bit part)
 	&"fuel_saving": 0.0,   # fuel per second saved on idle/drive/dig use
-	&"fall_absorb": 0.0,   # fall damage taken off every landing (Shock Absorbers part)
 	&"drill_reach": 0.0,   # extra blocks drilled behind the target (Long Drill part)
 	&"drill_width": 0.0,   # extra blocks drilled on each side of the target (Wide Drill part)
 	&"bedrock_drill": 0.0, # 1+: bedrock can be dug (Bedrock Breaker part, Terrain.BEDROCK_DRILL_HEALTH)
 	&"rotor_saw": 0.0,     # 1+: while flying, blocks beside and above take drill damage, free (Rotor Saw part)
-	&"fly_side_dig": 0.0,  # 1+: while flying, drill sideways into walls (Gyro Bore relic)
-	&"roof_drill": 0.0,    # 1+: holding fly_up under a ceiling drills it (Roof Drill part)
 	&"fault_line": 0.0,    # 1+: a drilled-out block shatters touching blocks of its kind (Fault Line part)
 	&"rebound_hammer": 0.0, # 1+: every REBOUND_EVERY-th drill hit deals more (Rebound Hammer part)
 	&"deep_bore": 0.0,     # 1+: digging straight down stacks drill power (Deep Bore part)
@@ -104,8 +101,7 @@ var stats := StatBlock.new({
 	# double_<item>: chance a mined <item> drops one more (above 1: more than one);
 	# Basic machine: double_gold 0.5, raised by the Gold Sieve part. Unset = 0.
 	&"shop_compass": 0.0,  # 1+: an arrow points to the nearest shop (Trader's Compass part)
-	&"relic_compass": 0.0, # 1+: an arrow points to the nearest relic block (Relic Dowser part)
-	&"station_radar": 0.0, # blocks: an arrow points to the nearest gas station that close (Gas Radar part)
+	&"station_radar": 0.0, # 1+: an arrow points to the nearest gas station (Gas Radar part)
 	&"gold_finder": 0.0,   # 1+: an arrow points to the nearest gold ore below (Gold Sniffer part)
 	&"magnet_range": 0.0,  # blocks around the car dropped ore / gems fly in from (Magnet part)
 	&"pogo_stomp": 0.0,    # 1+: long landings stomp the ground and hop back up, no fall damage (Pogo Stomp part)
@@ -125,16 +121,13 @@ var stats := StatBlock.new({
 	&"road_fury": 0.0,     # 1+: driving straight stacks wheel power (Road Fury part)
 	&"gold_odometer": 0.0, # 1+: a gold nugget every ODOMETER_CELLS cells driven (Gold Odometer part)
 	&"side_power": 0.0,    # extra drill power drilling sideways (Side Bit part)
-	&"drive_fuel_saving": 0.0, # driving fuel per second saved (Freewheel Hub part)
 	&"gold_ballast": 0.0,  # sideways drill power per gold in cargo, at most this much (Gold Ballast part)
 	# Stand-ins for the fuel commons on machines without fuel:
-	&"money_per_gold": 0.0, # money for every gold collected (Gold Plating part)
-	&"rotor_gold_power": 0.0, # extra Rotor Saw power on gold ore (Gilded Blades part)
-	&"gold_spotter": 0.0,  # blocks around the car gold glows through while flying (Gold Spotter part)
-	&"gold_tread": 0.0,    # wheel power per gold in cargo, at most this much (Gold Tread part)
+	&"gold_tread": 0.0,    # wheel power while the cargo holds TREAD_GOLD+ gold (Gold Tread part)
 	&"fly_speed": 0.0,     # climb speed while holding fly_up, 0 = can't fly (Helicopter Wings part)
 	&"money_per_soil": 0.0, # money per plain block dug: dirt / clay (Gravedigger Shovel relic)
 	&"money_per_rock": 0.0, # stone / granite (Rock Crusher relic)
+	&"coal_chance": 0.0,   # chance per stone block dug to drop a lump of coal (Canary Cage relic)
 	&"lucky_chance": 0.0,  # chance per block dug to drop a gold nugget (Lucky Dice relic)
 	&"fuel_per_soil": 0.0, # fuel gained per block of a material
 	&"fuel_per_rock": 0.0,
@@ -308,7 +301,7 @@ func _physics_process(delta: float) -> void:
 	if dir != 0:
 		facing = dir
 
-	var target := _find_dig_target(dir, dig_down, up)
+	var target := _find_dig_target(dir, dig_down)
 	if target != NO_TARGET:
 		_dig(target, delta)
 	else:
@@ -323,10 +316,7 @@ func _physics_process(delta: float) -> void:
 		velocity.x = 0.0
 	else:
 		velocity.x = move_toward(velocity.x, dir * move_speed, acceleration * delta)
-	if _flying and _is_digging and _dig_cell.y == _current_cell().y:
-		velocity.y = 0.0  # Gyro Bore: hover while drilling a wall
-		_fall_start_y = global_position.y
-	elif _flying:
+	if _flying:
 		velocity.y = move_toward(velocity.y, -fly_speed, FLY_ACCELERATION * delta)
 		_fall_start_y = global_position.y  # a flight never counts as a fall
 	elif _bridging:
@@ -358,11 +348,7 @@ func _physics_process(delta: float) -> void:
 	_visual.drill_width = int(stats.get_value(&"drill_width"))
 	_visual.springs = stats.get_value(&"pogo_stomp") > 0.0
 	_visual.pogo_charge = pogo_charge()
-	_visual.flamethrower = Run.upgrade_level(&"flamethrower_drill") > 0
-	_visual.turbos = Run.upgrade_level(&"turbo_drill") > 0
 	_visual.rotor = fly_speed > 0.0
-	_visual.roof_drill = stats.get_value(&"roof_drill") > 0.0
-	_visual.drill_up = _is_digging and _dig_cell.y < _current_cell().y
 	_visual.chainsaw = stats.get_value(&"wheel_saw") > 0.0
 	_visual.trailer = stats.get_value(&"trailer") > 0.0
 	_visual.battering_ram = stats.get_value(&"battering_ram") > 0.0
@@ -401,10 +387,10 @@ func _on_landed(impact_speed: float) -> void:
 
 
 ## Hull damage a landing after `fall_blocks` deals (flat): FALL_DAMAGE_PER_BLOCK
-## for every whole block past SAFE_FALL_BLOCKS, minus fall_absorb.
+## for every whole block past SAFE_FALL_BLOCKS.
 func fall_damage(fall_blocks: float) -> float:
 	var blocks := floori(fall_blocks + 0.25) - SAFE_FALL_BLOCKS
-	return maxf(0.0, blocks * FALL_DAMAGE_PER_BLOCK - stats.get_value(&"fall_absorb"))
+	return maxf(0.0, blocks * FALL_DAMAGE_PER_BLOCK)
 
 
 ## Pogo Stomp: hits pogo_cells for dig damage + POGO_DAMAGE_PER_BLOCK per
@@ -505,9 +491,9 @@ func fury_stacks() -> int:
 	return mini(run_cells, FURY_MAX_STACKS) if stats.get_value(&"road_fury") > 0.0 else 0
 
 
-## Gold Tread: wheel power from the gold in cargo.
+## Gold Tread: its wheel power while the cargo holds TREAD_GOLD+ gold.
 func tread_power() -> float:
-	return minf(float(Run.inventory.get(&"gold", 0)), stats.get_value(&"gold_tread"))
+	return stats.get_value(&"gold_tread") if Run.inventory.get(&"gold", 0) >= TREAD_GOLD else 0.0
 
 
 ## Gold Ballast: sideways drill power from the gold in cargo.
@@ -522,8 +508,6 @@ func _use_fuel(delta: float, dir: int) -> void:
 	var rate := drive_fuel_use if dir != 0 else idle_fuel_use
 	if rate > 0.0:
 		rate = maxf(0.1, rate - stats.get_value(&"fuel_saving"))
-	if dir != 0 and not _flying:
-		rate = maxf(0.0, rate - stats.get_value(&"drive_fuel_saving"))  # Freewheel Hub
 	if _flying:
 		rate += maxf(0.0, FLY_FUEL_USE - stats.get_value(&"fly_fuel_saving"))
 	_spend_fuel(rate * delta)
@@ -543,21 +527,9 @@ func _current_cell() -> Vector2i:
 	return terrain.cell_at(global_position)
 
 
-func _find_dig_target(dir: int, dig_down: bool, up := false) -> Vector2i:
+func _find_dig_target(dir: int, dig_down: bool) -> Vector2i:
 	var cell := _current_cell()
-	# Roof Drill: holding up right under a ceiling drills it (on the floor or
-	# flying into it with Helicopter Wings).
-	if up and stats.get_value(&"roof_drill") > 0.0:
-		var above := cell + Vector2i.UP
-		var ceiling := terrain.cell_center(above).y + Terrain.BLOCK_SIZE / 2.0
-		if terrain.is_diggable(above) and top_y() - ceiling < ROOF_REACH:
-			return above
 	if not is_grounded():
-		# Gyro Bore: while flying, drill into the wall beside the car.
-		if _flying and dir != 0 and stats.get_value(&"fly_side_dig") > 0.0:
-			var wall := cell + Vector2i(dir, 0)
-			if terrain.is_diggable(wall) and _is_touching(wall, dir):
-				return wall
 		return NO_TARGET
 	if dig_down:
 		var below := cell + Vector2i.DOWN
@@ -696,6 +668,8 @@ func buffs() -> Array[Dictionary]:
 		list.append({"id": &"gold_grinder", "text": "GRINDER %d" % grinder_cuts, "color": Color(1, 0.82, 0.2)})
 	if stats.get_value(&"gold_odometer") > 0.0:
 		list.append({"id": &"gold_odometer", "text": "ODO %d/%d" % [odometer, ODOMETER_CELLS], "color": Color(0.85, 0.8, 0.7)})
+	if tread_power() > 0.0:
+		list.append({"id": &"gold_tread", "text": "TREAD +%d" % int(tread_power()), "color": Color(1, 0.82, 0.2)})
 	if ballast_power() > 0.0:
 		list.append({"id": &"gold_ballast", "text": "BALLAST +%d" % int(ballast_power()), "color": Color(1, 0.82, 0.2)})
 	return list
@@ -747,10 +721,7 @@ func _rotor_saw(delta: float) -> void:
 		var here := _current_cell()
 		for cell in rotor_cells():
 			if terrain.is_diggable(cell):
-				var power := stats.get_value(&"rotor_power")
-				if terrain.get_block(cell) == Terrain.Block.GOLD:
-					power += stats.get_value(&"rotor_gold_power")  # Gilded Blades
-				terrain.damage_block(cell, drill_damage(cell, power), &"drill", cell - here)
+				terrain.damage_block(cell, drill_damage(cell, stats.get_value(&"rotor_power")), &"drill", cell - here)
 
 
 ## The cells the Rotor Saw reaches: every cell up to 1 + rotor_reach (Long

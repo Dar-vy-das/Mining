@@ -4,7 +4,7 @@ extends StationScreen
 ## station's screen selling hull instead of fuel. A repair always patches the
 ## hull up to full; you pay per hull point, PRICE_BASE + PRICE_PER_METRE x
 ## depth (rounded up). Short of cash, he patches what your cash covers. Every
-## machine can use it. After a repair the mechanic packs up when you step out.
+## machine can use it. He stays: every visit opens it again.
 
 const PRICE_BASE := 0.5
 const PRICE_PER_METRE := 0.01

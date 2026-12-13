@@ -6,11 +6,11 @@
 script = ExtResource("1_upgrade")
 id = &"gas_radar"
 display_name = "Gas Radar"
-description = "A beeping dish on the roof: an orange arrow points to the nearest gas station below, +15 blocks of range per level."
+description = "A beeping dish on the roof: an orange arrow points to the nearest gas station below."
 order = 16
 color = Color(1, 0.45, 0.1, 1)
 stat = &"station_radar"
-add = 15.0
+add = 1.0
 mult = 0.0
-levels = 5
+levels = 1
 fuel_only = true

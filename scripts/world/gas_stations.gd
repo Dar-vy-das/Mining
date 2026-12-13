@@ -8,8 +8,7 @@ extends NpcCamps
 ## it: a giant GAS GAS GAS sign of chasing bulbs, an inflatable tube man
 ## flailing, a burning barrel, stacked fuel drums, a tyre pile, an oil puddle,
 ## a broken vending machine (each station picks its own). Land at the pump to
-## fill up (StationScreen). After a fill-up the station closes down once you
-## step out (the lights go dark meanwhile); leave without one and it stays.
+## fill up (StationScreen). Stations stay: every visit opens it again.
 
 const OVERALLS := Color(0.25, 0.35, 0.5)
 const SKIN := Color(0.72, 0.55, 0.42)

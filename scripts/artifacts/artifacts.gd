@@ -7,10 +7,9 @@ extends RefCounted
 ## - LEGENDARY: ores and crystals both sell for +50%.
 ## - Digging: Gravedigger Shovel (COMMON) pays for dirt / clay, Rock Crusher
 ##   (RARE) for stone / granite, Lucky Dice (COMMON) gives every block dug a
-##   LUCKY_CHANCE to drop a gold nugget. Idol Scale (RARE): a mined crystal has
-##   GEM_DOUBLE_CHANCE to drop a second gem.
-## - Flying: Gyro Bore (LEGENDARY) drills sideways while flying; it only
-##   turns up once Helicopter Wings are fitted (ArtifactData.requires).
+##   LUCKY_CHANCE to drop a gold nugget, Canary Cage (COMMON) gives every
+##   stone block dug a COAL_CHANCE to drop a lump of coal. Idol Scale (RARE):
+##   a mined crystal has GEM_DOUBLE_CHANCE to drop a second gem.
 ## - Base value: Miner's Lamp (RARE, every ore) and Cutter's Loupe (RARE,
 ##   every crystal) add BASE_SHARE of the base value, Mother Lode Map
 ##   (LEGENDARY) a smaller share of everything's.
@@ -32,6 +31,8 @@ const ROCK_MONEY := 2.0
 const LUCKY_CHANCE := 0.02
 ## Idol Scale: chance a mined crystal drops a second gem.
 const GEM_DOUBLE_CHANCE := 0.2
+## Canary Cage: chance per stone block dug to drop a lump of coal.
+const COAL_CHANCE := 0.1
 
 ## Each item's Miner's gift: its form and the word in its name.
 const ITEM_FORMS := {
@@ -53,7 +54,7 @@ const ITEM_FORMS := {
 
 ## Share of the base value added: per Miner's gift (one item)
 ## and by the ground relics for ores, crystals and everything.
-const BASE_SHARE := {&"item": 0.4, &"ore": 0.2, &"crystal": 0.2, &"all": 0.12}
+const BASE_SHARE := {&"item": 0.4, &"ore": 0.2, &"crystal": 0.2, &"all": 0.15}
 const MINER_OFFER := 3
 ## Item gifts on offer: items found down to this many metres below the camp.
 const MINER_LOOKAHEAD := 40
@@ -70,7 +71,7 @@ static func all() -> Array[ArtifactData]:
 				R.RARE, F.FUEL_CAN, Items.color(&"amethyst"), &"value_crystal", TYPE_MULT))
 		_all.append(ArtifactData.new(&"molten_blower", "Molten Blower", "All ores and crystals sell for +50%.",
 				R.LEGENDARY, F.BLOWER, Color(1.0, 0.45, 0.1), &"value_all", ALL_MULT))
-		var shovel := ArtifactData.new(&"gravedigger_shovel", "Gravedigger Shovel", "+$%d for every dirt or clay block (ore and gems in it too)." % SOIL_MONEY,
+		var shovel := ArtifactData.new(&"gravedigger_shovel", "Gravedigger Shovel", "+$%d for every dirt or clay block." % SOIL_MONEY,
 				R.COMMON, F.GRAVEDIGGER_SHOVEL, Color(0.55, 0.36, 0.2), &"money_per_soil", 0.0)
 		shovel.add = SOIL_MONEY
 		_all.append(shovel)
@@ -88,11 +89,10 @@ static func all() -> Array[ArtifactData]:
 		_all.append(scale)
 		for kind: StringName in [&"ore", &"crystal", &"all"]:
 			_all.append(_base_relic(kind))
-		var gyro := ArtifactData.new(&"gyro_bore", "Gyro Bore", "While flying, drill sideways into walls. Only turns up once Helicopter Wings are fitted.",
-				R.LEGENDARY, F.GYRO_BORE, Color(0.85, 0.62, 0.25), &"fly_side_dig", 0.0)
-		gyro.add = 1.0
-		gyro.requires = &"helicopter_wings"
-		_all.append(gyro)
+		var canary := ArtifactData.new(&"canary_cage", "Canary Cage", "Every stone block you dig has a %d%% chance to drop a lump of coal." % roundi(COAL_CHANCE * 100.0),
+				R.COMMON, F.CANARY_CAGE, Items.color(&"coal"), &"coal_chance", 0.0)
+		canary.add = COAL_CHANCE
+		_all.append(canary)
 	return _all
 
 
