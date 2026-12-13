@@ -140,6 +140,8 @@ func _draw_artifact() -> void:
 		F.GOLD_RESERVE: _gold_reserve(c)
 		F.MIDAS_TOUCH: _midas_touch(c)
 		F.CARBURETOR: _carburetor(c)
+		F.ENCORE_HORN: _encore_horn(c)
+		F.ECHO_IDOL: _echo_idol(c)
 
 
 ## A block of packed earth with the relic stuck in it at an angle, mostly
@@ -1513,3 +1515,53 @@ func _carburetor(c: Color) -> void:
 	# Nuggets popping out the throat.
 	var pop := fposmod(_time * 0.9, 1.0)
 	_nugget(Vector2(lerpf(0.0, 38.0, pop), 20 - sin(pop * PI) * 30.0), 7, c, false)
+
+
+## A dented brass bugle with an "ENCORE" banner hanging off it, blaring
+## notes, the bell swinging up on each blast.
+func _encore_horn(c: Color) -> void:
+	var blast := maxf(0.0, sin(_time * 3.0))
+	_xform(-0.25 - blast * 0.12)
+	draw_line(Vector2(-40, 6), Vector2(6, 6), OUTLINE, 9)
+	draw_line(Vector2(-40, 6), Vector2(6, 6), c, 5)
+	draw_arc(Vector2(-12, -4), 10, PI * 0.5, PI * 1.5, 10, OUTLINE, 8)
+	draw_arc(Vector2(-12, -4), 10, PI * 0.5, PI * 1.5, 10, c, 4)
+	draw_line(Vector2(-12, -14), Vector2(10, -14), OUTLINE, 8)
+	draw_line(Vector2(-12, -14), Vector2(10, -14), c, 4)
+	_poly([Vector2(6, -18), Vector2(40, -30), Vector2(44, 0), Vector2(40, 28), Vector2(6, 10)], c)
+	_poly([Vector2(36, -26), Vector2(44, -28), Vector2(46, 26), Vector2(38, 24)], c.darkened(0.3))
+	_poly([Vector2(-48, 2), Vector2(-40, 0), Vector2(-40, 12), Vector2(-48, 10)], STEEL)
+	_rust(Vector2(24, 6), 7, 2)
+	_poly([Vector2(-30, 14), Vector2(10, 14), Vector2(8, 34), Vector2(-28, 34)], W.BLOOD)
+	draw_string(W.title_font(), Vector2(-28, 30), "ENCORE", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, BONE)
+	_xform()
+	for i in 3:
+		var t := fposmod(_time * 0.8 + i / 3.0, 1.0)
+		var at := Vector2(30 + t * 18.0, -30 - t * 26.0 + sin(t * 9.0 + i) * 4.0)
+		draw_circle(at, 4.5, Color(BONE, 1.0 - t))
+		draw_line(at + Vector2(4, 0), at + Vector2(4, -12), Color(BONE, 1.0 - t), 2)
+
+
+## A squat stone idol with a ghostly copy of itself pulsing out of it
+## again and again, rings of echo spreading.
+func _echo_idol(c: Color) -> void:
+	for i in 2:
+		var t := fposmod(_time * 0.6 + i * 0.5, 1.0)
+		draw_arc(Vector2(0, 2), 20.0 + t * 30.0, 0, TAU, 24, Color(c, 0.5 * (1.0 - t)), 3)
+	var ghost := fposmod(_time * 0.6, 1.0)
+	_idol_body(Vector2(ghost * 18.0, -ghost * 8.0), Color(c, 0.45 * (1.0 - ghost)), false)
+	_idol_body(Vector2.ZERO, Color(0.5, 0.48, 0.44), true)
+	var glow := 0.6 + 0.4 * sin(_time * 4.0)
+	draw_circle(Vector2(-8, -12), 3.5, Color(c, glow))
+	draw_circle(Vector2(8, -12), 3.5, Color(c, glow))
+
+
+func _idol_body(at: Vector2, color: Color, outline: bool) -> void:
+	var body := [at + Vector2(-20, -34), at + Vector2(20, -34), at + Vector2(24, -18), at + Vector2(18, 4), at + Vector2(26, 40),
+			at + Vector2(-26, 40), at + Vector2(-18, 4), at + Vector2(-24, -18)]
+	_poly(body, color, outline)
+	if outline:
+		draw_line(at + Vector2(-12, 0), at + Vector2(12, 0), color.darkened(0.4), 3)
+		draw_line(at + Vector2(-10, 12), at + Vector2(10, 12), color.darkened(0.3), 2)
+		_poly([at + Vector2(-6, -6), at + Vector2(6, -6), at + Vector2(0, 2)], color.darkened(0.35))
+		_rust(at + Vector2(10, 24), 6, 2)

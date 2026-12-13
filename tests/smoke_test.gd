@@ -250,9 +250,8 @@ func _ready() -> void:
 	var all_artifacts := ArtifactManager.for_machine(player)
 	var shared := Artifacts.all().filter(func(data: ArtifactData) -> bool: return data.machine == &"")
 	var basic_only := Artifacts.all().filter(func(data: ArtifactData) -> bool: return data.machine == &"basic")
-	# Two shared legendary slots are still open (to be picked).
-	_check(Artifacts.all().size() == 37 and shared.size() == 28 and basic_only.size() == 9 and all_artifacts.size() == 37,
-			"relics: 28 for every machine + 9 Basic-only (Basic can find %d)" % all_artifacts.size())
+	_check(Artifacts.all().size() == 39 and shared.size() == 30 and basic_only.size() == 9 and all_artifacts.size() == 39,
+			"relics: 30 for every machine + 9 Basic-only (Basic can find %d)" % all_artifacts.size())
 	_check(shared.all(func(data: ArtifactData) -> bool: return data.item == &"" and not String(data.stat).trim_prefix("value_").trim_prefix("base_").trim_prefix("double_") in Items.DATA),
 			"no shared relic boosts a single ore or crystal (those are the Miner's and the machine's own)")
 	var ids := {}
@@ -266,15 +265,15 @@ func _ready() -> void:
 	_check(ids.size() == Artifacts.all().size() and forms.size() == Artifacts.all().size(), "every artifact is unique and has its own look")
 	var tiers_ok := true
 	for rarity in ArtifactData.Rarity.values():
-		tiers_ok = tiers_ok and per_rarity.get("_%d" % rarity) == (8 if rarity == ArtifactData.Rarity.LEGENDARY else 10) and per_rarity.get("basic_%d" % rarity) == 3
-	_check(tiers_ok, "10 common, 10 rare and 8 legendary shared relics (2 to come); 3 / 3 / 3 Basic ones")
+		tiers_ok = tiers_ok and per_rarity.get("_%d" % rarity) == 10 and per_rarity.get("basic_%d" % rarity) == 3
+	_check(tiers_ok, "10 common, 10 rare and 10 legendary shared relics; 3 / 3 / 3 Basic ones")
 	var by_tier := {
 		ArtifactData.Rarity.COMMON: [&"gravedigger_shovel", &"rock_crusher", &"canary_cage", &"emergency_kit", &"miners_lamp", &"cutters_loupe",
 				&"welding_torch", &"scrap_satchel", &"crash_helmet", &"raffle_ticket", &"lucky_dice", &"gold_pan", &"coal_stoker"],
 		ArtifactData.Rarity.RARE: [&"junk_totem", &"crystal_jar", &"idol_scale", &"five_year_warranty", &"miners_bell", &"hagglers_horn",
 				&"cargo_compactor", &"loyalty_card", &"restock_token", &"tip_jar", &"gas_card", &"twin_nugget_charm", &"gold_hopper"],
 		ArtifactData.Rarity.LEGENDARY: [&"molten_blower", &"mother_lode_map", &"rigged_wheel", &"xray_goggles", &"old_miners_pick",
-				&"all_seeing_eye", &"phoenix_feather", &"twin_gift", &"gold_reserve", &"midas_touch", &"alchemists_carburetor"],
+				&"all_seeing_eye", &"phoenix_feather", &"twin_gift", &"encore_horn", &"echo_idol", &"gold_reserve", &"midas_touch", &"alchemists_carburetor"],
 	}
 	var rarity_ok := true
 	for data in Artifacts.all():
@@ -286,7 +285,7 @@ func _ready() -> void:
 	player.machine = relic_machine
 	var other_pool := artifacts.available()
 	player.machine = machine_saved
-	_check(other_pool.size() > 0 and other_pool.all(func(data: ArtifactData) -> bool: return data.machine == &"") and ArtifactManager.for_machine(player).size() == 37,
+	_check(other_pool.size() > 0 and other_pool.all(func(data: ArtifactData) -> bool: return data.machine == &"") and ArtifactManager.for_machine(player).size() == 39,
 			"another machine never finds Basic's relics (Gas Card, Lucky Dice, ...)")
 	var generated_ok := not artifacts.blocks.is_empty()
 	for cell: Vector2i in artifacts.blocks:
@@ -362,6 +361,23 @@ func _ready() -> void:
 	terrain.set_block(probe, -1)
 	await _frames(1)
 	_check(not artifacts.blocks.has(probe) and relic_blocks.icon_at(probe) == null, "an artifact block destroyed without digging gives its artifact back")
+	# Echo Idol: the next 2 artifacts found each bring another (same rarity or lower).
+	artifacts.grant(Artifacts.find(&"echo_idol"))
+	var echo_ok := artifacts.echo_left == Artifacts.ECHO_FINDS
+	var owned_before_echo := artifacts.owned.size()
+	var echo_rare := artifacts.roll_at_most(ArtifactData.Rarity.RARE)
+	while echo_rare != null and echo_rare.rarity != ArtifactData.Rarity.RARE:
+		echo_rare = artifacts.roll_at_most(ArtifactData.Rarity.RARE)
+	game._collect_artifact(echo_rare, player.global_position)
+	var echo_extra: ArtifactData = artifacts.owned[-1]
+	echo_ok = echo_ok and artifacts.owned.size() == owned_before_echo + 2 and echo_extra != echo_rare and echo_extra.rarity <= ArtifactData.Rarity.RARE
+	game._collect_artifact(artifacts.roll_at_most(ArtifactData.Rarity.COMMON), player.global_position)
+	echo_ok = echo_ok and artifacts.owned.size() == owned_before_echo + 4 and artifacts.owned[-1].rarity == ArtifactData.Rarity.COMMON
+	game._collect_artifact(artifacts.roll_at_most(ArtifactData.Rarity.COMMON), player.global_position)
+	echo_ok = echo_ok and artifacts.owned.size() == owned_before_echo + 5 and artifacts.echo_left == 0
+	_check(echo_ok, "Echo Idol: the next %d artifacts found each bring another one of the same rarity or lower, then no more" % Artifacts.ECHO_FINDS)
+	artifact_screen.close()
+	get_tree().paused = false
 	_cheat("All artifacts")
 	await _frames(1)
 	var all_plain := artifacts.blocks.values().all(func(held) -> bool: return held == null)
@@ -374,7 +390,7 @@ func _ready() -> void:
 			[&"gold_reserve", -Artifacts.RESERVE_FUEL], [&"fuel_per_coal", -Artifacts.STOKER_FUEL], [&"relic_repair", -Artifacts.TORCH_REPAIR],
 			[&"cargo", -Artifacts.SATCHEL_CARGO], [&"gold_cargo_free", -1.0], [&"double_gold", -Artifacts.TWIN_NUGGET_CHANCE],
 			[&"shop_tip", -Artifacts.TIP_PER_SHOP], [&"shop_restock", -1.0], [&"wheel_raffle", -1.0], [&"wheel_rigged", -1.0],
-			[&"miner_foil_all", -1.0], [&"miner_picks_extra", -1.0], [&"eye_sight", -1.0], [&"relic_compass", -1.0]]:
+			[&"miner_foil_all", -1.0], [&"miner_picks_extra", -1.0], [&"eye_sight", -1.0], [&"relic_compass", -1.0], [&"npc_encore", -1.0]]:
 		player.stats.add_modifier(pair[0], pair[1], 0.0, &"test_neutral")
 	player.stats.add_modifier(&"fall_damage", 0.0, Artifacts.HELMET_SAVE, &"test_neutral")
 	player.stats.add_modifier(&"value_gold", 0.0, -Artifacts.GOLD_PAN_MULT, &"test_neutral")
@@ -770,6 +786,17 @@ func _ready() -> void:
 	for data in artifacts.gifts():
 		player.stats.remove_source(data.source())
 		artifacts.owned.erase(data)
+	# Encore Horn: the miner, wheel and gambler serve twice before leaving.
+	var encore_cell := Vector2i(-9999, 9999)
+	var encore_wheels: LuckyWheels = game.get_node("Wheels")
+	encore_wheels.mark_used(encore_cell, 1 + int(Artifacts.find(&"encore_horn").add))
+	var encore_after_one := encore_wheels.is_open(encore_cell)
+	encore_wheels.mark_used(encore_cell, 1 + int(Artifacts.find(&"encore_horn").add))
+	player.stats.add_modifier(&"npc_encore", 1.0, 0.0, &"test_encore")
+	var encore_uses: int = game._npc_uses()
+	player.stats.remove_source(&"test_encore")
+	_check(encore_after_one and encore_wheels.is_used(encore_cell) and encore_wheels.uses(encore_cell) == 2 and encore_uses == 2 and game._npc_uses() == 1,
+			"Encore Horn: the miner, wheel and gambler serve twice before they leave (once without it)")
 	# Gold Pan and Twin Nugget Charm (Basic): gold +50%, +25% double gold.
 	var pan_before := Items.value_of(&"gold", player.stats)
 	var double_before := player.stats.get_value(&"double_gold")

@@ -282,11 +282,11 @@ func _check_camps(cell: Vector2i) -> void:
 		_npc_visit[kind] = npc
 		match kind:
 			&"miner":
-				_open_gift(npc.y + 1, hash([Run.seed, npc]))
+				_open_gift(npc.y + 1, hash([Run.seed, npc, camps.uses(npc)]))
 			&"wheel":
-				_open_wheel(npc.y + 1, hash([Run.seed, npc, &"wheel"]))
+				_open_wheel(npc.y + 1, hash([Run.seed, npc, &"wheel", camps.uses(npc)]))
 			&"gambler":
-				_gambler_screen.open(Run.money, hash([Run.seed, npc, &"gambler"]), _player.stats.get_value(&"gambler_xray") > 0.0)
+				_gambler_screen.open(Run.money, hash([Run.seed, npc, &"gambler", camps.uses(npc)]), _player.stats.get_value(&"gambler_xray") > 0.0)
 			&"station":
 				_station_screen.open(_player, npc.y + 1, hash([Run.seed, npc]))
 			&"repair":
@@ -306,7 +306,7 @@ func _open_wheel(depth: int, spin_seed: int) -> void:
 ## The wheel's prize pops out of the wheel as pickups (cargo room applies).
 func _on_wheel_finished(item: StringName, count: int) -> void:
 	var wheel: Vector2i = _npc_visit.get(&"wheel", Terrain.NO_CELL)
-	_wheels.mark_used(wheel)
+	_wheels.mark_used(wheel, _npc_uses())
 	var at := _terrain.cell_center(wheel) + Vector2(0, -90) if wheel != Terrain.NO_CELL else _player.global_position + Vector2(0, -60)
 	for i in count:
 		_drops.spawn(item, at)
@@ -336,7 +336,7 @@ func _on_repaired(amount: float, cost: int) -> void:
 func _on_gamble_finished(stake: int, won: bool) -> void:
 	if stake <= 0:
 		return  # walked away: he stays
-	_gamblers.mark_used(_npc_visit.get(&"gambler", Terrain.NO_CELL))
+	_gamblers.mark_used(_npc_visit.get(&"gambler", Terrain.NO_CELL), _npc_uses())
 	var at := _player.global_position + Vector2(0, -70)
 	if won:
 		Run.add_money(stake * (GamblerScreen.PAYOUT - 1))
@@ -356,7 +356,8 @@ func _open_gift(depth: int, gift_seed: int) -> void:
 
 
 func _on_gift_chosen(data: ArtifactData) -> void:
-	_miners.mark_used(_npc_visit.get(&"miner", Terrain.NO_CELL))
+	if not _miner_screen.is_open():  # the visit's last pick (Twin Gift takes two)
+		_miners.mark_used(_npc_visit.get(&"miner", Terrain.NO_CELL), _npc_uses())
 	_artifacts.grant_gift(data)
 	var at := _player.global_position + Vector2(0, -60)
 	var color := W_NEON if data.is_foil() else data.rarity_color()
@@ -452,6 +453,15 @@ func _collect_artifact(found: ArtifactData, at: Vector2) -> void:
 	Fx.burst(self, at, 60.0 if found.rarity == ArtifactData.Rarity.COMMON else 90.0, color, 0.5)
 	Fx.float_text(self, at, found.display_name, color, 34)
 	_artifact_screen.enqueue(found)
+	var extra := _artifacts.echo(found)  # Echo Idol
+	if extra != null:
+		Fx.float_text(self, at + Vector2(0, -44), "ECHO! " + extra.display_name, extra.rarity_color(), 30)
+		_artifact_screen.enqueue(extra)
+
+
+## Uses the miner, the wheel and the gambler may give before leaving (Encore Horn: 2).
+func _npc_uses() -> int:
+	return 1 + int(_player.stats.get_value(&"npc_encore"))
 
 
 ## Lightens dark item colours (coal) so their name reads on dark tunnels.

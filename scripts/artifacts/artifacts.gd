@@ -20,7 +20,8 @@ extends RefCounted
 ##   free reroll of each shop's parts), Tip Jar (each new shop pays for every
 ##   shop visited).
 ## Shared LEGENDARY:
-##   Molten Blower (ores and crystals +50%), Mother Lode Map (arrow to the
+##   Encore Horn (the miner, wheel and gambler serve twice), Echo Idol (the
+##   next ECHO_FINDS artifacts found each bring another), Molten Blower (ores and crystals +50%), Mother Lode Map (arrow to the
 ##   nearest relic block), Rigged Wheel (the wheel lands on its jackpot),
 ##   X-Ray Goggles (see the gambler's nugget), Old Miner's Pick (every gift on
 ##   offer is foiled), All-Seeing Eye (an eye totem shows the next one and
@@ -66,6 +67,11 @@ const TIP_PER_SHOP := 5.0
 ## Phoenix Feather: chance a crash or an empty tank brings the car back
 ## (full hull and fuel); the feather burns up when it does.
 const PHOENIX_CHANCE := 0.25
+## Encore Horn: times the miner, the lucky wheel and the gambler serve before leaving.
+const ENCORE_USES := 2
+## Echo Idol: this many artifacts found after it each bring another one (of
+## the same rarity or lower).
+const ECHO_FINDS := 2
 ## Twin Gift: more of the miner's gifts taken.
 const TWIN_GIFT_EXTRA := 1
 ## Gold Pan: gold sells for this much more.
@@ -178,6 +184,10 @@ static func all() -> Array[ArtifactData]:
 			R.LEGENDARY, F.PHOENIX_FEATHER, Color(1.0, 0.5, 0.15), &"phoenix", PHOENIX_CHANCE)
 	_relic(&"twin_gift", "Twin Gift", "Take %d of the old miner's gifts instead of 1." % (1 + TWIN_GIFT_EXTRA),
 			R.LEGENDARY, F.TWIN_GIFT, Color(0.95, 0.35, 0.3), &"miner_picks_extra", TWIN_GIFT_EXTRA)
+	_relic(&"encore_horn", "Encore Horn", "The old miner, the lucky wheel and the gambler serve you twice before they leave.",
+			R.LEGENDARY, F.ENCORE_HORN, Color(0.95, 0.75, 0.3), &"npc_encore", ENCORE_USES - 1)
+	_relic(&"echo_idol", "Echo Idol", "The next %d artifacts you find each bring another one along (same rarity or lower)." % ECHO_FINDS,
+			R.LEGENDARY, F.ECHO_IDOL, Color(0.55, 0.85, 0.8), &"echo_finds", ECHO_FINDS)
 	# Basic machine: gold and fuel.
 	_relic(&"lucky_dice", "Lucky Dice", "Every block you dig has a %d%% chance to drop a gold nugget." % roundi(LUCKY_CHANCE * 100.0),
 			R.COMMON, F.LUCKY_DICE, Color(0.95, 0.92, 0.85), &"lucky_chance", LUCKY_CHANCE, 0.0, &"basic")

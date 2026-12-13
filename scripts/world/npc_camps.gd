@@ -10,8 +10,11 @@ const W := preload("res://scripts/ui/wasteland.gd")
 
 var kind: StringName
 var _terrain: Terrain
-## NPC tile -> true: visited (gift taken, wheel spun, game played).
+## NPC tile -> true: used up (gift taken, wheel spun, game played; twice
+## with the Encore Horn relic, see mark_used).
 var _used: Dictionary = {}
+## NPC tile -> times used so far.
+var _uses: Dictionary = {}
 ## NPC tile -> true: gone (left after the visit or eaten).
 var _gone: Dictionary = {}
 var _time := 0.0
@@ -35,8 +38,17 @@ func is_gone(cell: Vector2i) -> bool:
 	return _gone.has(cell)
 
 
-func mark_used(cell: Vector2i) -> void:
-	_used[cell] = true
+## Counts a use of the NPC at `cell`; after `allowed` uses it's used up (and
+## leaves once you step out).
+func mark_used(cell: Vector2i, allowed := 1) -> void:
+	_uses[cell] = _uses.get(cell, 0) + 1
+	if _uses[cell] >= allowed:
+		_used[cell] = true
+
+
+## Times the NPC at `cell` has been used.
+func uses(cell: Vector2i) -> int:
+	return _uses.get(cell, 0)
 
 
 ## The NPC and its camp vanish in a puff of dust.

@@ -27,6 +27,9 @@ var owned: Array[ArtifactData] = []
 var blocks: Dictionary = {}
 ## Dug artifacts lying as pickups, not owned yet.
 var loose: Array[ArtifactData] = []
+## Echo Idol: artifacts still to find that each bring another one (set when
+## the idol is granted; the game spends them, see echo()).
+var echo_left := 0
 
 var _rng := RandomNumberGenerator.new()
 var _player: Player
@@ -91,6 +94,27 @@ func roll(spread := false) -> ArtifactData:
 	return candidates[i] if i != -1 else null
 
 
+## A random artifact not owned yet of `rarity` or lower, or null.
+func roll_at_most(rarity: ArtifactData.Rarity) -> ArtifactData:
+	var candidates := available().filter(func(data: ArtifactData) -> bool: return data.rarity <= rarity)
+	var weights := candidates.map(func(data: ArtifactData) -> float: return ArtifactData.RARITY_WEIGHT[data.rarity])
+	var i := WeightedRandom.pick_index(weights, _rng)
+	return candidates[i] if i != -1 else null
+
+
+## Echo Idol: after `found` was found, spends one echo and grants another
+## artifact of its rarity or lower. Returns it (null: no echo left, or
+## nothing left to find).
+func echo(found: ArtifactData) -> ArtifactData:
+	if echo_left <= 0 or found.id == &"echo_idol":
+		return null
+	echo_left -= 1
+	var extra := roll_at_most(found.rarity)
+	if extra != null:
+		grant(extra)
+	return extra
+
+
 ## The artifact the block at cell holds (null: plain relic or no block).
 func at(cell: Vector2i) -> ArtifactData:
 	return blocks.get(cell)
@@ -151,6 +175,8 @@ func grant(data: ArtifactData) -> void:
 		return
 	owned.append(data)
 	_player.stats.add_modifier(data.stat, data.add, data.mult, data.source())
+	if data.id == &"echo_idol":
+		echo_left = Artifacts.ECHO_FINDS
 	# Nobody else can hold it now.
 	for cell: Vector2i in blocks.keys():
 		if blocks[cell] == data:
