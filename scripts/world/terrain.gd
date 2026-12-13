@@ -77,6 +77,9 @@ const FEATURE_TRIES := 8
 ## EYE_MIN_ROW): a totem in a small cave inside the chunk, standing on an
 ## unbreakable EYE base stone (eye_cell), never in a clear column or near a shop.
 const EYE_CHANCE := 0.1
+## Two eyes, or two NPCs of the same kind, never stand closer than this many
+## cells (the one in the losing chunk isn't placed, see _features_of).
+const FEATURE_MIN_GAP := 16.0
 const EYE_MIN_ROW := 12
 ## Miner camps: a chunk without an eye holds one with MINER_CHANCE (none
 ## above MINER_MIN_ROW): a small cave inside the chunk where an old miner
@@ -111,6 +114,9 @@ const NPC_RULES := {
 ## of SHOP_SPACING rows holds one shop in every stretch of SHOP_SEGMENT columns
 ## (3 clear columns), on one of its clear columns picked at random. Shops stay
 ## after a visit (only the worm, or digging out the floor, ends one).
+## Two neighbouring segments never both use the clear columns next to their
+## shared edge (a coin per edge says which side gives its up), so shops in a
+## band are at least 2 clear columns (16) apart.
 const SHOP_FIRST_ROW := 30
 const SHOP_SPACING := 20
 const SHOP_SEGMENT := 24
@@ -180,6 +186,7 @@ var _noise := FastNoiseLite.new()
 var _seed := 0
 var _chunks: Dictionary = {}  # Vector2i chunk -> true, for generated (not pruned) chunks
 var _features: Dictionary = {}  # Vector2i chunk -> {eye, eye_cave, <npc kind>, <npc kind>_cave} (_features_of)
+var _raw_feature_cache: Dictionary = {}  # the same before spacing (_raw_features)
 var _shop_caves: Dictionary = {}  # shop Rect2i -> Array[Vector2i] cave cells
 var _pruned_to := 0     # first row not pruned yet (a chunk boundary); nothing above it generates
 var _bottom_row := 0    # first row below every generated chunk
@@ -213,6 +220,7 @@ func setup(world_seed: int) -> void:
 	_noise.frequency = 0.07
 	_chunks.clear()
 	_features.clear()
+	_raw_feature_cache.clear()
 	_shop_caves.clear()
 	_pruned_to = -ceiling_rows
 	_bottom_row = -ceiling_rows
@@ -639,6 +647,39 @@ func _carve_cave(cave: Array[Vector2i], anchor: Vector2i) -> void:
 func _features_of(chunk: Vector2i) -> Dictionary:
 	if _features.has(chunk):
 		return _features[chunk]
+	var result := _raw_features(chunk).duplicate()
+	# Spacing: a feature gives way to the same kind in a neighbouring chunk
+	# closer than FEATURE_MIN_GAP that wins the tie-break (_feature_rank).
+	for kind: StringName in [&"eye"] + NPC_KINDS:
+		var at: Vector2i = result[kind]
+		if at == NO_CELL:
+			continue
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				var other := chunk + Vector2i(dx, dy)
+				if other == chunk:
+					continue
+				var theirs: Vector2i = _raw_features(other)[kind]
+				if theirs != NO_CELL and Vector2(theirs - at).length() < FEATURE_MIN_GAP \
+						and _feature_rank(other) < _feature_rank(chunk):
+					at = NO_CELL
+		if at == NO_CELL:
+			var none: Array[Vector2i] = []
+			result[kind] = NO_CELL
+			result[String(kind) + "_cave"] = none
+	_features[chunk] = result
+	return result
+
+
+## Tie-break between neighbouring chunks' features (lower wins).
+func _feature_rank(chunk: Vector2i) -> int:
+	return hash([_seed, &"feature_rank", chunk.x, chunk.y])
+
+
+## A chunk's eye or NPC before spacing (see _features_of).
+func _raw_features(chunk: Vector2i) -> Dictionary:
+	if _raw_feature_cache.has(chunk):
+		return _raw_feature_cache[chunk]
 	var none: Array[Vector2i] = []
 	var result := {"eye": NO_CELL, "eye_cave": none}
 	for kind: StringName in NPC_KINDS:
@@ -672,7 +713,7 @@ func _features_of(chunk: Vector2i) -> Dictionary:
 					result[kind] = anchor
 					result[String(kind) + "_cave"] = cave
 					break
-	_features[chunk] = result
+	_raw_feature_cache[chunk] = result
 	return result
 
 
@@ -779,11 +820,23 @@ func _shop_rect_for(cell: Vector2i) -> Rect2i:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash([_seed, &"shop", band, segment])
 		var clear_columns := SHOP_SEGMENT / CLEAR_COLUMN_SPACING
+		var choices := range(clear_columns)
+		if _edge_coin(band, segment):  # the left edge's column goes to the left neighbour
+			choices.erase(0)
+		if not _edge_coin(band, segment + 1):  # the right edge's column goes to the right neighbour
+			choices.erase(clear_columns - 1)
 		var x := _segment_origin() + segment * SHOP_SEGMENT + CLEAR_COLUMN_SPACING / 2 \
-				+ rng.randi_range(0, clear_columns - 1) * CLEAR_COLUMN_SPACING
+				+ int(choices[rng.randi_range(0, choices.size() - 1)]) * CLEAR_COLUMN_SPACING
 		var top := SHOP_FIRST_ROW + band * SHOP_SPACING
 		_shop_cache[key] = Rect2i(x, top + SHOP_ROW, 1, 1)
 	return _shop_cache[key]
+
+
+## The coin of the edge between shop segments `segment` - 1 and `segment` in
+## a band: true, the right segment gives up its leftmost clear column; false,
+## the left one its rightmost.
+func _edge_coin(band: int, segment: int) -> bool:
+	return hash([_seed, &"shop_edge", band, segment]) % 2 == 0
 
 
 ## The seller tile of the shop nearest to `cell` at or below its row

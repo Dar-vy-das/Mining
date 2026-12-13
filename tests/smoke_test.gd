@@ -899,6 +899,37 @@ func _ready() -> void:
 			npcs_ok = npcs_ok and kinds_here <= 1 and (kinds_here == 0 or terrain.eye_cell(chunk) == Terrain.NO_CELL)
 	_check(npc_found[&"wheel"].size() >= 3 and npc_found[&"gambler"].size() >= 3 and npcs_ok,
 			"lucky wheels (%d) and gamblers (%d): one tile of a small cave on bedrock, at most one NPC a chunk" % [npc_found[&"wheel"].size(), npc_found[&"gambler"].size()])
+	# Spacing: no two eyes or same-kind NPCs closer than FEATURE_MIN_GAP, no
+	# two shops in a band closer than 2 clear columns.
+	var gap_ok := true
+	var spaced := {&"eye": eyes.duplicate()}
+	for kind: StringName in Terrain.NPC_KINDS:
+		spaced[kind] = []
+	for cy in range(0, 45):
+		for cx: int in strip_chunks:
+			for kind: StringName in Terrain.NPC_KINDS:
+				var at := terrain.npc_cell(Vector2i(cx, cy), kind)
+				if at != Terrain.NO_CELL:
+					spaced[kind].append(at)
+	var spaced_count := 0
+	for kind: StringName in spaced:
+		var list: Array = spaced[kind]
+		spaced_count += list.size()
+		for i in list.size():
+			for j in range(i + 1, list.size()):
+				gap_ok = gap_ok and Vector2(list[i] - list[j]).length() >= Terrain.FEATURE_MIN_GAP
+	_check(gap_ok and spaced_count > 50, "no two eyes, or NPCs of the same kind, closer than %d cells (%d checked)" % [Terrain.FEATURE_MIN_GAP, spaced_count])
+	var shop_gap_ok := true
+	var shop_columns_used := {}
+	for band in 40:
+		var shop_row := Terrain.SHOP_FIRST_ROW + band * Terrain.SHOP_SPACING
+		var previous := -100000
+		for segment in range(-6, 7):
+			var shop_x := terrain._shop_rect_for(Vector2i(terrain._segment_origin() + segment * Terrain.SHOP_SEGMENT, shop_row)).position.x
+			shop_gap_ok = shop_gap_ok and shop_x - previous >= 2 * Terrain.CLEAR_COLUMN_SPACING
+			shop_columns_used[posmod(shop_x - terrain._segment_origin(), Terrain.SHOP_SEGMENT)] = true
+			previous = shop_x
+	_check(shop_gap_ok and shop_columns_used.size() == 3, "shops in a band are at least %d columns apart (all 3 clear columns still used)" % (2 * Terrain.CLEAR_COLUMN_SPACING))
 	var prize_rng := RandomNumberGenerator.new()
 	prize_rng.seed = 3
 	var prizes_ok := true
