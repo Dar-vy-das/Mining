@@ -89,10 +89,10 @@ const MINER_MIN_ROW := 20
 ## Other NPC camps work the same way, rolled after the miner (one NPC per
 ## chunk at most): the lucky wheel (a free spin for ores) and the gambler (one
 ## shell game for cash; deeper, once you have money from shops).
-const WHEEL_CHANCE := 0.07
+const WHEEL_CHANCE := 0.14
 const WHEEL_MIN_ROW := 15
-const GAMBLER_CHANCE := 0.06
-const GAMBLER_MIN_ROW := 45
+const GAMBLER_CHANCE := 0.12
+const GAMBLER_MIN_ROW := 25
 ## Gas stations (the only fuel): common, from near the top.
 const STATION_CHANCE := 0.2
 const STATION_MIN_ROW := 8

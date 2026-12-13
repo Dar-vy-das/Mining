@@ -287,6 +287,11 @@ func _ready() -> void:
 	player.machine = machine_saved
 	_check(other_pool.size() > 0 and other_pool.all(func(data: ArtifactData) -> bool: return data.machine == &"") and ArtifactManager.for_machine(player).size() == 39,
 			"another machine never finds Basic's relics (Gas Card, Lucky Dice, ...)")
+	var echo_idol := Artifacts.find(&"echo_idol")
+	Artifacts.all().erase(echo_idol)  # back before its own check
+	for cell: Vector2i in artifacts.blocks:
+		if artifacts.blocks[cell] == echo_idol:
+			artifacts._assign(cell)
 	var generated_ok := not artifacts.blocks.is_empty()
 	for cell: Vector2i in artifacts.blocks:
 		var held: ArtifactData = artifacts.blocks[cell]
@@ -362,7 +367,8 @@ func _ready() -> void:
 	await _frames(1)
 	_check(not artifacts.blocks.has(probe) and relic_blocks.icon_at(probe) == null, "an artifact block destroyed without digging gives its artifact back")
 	# Echo Idol: the next 2 artifacts found each bring another (same rarity or lower).
-	artifacts.grant(Artifacts.find(&"echo_idol"))
+	Artifacts.all().append(echo_idol)
+	artifacts.grant(echo_idol)
 	var echo_ok := artifacts.echo_left == Artifacts.ECHO_FINDS
 	var owned_before_echo := artifacts.owned.size()
 	var echo_rare := artifacts.roll_at_most(ArtifactData.Rarity.RARE)
@@ -1006,13 +1012,23 @@ func _ready() -> void:
 	await _frames(30)
 	await get_tree().create_timer(GamblerScreen.INPUT_DELAY + 0.1, true).timeout
 	var cash_in := Run.money
+	var second_level := gambler_screen.level()
 	gambler_screen.bet(3)
-	await get_tree().create_timer(GamblerScreen.SHOW_TIME + GamblerScreen.SWAPS * GamblerScreen.SWAP_TIME + 0.3, true).timeout
+	await get_tree().create_timer(GamblerScreen.shuffle_time(second_level) + 0.3, true).timeout
 	var shuffled := gambler_screen.phase == GamblerScreen.Phase.PICK
 	gambler_screen.pick((gambler_screen.prize_slot() + 1) % 3)
 	gambler_screen.leave()
 	await _frames(5)
 	_check(shuffled and Run.money == 0 and cash_in > 0, "he shows the nugget and shuffles; a wrong can loses the stake (all in: $%d -> $0)" % cash_in)
+	var levels_ok := second_level == 1 and gambler_screen.level() == 2
+	for i in range(1, GamblerScreen.LEVELS.size()):
+		levels_ok = levels_ok and GamblerScreen.LEVELS[i].swaps > GamblerScreen.LEVELS[i - 1].swaps \
+				and GamblerScreen.LEVELS[i].swap_time < GamblerScreen.LEVELS[i - 1].swap_time
+	var games_saved := gambler_screen.games_played
+	gambler_screen.games_played = 99
+	levels_ok = levels_ok and gambler_screen.level() == 4 and GamblerScreen.LEVELS[4].name == "IMPOSSIBLE"
+	gambler_screen.games_played = games_saved
+	_check(levels_ok, "every game this run makes the gambler harder: Easy, Normal, Hard, Very Hard, Impossible (more swaps, faster)")
 	# Gas station: land at the pump to fill up (paid per unit); it stays.
 	# Gas Card and 5 Year Warranty are owned: paid service first, free after.
 	player.stats.add_modifier(&"free_fuel", -1.0, 0.0, &"test_paid")

@@ -2,8 +2,9 @@ class_name GamblerScreen
 extends CanvasLayer
 ## The gambler's shell game, once per gambler: pauses the game; you stake a
 ## share of your cash (STAKES: 10%, 25%, 50% or all of it), he shows a gold
-## nugget under one of three rusty cans, shuffles them (SWAPS swaps) and you
-## pick a can. Right: you win PAYOUT x the stake (stake back + twice it);
+## nugget under one of three rusty cans, shuffles them and you pick a can.
+## Every game played with a gambler this run makes the next one harder
+## (LEVELS: Easy, Normal, Hard, Very Hard, Impossible): more swaps, faster. Right: you win PAYOUT x the stake (stake back + twice it);
 ## wrong: the stake is gone. Fair odds (1 in 3 for x3). Walking away without
 ## betting leaves him there. `finished` hands (stake, won) to the game, which
 ## moves the money.
@@ -16,9 +17,15 @@ const INPUT_DELAY := 0.4
 const W := preload("res://scripts/ui/wasteland.gd")
 const STAKES: Array[float] = [0.1, 0.25, 0.5, 1.0]
 const PAYOUT := 3
-const SWAPS := 7
-const SHOW_TIME := 1.0
-const SWAP_TIME := 0.32
+## Difficulty by games played this run (the 5th and later: the last):
+## swaps, seconds per swap, seconds the nugget is shown.
+const LEVELS: Array[Dictionary] = [
+	{"name": "EASY", "swaps": 4, "swap_time": 0.45, "show_time": 1.2, "color": Color(0.45, 1.0, 0.5)},
+	{"name": "NORMAL", "swaps": 7, "swap_time": 0.32, "show_time": 1.0, "color": Color(0.95, 0.85, 0.3)},
+	{"name": "HARD", "swaps": 10, "swap_time": 0.24, "show_time": 0.85, "color": Color(1.0, 0.55, 0.15)},
+	{"name": "VERY HARD", "swaps": 14, "swap_time": 0.17, "show_time": 0.7, "color": Color(1.0, 0.25, 0.2)},
+	{"name": "IMPOSSIBLE", "swaps": 20, "swap_time": 0.11, "show_time": 0.55, "color": Color(0.85, 0.3, 1.0)},
+]
 const SLOT_GAP := 170.0
 const CAN := Color(0.62, 0.33, 0.14)
 const LINES: Array[String] = [
@@ -28,6 +35,10 @@ const LINES: Array[String] = [
 ]
 
 var phase := Phase.STAKE
+## Games played with gamblers this run (the screen lives as long as the run).
+var games_played := 0
+var _level := LEVELS[0]
+var _level_label: Label
 var _xray := false
 var _money := 0
 var _stake := 0
@@ -70,6 +81,9 @@ func open(money: int, game_seed: int, xray := false) -> void:
 	_prize_can = _rng.randi_range(0, 2)
 	phase = Phase.STAKE
 	_line.text = LINES[posmod(game_seed, LINES.size())]
+	_level = LEVELS[level()]
+	_level_label.text = "DIFFICULTY  %d/%d  ·  %s" % [level() + 1, LEVELS.size(), _level.name]
+	_level_label.add_theme_color_override(&"font_color", _level.color)
 	_cash_label.text = "YOUR CASH  $%d" % money
 	_status.text = "PICK YOUR STAKE" if money > 0 else "\"No cash, no game, friend.\""
 	for i in STAKES.size():
@@ -92,6 +106,16 @@ func open(money: int, game_seed: int, xray := false) -> void:
 
 func is_open() -> bool:
 	return visible
+
+
+## Difficulty of the next game (LEVELS index): one step up per game played.
+func level() -> int:
+	return mini(games_played, LEVELS.size() - 1)
+
+
+## Seconds a game at LEVELS[i] takes from the bet to picking.
+static func shuffle_time(i: int) -> float:
+	return LEVELS[i].show_time + LEVELS[i].swaps * LEVELS[i].swap_time
 
 
 ## Cash staked by STAKES[i] of what you have.
@@ -118,8 +142,9 @@ func bet(i: int, instant := false) -> void:
 	if not visible or phase != Phase.STAKE or stake_for(i) < 1:
 		return
 	_stake = stake_for(i)
+	games_played += 1
 	_swaps.clear()
-	for k in SWAPS:
+	for k in int(_level.swaps):
 		var a := _rng.randi_range(0, 2)
 		var b := (a + _rng.randi_range(1, 2)) % 3
 		_swaps.append([a, b])
@@ -189,12 +214,12 @@ func _process(delta: float) -> void:
 	_t += delta
 	match phase:
 		Phase.SHOW:
-			if _t >= SHOW_TIME:
+			if _t >= _level.show_time:
 				phase = Phase.SHUFFLE
 				_t = 0.0
 		Phase.SHUFFLE:
-			if _t >= SWAP_TIME:
-				_t -= SWAP_TIME
+			if _t >= _level.swap_time:
+				_t -= _level.swap_time
 				_apply_swap(_swaps[_swap_i])
 				_swap_i += 1
 				if _swap_i >= _swaps.size():
@@ -210,7 +235,7 @@ func _can_pos(can: int, base: Vector2) -> Vector2:
 		var swap: Array = _swaps[_swap_i]
 		if slot == swap[0] or slot == swap[1]:
 			var other: int = swap[1] if slot == swap[0] else swap[0]
-			var k := smoothstep(0.0, 1.0, _t / SWAP_TIME)
+			var k := smoothstep(0.0, 1.0, _t / _level.swap_time)
 			var x := lerpf((slot - 1) * SLOT_GAP, (other - 1) * SLOT_GAP, k)
 			var arc := sin(k * PI) * 40.0 * (1.0 if slot == swap[0] else -1.0)
 			pos = base + Vector2(x, arc * 0.5)
@@ -228,7 +253,7 @@ func _draw_table() -> void:
 		var lift := 0.0
 		var slot := _slot_of[can]
 		if phase == Phase.SHOW and can == _prize_can:
-			lift = sin(minf(_t / SHOW_TIME, 1.0) * PI) * 90.0
+			lift = sin(minf(_t / _level.show_time, 1.0) * PI) * 90.0
 		elif phase == Phase.RESULT and (slot == _picked or (_t > 0.6 and can == _prize_can)):
 			lift = minf(_t * 4.0, 1.0) * 90.0
 		if can == _prize_can and (lift > 0.0):
@@ -283,6 +308,9 @@ func _build() -> void:
 	title.text = "THE GAMBLER"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(W.title(title, 64, Color(0.3, 0.9, 0.45)))
+	_level_label = Label.new()
+	_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(W.title(_level_label, 30, W.SAND))
 	_line = Label.new()
 	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
