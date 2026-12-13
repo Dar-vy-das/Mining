@@ -93,6 +93,20 @@ func _ready() -> void:
 	await _hold(&"move_left", 4.0)
 	_check(not left_diggable or not terrain.has_block(left), "digs left")
 
+	# A fall costs one move however long it is (the worm doesn't race ahead mid-air).
+	player.global_position.x = terrain.cell_center(terrain.cell_at(player.global_position)).x
+	player.velocity = Vector2.ZERO
+	await _frames(5)
+	var fall_from := terrain.cell_at(player.global_position)
+	for dy in range(1, 7):
+		terrain.set_block(fall_from + Vector2i(0, dy), -1)
+	terrain.set_block(fall_from + Vector2i(0, 7), Terrain.Block.STONE)
+	var fall_ticks := Run.ticks
+	await _frames(90)
+	_check(terrain.cell_at(player.global_position) == fall_from + Vector2i(0, 6) and Run.ticks - fall_ticks == Ticks.MOVE,
+			"a 6-row fall spends %d ticks, one move (%d)" % [Ticks.MOVE, Run.ticks - fall_ticks])
+	player.heal(player.max_hull())
+
 	# --- Fuel ---
 	var fuel_before := player.fuel
 	await _frames(30)
