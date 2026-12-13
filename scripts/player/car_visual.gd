@@ -30,10 +30,12 @@ var turbos := false
 var rotor := false   # Helicopter Wings
 var roof_drill := false
 var drill_up := false  # the roof drill is drilling
-var chainsaw := false  # Chainsaw Wheels
+var chainsaw := false  # Spiked Wheels
 var pile_driver := false  # Pogo Stomp: a stomp plate between the wheels
 var rotor_saw := false  # Rotor Saw: saw discs on the rotor tips
 var carbide_tip := false  # Bedrock Breaker: a glowing violet tip on the drill
+var trailer := false  # Scrap Trailer: a towed cart behind
+var battering_ram := false  # Battering Ram: a spiked ram plate on the nose
 var hammer_ready := false  # Rebound Hammer: the next hit is the strong one (the tip glows)
 var driving := false   # rolling along the floor
 var _wheel_turn := 0.0
@@ -71,6 +73,8 @@ func _poly(points: Array, color: Color) -> void:
 
 
 func _draw() -> void:
+	if trailer:
+		_draw_trailer()
 	# Exhaust stacks behind the cab, spitting fire (more while drilling).
 	for i in 2:
 		var x := -26.0 + i * 7.0
@@ -101,6 +105,8 @@ func _draw() -> void:
 	if drill_down:
 		for k in 3:
 			_poly([Vector2(31, -2 + k * 5), Vector2(31, 2 + k * 5), Vector2(38, k * 5)], W.CHROME.darkened(0.2))
+	if battering_ram:
+		_draw_battering_ram()
 	# Wheels: fat tyres with spiked hubs.
 	for wx: float in [-18.0, 18.0]:
 		var c := Vector2(wx, 16)
@@ -109,7 +115,7 @@ func _draw() -> void:
 			var a := TAU * k / 8.0 + _wheel_turn
 			draw_line(c + Vector2.from_angle(a) * 9.0, c + Vector2.from_angle(a) * 12.0, Color(0.2, 0.2, 0.2), 2.0)
 		if chainsaw:
-			# Chainsaw Wheels: a ring of saw teeth around the tyre.
+			# Spiked Wheels: a ring of saw teeth around the tyre.
 			for k in 12:
 				var a := TAU * k / 12.0 + _wheel_turn
 				var out := Vector2.from_angle(a)
@@ -202,6 +208,35 @@ func _draw_carbide_tip(base_a: Vector2, base_b: Vector2, tip: Vector2) -> void:
 			var t := fmod(_time * 3.0 + k * 0.25, 1.0)
 			var side := Vector2(-out.y, out.x) * (k - 1.5) * 6.0 * t
 			draw_line(tip - out * 4.0 * t + side, tip - out * (4.0 * t + 4.0) + side * 1.3, Color(carbide.lightened(0.6), 1.0 - t), 2.0)
+
+
+## Scrap Trailer: a rusty scrap cart on a tow bar behind the car, on one
+## spiked wheel.
+func _draw_trailer() -> void:
+	draw_line(_p(-31, 6), _p(-42, 8), W.CHROME.darkened(0.3), 4.0)
+	_poly([Vector2(-72, -10), Vector2(-42, -10), Vector2(-44, 10), Vector2(-70, 10)], ARMOR_DARK)
+	_poly([Vector2(-70, -6), Vector2(-44, -6), Vector2(-45, 0), Vector2(-69, 0)], body_color.darkened(0.3))
+	for x: float in [-66.0, -50.0]:
+		W.rivet(self, _p(x, 5), 1.6)
+	# Scrap poking out of the top.
+	draw_line(_p(-66, -10), _p(-62, -20), W.CHROME, 3.0)
+	draw_line(_p(-56, -10), _p(-50, -17), W.CHROME.darkened(0.2), 3.0)
+	var c := _p(-57, 16)
+	draw_circle(c, 10, TIRE)
+	for k in 10:
+		var a := TAU * k / 10.0 + _wheel_turn
+		var out := Vector2.from_angle(a)
+		var side := Vector2.from_angle(a + PI / 2.0)
+		draw_colored_polygon(PackedVector2Array([c + out * 9.0 - side * 2.0, c + out * 9.0 + side * 2.0, c + out * 14.0]), W.CHROME)
+	draw_circle(c, 4, W.CHROME.darkened(0.3))
+
+
+## Battering Ram: a hazard-striped ram plate with spikes on the nose.
+func _draw_battering_ram() -> void:
+	_poly([Vector2(31, -12), Vector2(37, -12), Vector2(37, 10), Vector2(31, 10)], ARMOR_DARK)
+	for k in 4:
+		var y := -9.0 + k * 6.0
+		_poly([Vector2(37, y - 2.5), Vector2(37, y + 2.5), Vector2(45, y)], W.CHROME)
 
 
 ## Pogo Stomp: coils between the hull and each wheel, bouncing.

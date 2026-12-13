@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"gold_ballast"
+display_name = "Gold Ballast"
+description = "Every gold in cargo adds +1 sideways drill power, up to +5 per level."
+order = 51
+color = Color(1, 0.8, 0.2, 1)
+stat = &"gold_ballast"
+add = 5.0
+mult = 0.0
+levels = 5
+requires = &"spiked_wheels"

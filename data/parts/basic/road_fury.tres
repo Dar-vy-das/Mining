@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"road_fury"
+display_name = "Road Fury"
+description = "Every cell driven straight adds a stack of +2 wheel power, up to 10. Stopping or turning clears it."
+order = 47
+color = Color(0.3, 1, 0.95, 1)
+rarity = 1
+stat = &"road_fury"
+add = 1.0
+mult = 0.0
+levels = 1
+requires = &"spiked_wheels"

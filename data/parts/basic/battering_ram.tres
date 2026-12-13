@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"battering_ram"
+display_name = "Battering Ram"
+description = "A spiked ram plate on the nose: drive 2+ cells straight into a wall to hit it for 3x dig damage."
+order = 43
+color = Color(1, 0.72, 0.15, 1)
+rarity = 2
+stat = &"battering_ram"
+add = 1.0
+mult = 0.0
+levels = 1
+requires = &"spiked_wheels"

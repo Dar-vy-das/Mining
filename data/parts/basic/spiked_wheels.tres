@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"spiked_wheels"
+display_name = "Spiked Wheels"
+description = "Spiked saw-toothed tyres: driving along the floor cuts the blocks under the wheels (dig damage, no fuel). Opens the driving path."
+order = 14
+color = Color(1, 0.72, 0.15, 1)
+rarity = 2
+stat = &"wheel_saw"
+add = 1.0
+mult = 0.0

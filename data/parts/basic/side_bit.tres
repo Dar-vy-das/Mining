@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"side_bit"
+display_name = "Side Bit"
+description = "+4 drill power drilling sideways, per level."
+order = 49
+color = Color(0.7, 0.7, 0.75, 1)
+stat = &"side_power"
+add = 4.0
+mult = 0.0
+levels = 5
+requires = &"spiked_wheels"

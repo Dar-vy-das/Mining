@@ -383,7 +383,7 @@ func depth_at(global_pos: Vector2) -> int:
 
 ## Whether cell is the bedrock under a seller's or miner's tile: never
 ## breakable (not even with the Bedrock Breaker), so landing hard on them
-## (Pile Driver) or sawing along (Chainsaw Wheels) can't break it.
+## (Pogo Stomp) or sawing along (Spiked Wheels) can't break it.
 func is_npc_floor(cell: Vector2i) -> bool:
 	var above := cell + Vector2i.UP
 	if _shop_rect_for(above).has_point(above):

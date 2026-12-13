@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"scrap_trailer"
+display_name = "Scrap Trailer"
+description = "A towed scrap cart: the longer car rolls over 1-block holes while driving, its spiked wheel cuts the floor behind, +5 wheel power, +10 cargo and +50 fuel tank."
+order = 45
+color = Color(1, 0.72, 0.15, 1)
+rarity = 2
+stat = &"trailer"
+add = 1.0
+mult = 0.0
+levels = 1
+requires = &"spiked_wheels"

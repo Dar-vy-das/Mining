@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"wide_plough"
+display_name = "Wide Plough"
+description = "A plough blade on the wheels: they also cut the floor block ahead of the car (and the trailer's)."
+order = 44
+color = Color(1, 0.72, 0.15, 1)
+rarity = 2
+stat = &"wide_plough"
+add = 1.0
+mult = 0.0
+levels = 1
+requires = &"spiked_wheels"

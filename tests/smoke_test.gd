@@ -780,7 +780,7 @@ func _ready() -> void:
 	var rares := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_rare())
 	var legendaries := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_legendary())
 	var common_ids := commons.map(func(u: UpgradeData) -> StringName: return u.id)
-	_check(common_ids == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup", &"shock_absorbers", &"magnet", &"cargo_rack", &"gold_sniffer", &"ore_bit", &"rock_teeth", &"gold_burner", &"saw_teeth", &"gold_lift", &"lean_mixture"], "Basic's common parts: %s" % str(common_ids))
+	_check(common_ids == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup", &"shock_absorbers", &"magnet", &"cargo_rack", &"gold_sniffer", &"ore_bit", &"rock_teeth", &"gold_burner", &"saw_teeth", &"gold_lift", &"lean_mixture", &"side_bit", &"freewheel_hub", &"gold_ballast"], "Basic's common parts: %s" % str(common_ids))
 	var drill_path := basic_parts.filter(func(u: UpgradeData) -> bool: return u.requires == &"long_drill")
 	var drill_rarities := [0, 0, 0]
 	for u: UpgradeData in drill_path:
@@ -793,9 +793,15 @@ func _ready() -> void:
 		fly_rarities[u.rarity] += 1
 	_check(fly_rarities == [3, 3, 3] and fly_path.all(func(u: UpgradeData) -> bool: return u.is_rare() or u.max_level() == 5),
 			"the flying path (needs Helicopter Wings): 3 legendary, 3 rare and 3 common parts")
+	var drive_path := basic_parts.filter(func(u: UpgradeData) -> bool: return u.requires == &"spiked_wheels")
+	var drive_rarities := [0, 0, 0]
+	for u: UpgradeData in drive_path:
+		drive_rarities[u.rarity] += 1
+	_check(drive_rarities == [3, 3, 3] and drive_path.all(func(u: UpgradeData) -> bool: return u.is_rare() or u.max_level() == 5),
+			"the driving path (needs Spiked Wheels): 3 legendary, 3 rare and 3 common parts")
 	var legendary_ids := legendaries.map(func(u: UpgradeData) -> StringName: return u.id)
-	_check(rares.filter(func(u: UpgradeData) -> bool: return not u.is_legendary()).map(func(u: UpgradeData) -> StringName: return u.id) == [&"chainsaw_wheels", &"shop_compass", &"gold_sieve", &"rebound_hammer", &"deep_bore", &"gold_rush", &"skyhook_magnet", &"long_blades", &"spring_coil"] and rares.size() == 22 and legendary_ids == [&"long_drill", &"wide_drill", &"ejector_seat", &"flamethrower_drill", &"turbo_drill", &"helicopter_wings", &"roof_drill", &"relic_dowser", &"bedrock_breaker", &"rotor_saw", &"fault_line", &"pogo_stomp", &"lookout_rotor"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1 or u.id == &"gold_sieve"),
-			"Basic has 9 rare and 13 legendary parts, one-off but the Gold Sieve")
+	_check(rares.filter(func(u: UpgradeData) -> bool: return not u.is_legendary()).map(func(u: UpgradeData) -> StringName: return u.id) == [&"shop_compass", &"gold_sieve", &"rebound_hammer", &"deep_bore", &"gold_rush", &"skyhook_magnet", &"long_blades", &"spring_coil", &"gold_grinder", &"road_fury", &"gold_odometer"] and rares.size() == 28 and legendary_ids == [&"long_drill", &"wide_drill", &"spiked_wheels", &"ejector_seat", &"flamethrower_drill", &"turbo_drill", &"helicopter_wings", &"roof_drill", &"relic_dowser", &"bedrock_breaker", &"rotor_saw", &"fault_line", &"pogo_stomp", &"lookout_rotor", &"battering_ram", &"wide_plough", &"scrap_trailer"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1 or u.id == &"gold_sieve"),
+			"Basic has 11 rare and 17 legendary parts, one-off but the Gold Sieve")
 	var gold_sniffer: UpgradeData = commons.filter(func(u: UpgradeData) -> bool: return u.id == &"gold_sniffer")[0]
 	_check(gold_sniffer.max_level() == 1, "Gold Sniffer has no range to upgrade (1 level)")
 	var sieve: UpgradeData = rares.filter(func(u: UpgradeData) -> bool: return u.id == &"gold_sieve")[0]
@@ -1114,18 +1120,111 @@ func _ready() -> void:
 	Input.action_press(&"move_left")
 	await _frames(12)
 	Input.action_release(&"move_left")
-	shop.buy(shop.find(&"chainsaw_wheels"))
+	var drive_locked := not shop._can_fit(shop.find(&"battering_ram")) and not shop._can_fit(shop.find(&"side_bit"))
+	shop.buy(shop.find(&"spiked_wheels"))
+	_check(drive_locked and shop._can_fit(shop.find(&"battering_ram")) and shop._can_fit(shop.find(&"side_bit")), "the driving path's parts only turn up once Spiked Wheels are fitted")
 	_check(player.wheel_cells().size() >= 1 and player.wheel_cells().all(func(c: Vector2i) -> bool: return c.y == floor_row), "the wheels sit on the floor row")
 	Input.action_press(&"move_right")
 	await _frames(12)
 	Input.action_release(&"move_right")
-	_check(plain_wheels and floor_cut.call(), "Chainsaw Wheels: driving cuts the blocks under the wheels (plain wheels don't)")
-	player.stats.remove_source(&"upgrade_chainsaw_wheels")
+	_check(plain_wheels and floor_cut.call(), "Spiked Wheels: driving cuts the blocks under the wheels (plain wheels don't)")
+	player.stats.remove_source(&"upgrade_spiked_wheels")
 	Input.action_press(&"move_left")
 	await _frames(12)
 	Input.action_release(&"move_left")
 	reset_floor.call()
 	await _frames(20)
+	# Driving path. Scrap Trailer: cargo, tank and wheel power; it and the Wide Plough widen the cut.
+	var cargo_before := player.stats.get_value(&"cargo")
+	var tank_before := player.max_fuel()
+	shop.buy(shop.find(&"scrap_trailer"))
+	var below_car := terrain.cell_at(player.global_position) + Vector2i.DOWN
+	_check(is_equal_approx(player.stats.get_value(&"cargo"), cargo_before + Player.TRAILER_CARGO) and is_equal_approx(player.max_fuel(), tank_before + Player.TRAILER_FUEL)
+			and is_equal_approx(player.stats.get_value(&"wheel_power"), Player.TRAILER_WHEEL_POWER) and player.wheel_cells().has(below_car - Vector2i(player.facing, 0)),
+			"Scrap Trailer: +10 cargo, +50 tank, +5 wheel power, and its wheel cuts the floor behind")
+	shop.buy(shop.find(&"wide_plough"))
+	_check(player.wheel_cells().has(below_car + Vector2i(player.facing, 0)), "Wide Plough: the wheels also cut the floor ahead")
+	# The trailer rolls over a 1-block hole; a run-up into a wall rams it.
+	shop.buy(shop.find(&"battering_ram"))
+	var rams := [0]
+	player.rammed.connect(func(_c: Vector2i) -> void: rams[0] += 1)
+	var road_x := terrain.cell_at(player.global_position).x
+	var road_row := terrain.cell_at(player.global_position).y
+	terrain.ensure_area(Rect2i(road_x - 4, road_row - 3, 14, 6))
+	var road_saved := {}
+	for x in range(road_x - 2, road_x + 8):
+		for y in range(road_row - 2, road_row + 2):
+			road_saved[Vector2i(x, y)] = terrain.get_block(Vector2i(x, y))
+			terrain.set_block(Vector2i(x, y), Terrain.Block.STONE if y == road_row + 1 else -1)
+	var road_hole := Vector2i(road_x + 2, road_row + 1)
+	var road_wall := Vector2i(road_x + 6, road_row)
+	terrain.set_block(road_hole, -1)
+	terrain.set_block(road_wall, Terrain.Block.STONE)
+	player.stats.add_modifier(&"wheel_saw", -1.0, 0.0, &"test_no_saw")  # keep the road whole
+	await _frames(2)
+	player.global_position = terrain.cell_center(Vector2i(road_x, road_row))
+	player.velocity = Vector2.ZERO
+	await _frames(20)
+	Input.action_press(&"move_right")
+	await _frames(90)
+	Input.action_release(&"move_right")
+	var road_cell := terrain.cell_at(player.global_position)
+	_check(road_cell.y == road_row and road_cell.x > road_hole.x, "Scrap Trailer: driving rolls over a 1-block hole (at %s)" % str(road_cell - Vector2i(road_x, road_row)))
+	_check(rams[0] >= 1 and (not terrain.has_block(road_wall) or terrain.damage_at(road_wall) > 0.0), "Battering Ram: a run-up into a wall rams it (3x dig damage)")
+	player.stats.remove_source(&"test_no_saw")
+	# Road Fury, Gold Grinder, Gold Odometer, Side Bit, Gold Ballast, Freewheel Hub.
+	shop.buy(shop.find(&"road_fury"))
+	player.run_cells = 4
+	var fury_four := player.fury_stacks() == 4
+	player.run_cells = 30
+	_check(fury_four and player.fury_stacks() == Player.FURY_MAX_STACKS and hud.buff_texts().has("FURY x%d" % Player.FURY_MAX_STACKS), "Road Fury: a stack per cell driven straight, 10 at most")
+	player.run_cells = 0
+	shop.buy(shop.find(&"gold_grinder"))
+	var grind_cells := player.wheel_cells()
+	for cell in grind_cells:
+		terrain.set_block(cell, Terrain.Block.STONE)
+	terrain.set_block(grind_cells[0], Terrain.Block.GOLD)
+	terrain.damage_block(grind_cells[0], terrain.health(grind_cells[0]) - 0.1)
+	player.grinder_cuts = 0
+	player._cut_floor(1.0)
+	var ground_gold := player.grinder_cuts == Player.GRINDER_CUTS
+	player._cut_floor(1.0)
+	_check(ground_gold and player.grinder_cuts == Player.GRINDER_CUTS - 1 and hud.buff_texts().has("GRINDER %d" % (Player.GRINDER_CUTS - 1)), "Gold Grinder: wheel-cut gold doubles the next 5 cuts")
+	player.grinder_cuts = 0
+	shop.buy(shop.find(&"gold_odometer"))
+	var nuggets := [0]
+	player.odometer_gold.connect(func(_at: Vector2) -> void: nuggets[0] += 1)
+	player.odometer = 0
+	for i in Player.ODOMETER_CELLS:
+		player._count_odometer()
+	_check(nuggets[0] == 1 and player.odometer == 0 and hud.buff_texts().has("ODO 0/%d" % Player.ODOMETER_CELLS), "Gold Odometer: a gold nugget every 15 cells driven")
+	shop.buy(shop.find(&"side_bit"))
+	shop.buy(shop.find(&"gold_ballast"))
+	Run.take_inventory()
+	var no_ballast := is_equal_approx(player.side_power(), 4.0)
+	Run.add_item(&"gold", 3)
+	var three_gold := is_equal_approx(player.ballast_power(), 3.0)
+	Run.add_item(&"gold", 10)
+	_check(no_ballast and three_gold and is_equal_approx(player.ballast_power(), 5.0) and is_equal_approx(player.side_power(), 9.0),
+			"Side Bit: +4 sideways power; Gold Ballast: +1 per gold in cargo, 5 per level at most")
+	Run.take_inventory()
+	shop.buy(shop.find(&"freewheel_hub"))
+	player.fuel = 100.0
+	player._use_fuel(1.0, 1)
+	var drive_burn := 100.0 - player.fuel
+	_check(is_equal_approx(drive_burn, maxf(0.1, player.drive_fuel_use - player.stats.get_value(&"fuel_saving")) - 0.2), "Freewheel Hub: driving burns 0.2 fuel/s less (%.2f)" % drive_burn)
+	player.fuel = player.max_fuel()
+	for id: StringName in [&"scrap_trailer", &"wide_plough", &"battering_ram", &"road_fury", &"gold_grinder", &"gold_odometer", &"side_bit", &"gold_ballast", &"freewheel_hub", &"spiked_wheels"]:
+		player.stats.remove_source(StringName("upgrade_" + id))
+		Run.upgrades.erase(id)
+	for cell: Vector2i in road_saved:
+		terrain.set_block(cell, road_saved[cell])
+	for cell in grind_cells:
+		terrain.set_block(cell, Terrain.Block.STONE)
+	await _frames(2)
+	player.global_position = terrain.cell_center(Vector2i(road_x, road_row))
+	player.velocity = Vector2.ZERO
+	await _frames(30)
 	# Helicopter Wings: hold fly_up to climb (room above cleared first).
 	var heli_cell := terrain.cell_at(player.global_position)
 	for dy in range(1, 4):

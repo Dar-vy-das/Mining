@@ -14,13 +14,17 @@ signal fuel_changed(fuel: float, max_fuel: float)
 signal died(reason: String)
 ## The Ejector Seat saved the car from `reason` (it lives on).
 signal ejected(reason: String)
+## Battering Ram hit the wall at `cell`.
+signal rammed(cell: Vector2i)
+## Gold Odometer: a gold nugget falls at `at` (world).
+signal odometer_gold(at: Vector2)
 
 const NO_TARGET := Vector2i(1 << 30, 1 << 30)
 ## Helicopter Wings: how fast the car reaches its climb speed (units/s²), and
 ## the extra fuel per second it burns while flying.
 const FLY_ACCELERATION := 3200.0
 const FLY_FUEL_USE := 2.0
-## Wheel centres from the car's centre (x), for Chainsaw Wheels.
+## Wheel centres from the car's centre (x), for Spiked Wheels.
 const WHEEL_X := 18.0
 ## Roof Drill: reaches a ceiling at most this far above the car's top (px).
 const ROOF_REACH := 30.0
@@ -48,6 +52,22 @@ const BORE_MAX_STACKS := 10
 ## Gold Rush: breaking gold ore gives the next RUSH_HITS drill hits RUSH_POWER more.
 const RUSH_HITS := 3
 const RUSH_POWER := 10.0
+## Battering Ram: driving RAM_MIN_RUN+ cells straight into a wall hits it for
+## RAM_MULT x dig damage.
+const RAM_MIN_RUN := 2
+const RAM_MULT := 3.0
+## Road Fury: each cell driven straight adds FURY_STACK_POWER wheel power, up
+## to FURY_MAX_STACKS.
+const FURY_STACK_POWER := 2.0
+const FURY_MAX_STACKS := 10
+## Gold Grinder: cutting gold ore with the wheels doubles the next GRINDER_CUTS cuts.
+const GRINDER_CUTS := 5
+## Gold Odometer: a gold nugget every ODOMETER_CELLS cells driven.
+const ODOMETER_CELLS := 15
+## Scrap Trailer: what the towed cart adds.
+const TRAILER_CARGO := 10.0
+const TRAILER_FUEL := 50.0
+const TRAILER_WHEEL_POWER := 5.0
 
 @export var acceleration := 2400.0
 @export var gravity := 2400.0
@@ -97,7 +117,17 @@ var stats := StatBlock.new({
 	&"rotor_power": 0.0,   # extra drill power on Rotor Saw hits (Saw Teeth part)
 	&"fuel_per_gold_flying": 0.0, # fuel for every gold collected while flying (Gold Lift part)
 	&"fly_fuel_saving": 0.0, # flying fuel per second saved (Lean Mixture part)
-	&"wheel_saw": 0.0,     # share of drill damage the wheels deal to the floor while driving (Chainsaw Wheels part)
+	&"wheel_saw": 0.0,     # share of drill damage the wheels deal to the floor while driving (Spiked Wheels part)
+	&"wheel_power": 0.0,   # extra drill power on wheel cuts (Scrap Trailer)
+	&"battering_ram": 0.0, # 1+: driving RAM_MIN_RUN+ cells into a wall rams it (Battering Ram part)
+	&"wide_plough": 0.0,   # 1+: the wheels also cut the floor cell ahead (Wide Plough part)
+	&"trailer": 0.0,       # 1+: a towed cart: rolls over 1-block holes, more cargo / tank / wheel power (Scrap Trailer part)
+	&"gold_grinder": 0.0,  # 1+: wheel-cut gold doubles the next GRINDER_CUTS cuts (Gold Grinder part)
+	&"road_fury": 0.0,     # 1+: driving straight stacks wheel power (Road Fury part)
+	&"gold_odometer": 0.0, # 1+: a gold nugget every ODOMETER_CELLS cells driven (Gold Odometer part)
+	&"side_power": 0.0,    # extra drill power drilling sideways (Side Bit part)
+	&"drive_fuel_saving": 0.0, # driving fuel per second saved (Freewheel Hub part)
+	&"gold_ballast": 0.0,  # sideways drill power per gold in cargo, at most this much (Gold Ballast part)
 	&"fly_speed": 0.0,     # climb speed while holding fly_up, 0 = can't fly (Helicopter Wings part)
 	&"fuel_pickup": 0.0,   # extra fuel from every fuel can (shop upgrade)
 	&"fuel_gain": 0.35,    # share of a fuel cache's amount a can gives (Twin Tanks relic: x2 = 70%)
@@ -144,6 +174,17 @@ var bore_stacks := 0
 var _bore_column := 0
 ## Gold Rush: powered drill hits left.
 var rush_hits := 0
+## Cells driven along the floor in one direction without stopping or turning
+## (Battering Ram, Road Fury), and the direction.
+var run_cells := 0
+var _run_dir := 0
+var _last_column := 0
+## Gold Odometer: cells driven toward the next nugget.
+var odometer := 0
+## Gold Grinder: doubled wheel cuts left.
+var grinder_cuts := 0
+## Scrap Trailer: the car is rolling over a 1-block hole.
+var _bridging := false
 
 @onready var _visual: CarVisual = $Visual
 @onready var _half_size: Vector2 = ($CollisionShape2D.shape as RectangleShape2D).size / 2.0
@@ -292,6 +333,7 @@ func _physics_process(delta: float) -> void:
 
 	var move_speed := stats.get_value(&"move_speed")
 	var digging_down := _is_digging and _dig_cell.y > _current_cell().y
+	_bridging = _over_small_hole(dir, dig_down)
 	if digging_down or (dig_down and is_on_floor()):
 		velocity.x = _pull_to_column_center(move_speed)
 	elif _is_digging:
@@ -304,21 +346,25 @@ func _physics_process(delta: float) -> void:
 	elif _flying:
 		velocity.y = move_toward(velocity.y, -fly_speed, FLY_ACCELERATION * delta)
 		_fall_start_y = global_position.y  # a flight never counts as a fall
+	elif _bridging:
+		velocity.y = 0.0
+		_fall_start_y = global_position.y
 	else:
 		velocity.y = minf(velocity.y + gravity * delta, max_fall_speed)
 
-	var was_on_floor := is_on_floor()
+	var was_on_floor := is_grounded()
 	var impact_speed := velocity.y
 	move_and_slide()
-	if was_on_floor and not is_on_floor():
+	if was_on_floor and not is_grounded():
 		_fall_start_y = global_position.y
-	elif not is_on_floor():
+	elif not is_grounded():
 		_fall_start_y = minf(_fall_start_y, global_position.y)
 	elif not was_on_floor:
 		_on_landed(impact_speed)
 
 	if bore_stacks > 0 and (_flying or _current_cell().x != _bore_column):
 		bore_stacks = 0
+	_track_driving(dir)
 	_saw_floor(delta)
 	_rotor_saw(delta)
 	_use_fuel(delta, dir)
@@ -335,17 +381,21 @@ func _physics_process(delta: float) -> void:
 	_visual.roof_drill = stats.get_value(&"roof_drill") > 0.0
 	_visual.drill_up = _is_digging and _dig_cell.y < _current_cell().y
 	_visual.chainsaw = stats.get_value(&"wheel_saw") > 0.0
+	_visual.trailer = stats.get_value(&"trailer") > 0.0
+	_visual.battering_ram = stats.get_value(&"battering_ram") > 0.0
 	_visual.pile_driver = _visual.springs
 	_visual.carbide_tip = stats.get_value(&"bedrock_drill") > 0.0
 	_visual.rotor_saw = stats.get_value(&"rotor_saw") > 0.0
 	_visual.hammer_ready = hammer_ready()
 	terrain.bedrock_health = Terrain.BEDROCK_DRILL_HEALTH if _visual.carbide_tip else 0
-	_visual.driving = is_on_floor() and absf(velocity.x) > 20.0
+	_visual.driving = is_grounded() and absf(velocity.x) > 20.0
 	_visual.flying = _flying
 
 
 func _on_stat_changed(stat: StringName) -> void:
 	match stat:
+		&"trailer":
+			_fit_trailer()
 		&"max_hull":
 			hull = minf(hull, max_hull())
 			hull_changed.emit(hull, max_hull())
@@ -394,12 +444,78 @@ func pogo_cells(fall_blocks: float) -> Array[Vector2i]:
 	return cells
 
 
+## Scrap Trailer: the towed cart adds TRAILER_CARGO cargo, TRAILER_FUEL tank
+## and TRAILER_WHEEL_POWER wheel power while fitted.
+func _fit_trailer() -> void:
+	var fuel_before := max_fuel()
+	stats.remove_source(&"scrap_trailer")
+	if stats.get_value(&"trailer") > 0.0:
+		stats.add_modifier(&"cargo", TRAILER_CARGO, 0.0, &"scrap_trailer")
+		stats.add_modifier(&"max_fuel", TRAILER_FUEL, 0.0, &"scrap_trailer")
+		stats.add_modifier(&"wheel_power", TRAILER_WHEEL_POWER, 0.0, &"scrap_trailer")
+	add_fuel(max_fuel() - fuel_before)
+
+
+## On the floor, or rolling over a 1-block hole with the Scrap Trailer.
+func is_grounded() -> bool:
+	return is_on_floor() or _bridging
+
+
+## Scrap Trailer: while driving (not digging down), a hole one block wide
+## under the car is bridged - the cart behind and the floor ahead hold it up.
+func _over_small_hole(dir: int, dig_down: bool) -> bool:
+	if stats.get_value(&"trailer") <= 0.0 or dir == 0 or dig_down or _flying or velocity.y < -1.0:
+		return false
+	if not (is_on_floor() or _bridging):
+		return false
+	var below := _current_cell() + Vector2i.DOWN
+	return not terrain.has_block(below) and terrain.has_block(below - Vector2i(dir, 0)) and terrain.has_block(below + Vector2i(dir, 0))
+
+
+## Counts cells driven along the floor: run_cells (straight, cleared by
+## stopping or turning; Battering Ram, Road Fury) and the Gold Odometer.
+func _track_driving(dir: int) -> void:
+	var column := _current_cell().x
+	if column != _last_column:
+		var step := signi(column - _last_column)
+		if is_grounded() and not _flying and absi(column - _last_column) == 1:
+			run_cells = run_cells + 1 if step == _run_dir else 1
+			_run_dir = step
+			_count_odometer()
+		else:
+			run_cells = 0
+		_last_column = column
+	if dir != _run_dir or (not is_grounded() and not _bridging):
+		run_cells = 0
+
+
+func _count_odometer() -> void:
+	if stats.get_value(&"gold_odometer") <= 0.0:
+		return
+	odometer += 1
+	if odometer >= ODOMETER_CELLS:
+		odometer = 0
+		odometer_gold.emit(global_position - Vector2(_run_dir * Terrain.BLOCK_SIZE * 0.6, 20.0))
+
+
+## Road Fury stacks now (each FURY_STACK_POWER wheel power).
+func fury_stacks() -> int:
+	return mini(run_cells, FURY_MAX_STACKS) if stats.get_value(&"road_fury") > 0.0 else 0
+
+
+## Gold Ballast: sideways drill power from the gold in cargo.
+func ballast_power() -> float:
+	return minf(float(Run.inventory.get(&"gold", 0)), stats.get_value(&"gold_ballast"))
+
+
 ## Idle/driving fuel use over time. Drilling instead pays per hit (see _hit).
 func _use_fuel(delta: float, dir: int) -> void:
 	if _is_digging:
 		return
 	var rate := drive_fuel_use if dir != 0 else idle_fuel_use
 	rate = maxf(0.1, rate - stats.get_value(&"fuel_saving"))
+	if dir != 0 and not _flying:
+		rate = maxf(0.0, rate - stats.get_value(&"drive_fuel_saving"))  # Freewheel Hub
 	if _flying:
 		rate += maxf(0.0, FLY_FUEL_USE - stats.get_value(&"fly_fuel_saving"))
 	_spend_fuel(rate * delta)
@@ -428,7 +544,7 @@ func _find_dig_target(dir: int, dig_down: bool, up := false) -> Vector2i:
 		var ceiling := terrain.cell_center(above).y + Terrain.BLOCK_SIZE / 2.0
 		if terrain.is_diggable(above) and top_y() - ceiling < ROOF_REACH:
 			return above
-	if not is_on_floor():
+	if not is_grounded():
 		# Gyro Bore: while flying, drill into the wall beside the car.
 		if _flying and dir != 0 and stats.get_value(&"fly_side_dig") > 0.0:
 			var wall := cell + Vector2i(dir, 0)
@@ -457,6 +573,9 @@ func _dig(cell: Vector2i, delta: float) -> void:
 		_is_digging = true
 		_dig_cell = cell
 		_drill_timer = 0.0
+		if cell.y == _current_cell().y and run_cells >= RAM_MIN_RUN and stats.get_value(&"battering_ram") > 0.0:
+			if _ram(cell):
+				return
 	_drill_timer += delta
 	while _drill_timer >= DRILL_TICK and _dig_cell == cell and not is_dead:
 		_drill_timer -= DRILL_TICK
@@ -465,6 +584,23 @@ func _dig(cell: Vector2i, delta: float) -> void:
 
 ## One drill hit: costs fuel and deals drill_damage() to the block. Damage
 ## stays on the block (Terrain.damage_at) if the drill moves away.
+## Battering Ram: a run-up into a wall hits it for RAM_MULT x dig damage
+## (sideways bonuses included). True if the block broke.
+func _ram(cell: Vector2i) -> bool:
+	var direction := cell - _current_cell()
+	run_cells = 0
+	rammed.emit(cell)
+	var broke := terrain.damage_block(cell, drill_damage(cell, side_power()) * RAM_MULT, &"drill", direction)
+	if broke:
+		_stop_digging()
+	return broke
+
+
+## Extra drill power drilling sideways: Side Bit and Gold Ballast.
+func side_power() -> float:
+	return stats.get_value(&"side_power") + ballast_power()
+
+
 ## Path parts: Rebound Hammer makes every REBOUND_EVERY-th hit stronger,
 ## Deep Bore and Gold Rush add drill power (bonus_power), and Fault Line
 ## shatters the touching blocks of the same kind as each block it breaks.
@@ -481,6 +617,8 @@ func _hit(cell: Vector2i) -> void:
 			hammer_count = 0
 			power_scale += REBOUND_BONUS
 	var bonus := bonus_power()
+	if direction.y == 0:
+		bonus += side_power()
 	if rush_hits > 0:
 		rush_hits -= 1
 	if terrain.health(cell) - terrain.damage_at(cell) <= drill_damage(cell, bonus) * power_scale + 0.001:
@@ -544,23 +682,48 @@ func buffs() -> Array[Dictionary]:
 		list.append({"id": &"deep_bore", "text": "BORE x%d" % bore_stacks, "color": Color(0.5, 0.85, 1)})
 	if rush_hits > 0:
 		list.append({"id": &"gold_rush", "text": "GOLD RUSH %d" % rush_hits, "color": Color(1, 0.82, 0.2)})
+	if fury_stacks() > 0:
+		list.append({"id": &"road_fury", "text": "FURY x%d" % fury_stacks(), "color": Color(1, 0.4, 0.25)})
+	if grinder_cuts > 0:
+		list.append({"id": &"gold_grinder", "text": "GRINDER %d" % grinder_cuts, "color": Color(1, 0.82, 0.2)})
+	if stats.get_value(&"gold_odometer") > 0.0:
+		list.append({"id": &"gold_odometer", "text": "ODO %d/%d" % [odometer, ODOMETER_CELLS], "color": Color(0.85, 0.8, 0.7)})
+	if ballast_power() > 0.0:
+		list.append({"id": &"gold_ballast", "text": "BALLAST +%d" % int(ballast_power()), "color": Color(1, 0.82, 0.2)})
 	return list
 
 
-## Chainsaw Wheels: while driving along the floor, every DRILL_TICK the
+## Spiked Wheels: while driving along the floor, every DRILL_TICK the
 ## blocks under the wheels take wheel_saw x drill damage (no fuel), so the
 ## car cuts into the floor as it goes.
 func _saw_floor(delta: float) -> void:
 	var share := stats.get_value(&"wheel_saw")
-	if share <= 0.0 or not is_on_floor() or _is_digging or absf(velocity.x) < 20.0:
+	if share <= 0.0 or not is_grounded() or _is_digging or absf(velocity.x) < 20.0:
 		_saw_timer = 0.0
 		return
 	_saw_timer += delta
 	while _saw_timer >= DRILL_TICK:
 		_saw_timer -= DRILL_TICK
-		for cell in wheel_cells():
-			if terrain.is_diggable(cell):
-				terrain.damage_block(cell, drill_damage(cell) * share, &"drill", Vector2i.DOWN)
+		_cut_floor(share)
+
+
+## One wheel cut: wheel_cells take share x dig damage (+ wheel_power and
+## Road Fury stacks), doubled while Gold Grinder cuts are left; cutting out
+## gold ore refills them.
+func _cut_floor(share: float) -> void:
+	var power := stats.get_value(&"wheel_power") + fury_stacks() * FURY_STACK_POWER
+	if grinder_cuts > 0:
+		share *= 2.0
+		grinder_cuts -= 1
+	var struck_gold := false
+	for cell in wheel_cells():
+		if not terrain.is_diggable(cell):
+			continue
+		var block := terrain.get_block(cell)
+		if terrain.damage_block(cell, drill_damage(cell, power) * share, &"drill", Vector2i.DOWN):
+			struck_gold = struck_gold or block == Terrain.Block.GOLD
+	if struck_gold and stats.get_value(&"gold_grinder") > 0.0:
+		grinder_cuts = GRINDER_CUTS
 
 
 ## Rotor Saw: while flying, every DRILL_TICK each block beside and above the
@@ -592,13 +755,19 @@ func rotor_cells() -> Array[Vector2i]:
 	return cells
 
 
-## The floor cells under the car's two wheels (one if both are on it).
+## The floor cells the wheels cut: under the car's two wheels (one if both
+## are on it), under the Scrap Trailer behind, and with the Wide Plough one more ahead.
 func wheel_cells() -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
 	for x: float in [-WHEEL_X, WHEEL_X]:
 		var cell := terrain.cell_at(global_position + Vector2(x, _half_size.y + 4.0))
 		if not cells.has(cell):
 			cells.append(cell)
+	var below := _current_cell() + Vector2i.DOWN
+	if stats.get_value(&"trailer") > 0.0 and not cells.has(below - Vector2i(facing, 0)):
+		cells.append(below - Vector2i(facing, 0))
+	if stats.get_value(&"wide_plough") > 0.0 and not cells.has(below + Vector2i(facing, 0)):
+		cells.append(below + Vector2i(facing, 0))
 	return cells
 
 

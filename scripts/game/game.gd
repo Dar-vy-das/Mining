@@ -116,6 +116,9 @@ func _ready() -> void:
 	_break_fx.setup(_terrain)
 	_drops.setup(_terrain, _player)
 	_drops.collected.connect(_on_drop_collected)
+	_player.odometer_gold.connect(func(at: Vector2) -> void: _drops.spawn(&"gold", at))
+	_player.rammed.connect(func(cell: Vector2i) -> void:
+		Fx.float_text(self, _terrain.cell_center(cell) + Vector2(0, -40), "RAM!", Color(1, 0.5, 0.2), 30))
 	_drops.relic_collected.connect(_collect_artifact)
 	_drops.relic_lost.connect(func(data: ArtifactData) -> void:
 		if data != null:
