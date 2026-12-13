@@ -15,3 +15,4 @@ add = 1.0
 mult = 0.0
 levels = 5
 requires = &"long_drill"
+fuel_only = true

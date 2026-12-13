@@ -23,14 +23,15 @@ const NO_TARGET := Vector2i(1 << 30, 1 << 30)
 ## Helicopter Wings: how fast the car reaches its climb speed (units/s²), and
 ## the extra fuel per second it burns while flying.
 const FLY_ACCELERATION := 3200.0
-const FLY_FUEL_USE := 2.0
+const FLY_FUEL_USE := 1.0
 ## Wheel centres from the car's centre (x), for Spiked Wheels.
 const WHEEL_X := 18.0
 ## Roof Drill: reaches a ceiling at most this far above the car's top (px).
 const ROOF_REACH := 30.0
-## Landing faster than this (units/s) damages the hull.
-const SAFE_LANDING_SPEED := 1000.0
-const FALL_DAMAGE_PER_SPEED := 0.06
+## Fall damage: falls of up to SAFE_FALL_BLOCKS are free; every block more
+## deals FALL_DAMAGE_PER_BLOCK, minus fall_absorb (Shock Absorbers) a landing.
+const SAFE_FALL_BLOCKS := 2
+const FALL_DAMAGE_PER_BLOCK := 8.0
 ## Pogo Stomp: a landing from at least POGO_MIN_FALL blocks hits the blocks
 ## below for dig damage + POGO_DAMAGE_PER_BLOCK per block fallen (1 block
 ## wide, 3 from POGO_WIDE_FALL, 5 from POGO_WIDEST_FALL) and hops the car
@@ -73,22 +74,22 @@ const TRAILER_WHEEL_POWER := 5.0
 @export var gravity := 2400.0
 @export var max_fall_speed := 1600.0
 @export_group("Fuel use per second")
-@export var idle_fuel_use := 0.5
-@export var drive_fuel_use := 1.0
+@export var idle_fuel_use := 0.0
+@export var drive_fuel_use := 0.5
 
 var stats := StatBlock.new({
 	&"max_hull": 100.0,
 	&"max_fuel": 100.0,
 	&"move_speed": 360.0,
 	&"drill_power": 10.0,  # damage per drill hit = (drill_power + dig_<material>) / 10
-	&"fuel_per_hit": 1.0,  # fuel used by each drill hit
+	&"fuel_per_hit": 0.5,  # fuel used by each drill hit
 	&"dig_soil": 0.0,      # extra drill power per material
 	&"dig_rock": 0.0,
 	&"dig_crystal": 0.0,
 	&"dig_ore": 0.0,
 	&"dig_valuable": 0.0,  # extra drill power on ores and crystals (Ore Bit part)
 	&"fuel_saving": 0.0,   # fuel per second saved on idle/drive/dig use
-	&"fall_damage": 1.0,   # fall damage multiplier
+	&"fall_absorb": 0.0,   # fall damage taken off every landing (Shock Absorbers part)
 	&"drill_reach": 0.0,   # extra blocks drilled behind the target (Long Drill part)
 	&"drill_width": 0.0,   # extra blocks drilled on each side of the target (Wide Drill part)
 	&"extra_life": 0.0,    # deaths the car survives once each (Ejector Seat part)
@@ -129,9 +130,6 @@ var stats := StatBlock.new({
 	&"drive_fuel_saving": 0.0, # driving fuel per second saved (Freewheel Hub part)
 	&"gold_ballast": 0.0,  # sideways drill power per gold in cargo, at most this much (Gold Ballast part)
 	&"fly_speed": 0.0,     # climb speed while holding fly_up, 0 = can't fly (Helicopter Wings part)
-	&"fuel_pickup": 0.0,   # extra fuel from every fuel can (shop upgrade)
-	&"fuel_gain": 0.35,    # share of a fuel cache's amount a can gives (Twin Tanks relic: x2 = 70%)
-	&"fuel_money": 0.0,    # money paid for every fuel can (Golden Nozzle relic)
 	&"money_per_soil": 0.0, # money per plain block dug: dirt / clay (Gravedigger Shovel relic)
 	&"money_per_rock": 0.0, # stone / granite (Rock Crusher relic)
 	&"lucky_chance": 0.0,  # chance per block dug to pay Artifacts.LUCKY_MONEY (Lucky Dice relic)
@@ -412,10 +410,16 @@ func _on_landed(impact_speed: float) -> void:
 		"cell": _current_cell(),
 	})
 	if stats.get_value(&"pogo_stomp") <= 0.0:
-		var damage := maxf(0.0, impact_speed - SAFE_LANDING_SPEED) * FALL_DAMAGE_PER_SPEED
-		take_damage(damage * stats.get_value(&"fall_damage"), "Fell too far")
+		take_damage(fall_damage(fall_blocks), "Fell too far")
 	elif fall_blocks >= POGO_MIN_FALL and not is_dead:
 		_pogo_stomp(fall_blocks)
+
+
+## Hull damage a landing after `fall_blocks` deals (flat): FALL_DAMAGE_PER_BLOCK
+## for every whole block past SAFE_FALL_BLOCKS, minus fall_absorb.
+func fall_damage(fall_blocks: float) -> float:
+	var blocks := floori(fall_blocks + 0.25) - SAFE_FALL_BLOCKS
+	return maxf(0.0, blocks * FALL_DAMAGE_PER_BLOCK - stats.get_value(&"fall_absorb"))
 
 
 ## Pogo Stomp: hits pogo_cells for dig damage + POGO_DAMAGE_PER_BLOCK per
@@ -508,12 +512,13 @@ func ballast_power() -> float:
 	return minf(float(Run.inventory.get(&"gold", 0)), stats.get_value(&"gold_ballast"))
 
 
-## Idle/driving fuel use over time. Drilling instead pays per hit (see _hit).
+## Driving / flying fuel use over time (standing still is free). Drilling instead pays per hit (see _hit).
 func _use_fuel(delta: float, dir: int) -> void:
 	if _is_digging:
 		return
 	var rate := drive_fuel_use if dir != 0 else idle_fuel_use
-	rate = maxf(0.1, rate - stats.get_value(&"fuel_saving"))
+	if rate > 0.0:
+		rate = maxf(0.1, rate - stats.get_value(&"fuel_saving"))
 	if dir != 0 and not _flying:
 		rate = maxf(0.0, rate - stats.get_value(&"drive_fuel_saving"))  # Freewheel Hub
 	if _flying:

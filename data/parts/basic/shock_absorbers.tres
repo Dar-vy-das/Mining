@@ -6,11 +6,11 @@
 script = ExtResource("1_upgrade")
 id = &"shock_absorbers"
 display_name = "Shock Absorbers"
-description = "-15% fall damage per level."
+description = "-5 fall damage a landing, per level."
 order = 4
 color = Color(0.6, 0.6, 0.95, 1)
 rarity = 0
-stat = &"fall_damage"
-add = 0.0
-mult = -0.15
-levels = 4
+stat = &"fall_absorb"
+add = 5.0
+mult = 0.0
+levels = 5

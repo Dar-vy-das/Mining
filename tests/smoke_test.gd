@@ -4,8 +4,7 @@ extends Node
 ## Exits with code 0 on success, 1 on failure.
 
 const GAME := preload("res://scenes/game/game.tscn")
-## Each fuel cache holds enough to dig down its fuel column to the next one,
-## checked down to this depth (cans give only part of it: fuel_gain).
+## Clear columns are checked (no caves, nothing unbreakable) down to this depth.
 const GUARANTEED_ROWS := 720
 
 var _failures := 0
@@ -96,10 +95,13 @@ func _ready() -> void:
 	# --- Fuel ---
 	var fuel_before := player.fuel
 	await _frames(30)
-	_check(player.fuel < fuel_before, "fuel drains over time")
+	var idle_free := is_equal_approx(player.fuel, fuel_before)
+	player._use_fuel(1.0, 1)
+	_check(idle_free and is_equal_approx(fuel_before - player.fuel, player.drive_fuel_use) and is_equal_approx(player.drive_fuel_use, 0.5),
+			"standing still burns no fuel; driving burns 0.5 a second")
 	player.add_fuel(1000.0)
 	_check(is_equal_approx(player.fuel, player.max_fuel()), "fuel refills up to max")
-	# Drilling costs fuel per hit: a 5-health block at 1 damage/hit = 5 hits = 5 fuel.
+	# Drilling costs fuel per hit: a 5-health block at 1 damage/hit = 5 hits = 2.5 fuel.
 	player.global_position.x = terrain.cell_center(terrain.cell_at(player.global_position)).x  # centred: no column change mid-test
 	player.velocity = Vector2.ZERO
 	var clay_cell := terrain.cell_at(player.global_position) + Vector2i.DOWN
@@ -115,7 +117,7 @@ func _ready() -> void:
 		hits += 1
 	Input.action_release(&"dig_down")
 	var used := fuel_start - player.fuel
-	_check(not terrain.has_block(clay_cell) and absf(used - 5.0) < 0.05, "drilling a 5-health block uses 5 fuel (used %.2f)" % used)
+	_check(not terrain.has_block(clay_cell) and absf(used - 2.5) < 0.05, "drilling a 5-health block uses 2.5 fuel: 0.5 a hit (used %.2f)" % used)
 	_check(Run.ticks - dig_ticks == 5 * Ticks.DRILL_HIT, "... and 5 drill hits spend %d ticks (%d)" % [5 * Ticks.DRILL_HIT, Run.ticks - dig_ticks])
 	await _frames(30)
 	# Damage stays on a block when the drill turns away.
@@ -136,7 +138,7 @@ func _ready() -> void:
 	while terrain.has_block(dented):
 		await get_tree().physics_frame
 	Input.action_release(&"dig_down")
-	var resume_hits := roundi(fuel_start - player.fuel)
+	var resume_hits := roundi((fuel_start - player.fuel) / player.stats.get_value(&"fuel_per_hit"))
 	_check(resume_hits == 16 - roundi(kept), "coming back finishes the block from where it was (%d more hits)" % resume_hits)
 	await _frames(30)
 
@@ -182,22 +184,19 @@ func _ready() -> void:
 	print("      resources in 720 m: ", found, "  artifacts: ", trail.size())
 	_check(trail_starts_below_spawn, "the first artifact is right below the spawn")
 
-	# Fuel guarantee: down every fuel column, each cache pays for digging to the next.
+	# Clear columns: no caves or bedrock, so you can always dig straight down. No fuel caches anywhere.
 	var spawn_x := terrain.cell_at(terrain.spawn_position()).x
-	_check(terrain.is_fuel_column(spawn_x), "the spawn column is a fuel column")
+	_check(terrain.is_clear_column(spawn_x), "the spawn column is a clear column")
 	var columns := 0
 	var stray_fuel := 0
 	var worst := ""
-	var tightest := 1.0e9
 	for x in range(strip_x, strip_x + 48):
-		if not terrain.is_fuel_column(x):
-			for y in range(1, 720):
-				if terrain.get_block(Vector2i(x, y)) == Terrain.Block.FUEL and not terrain.is_npc_floor(Vector2i(x - 1, y)):
-					stray_fuel += 1  # (a cache moved out of a shop cave sits right of the seller's bedrock)
+		for y in range(1, 720):
+			if terrain.get_block(Vector2i(x, y)) == Terrain.Block.FUEL:
+				stray_fuel += 1
+		if not terrain.is_clear_column(x):
 			continue
 		columns += 1
-		# Start with a full tank from the surface; refuel at each cache.
-		var tank := player.max_fuel()
 		for y in range(1, GUARANTEED_ROWS):
 			var cell := Vector2i(x, y)
 			var block := terrain.get_block(cell)
@@ -206,28 +205,11 @@ func _ready() -> void:
 					worst = "x%d y%d is a cave" % [x, y]
 					break
 				continue
-			if terrain.is_npc_floor(cell):
-				# Bedrock under a seller: step right, dig two down there and back
-				# left into the column (row y + 1, dug next).
-				for side in [cell + Vector2i.RIGHT, cell + Vector2i(1, 1)]:
-					tank -= terrain.health(side)
-					if terrain.get_block(side) == Terrain.Block.FUEL:
-						tightest = minf(tightest, tank)
-						tank = minf(tank + terrain.fuel_amount(side.y), player.max_fuel())  # the full cache
-				continue
-			if not terrain.is_diggable(cell):
+			if not terrain.is_diggable(cell) and not terrain.is_npc_floor(cell):
 				worst = "x%d y%d blocked (%d)" % [x, y, block]
 				break
-			tank -= terrain.health(cell)
-			if tank < 0.0:
-				worst = "x%d ran dry at y%d" % [x, y]
-				break
-			if block == Terrain.Block.FUEL:
-				tightest = minf(tightest, tank)
-				tank = minf(tank + terrain.fuel_amount(y), player.max_fuel())  # the full cache
-	_check(columns >= 5 and worst == "", "a full fuel cache pays for digging down its column to the next one, above %d m (%d columns, lowest %.0f fuel) %s" % [GUARANTEED_ROWS, columns, tightest, worst])
-	_check(stray_fuel == 0, "fuel only appears in fuel columns")
-	_check(terrain.fuel_amount(10) < terrain.fuel_amount(100) and terrain.fuel_amount(100) <= player.max_fuel(), "caches refill more deeper (%d / %d)" % [terrain.fuel_amount(10), terrain.fuel_amount(100)])
+	_check(columns >= 5 and worst == "", "clear columns have no caves or bedrock down to %d m (%d columns) %s" % [GUARANTEED_ROWS, columns, worst])
+	_check(stray_fuel == 0, "no fuel caches in the ground (fuel comes from gas stations and shop pumps)")
 	var tough_cell := Vector2i(-300, 300)
 	terrain.ensure_cell(tough_cell)
 	terrain.set_block(tough_cell, Terrain.Block.OBSIDIAN)
@@ -241,9 +223,9 @@ func _ready() -> void:
 	var artifacts_ok := true
 	var columns_used := {}
 	for i in range(1, trail.size()):
-		artifacts_ok = artifacts_ok and not terrain.is_fuel_column(trail[i].x) and trail[i].y >= Terrain.ARTIFACT_MIN_ROW
+		artifacts_ok = artifacts_ok and not terrain.is_clear_column(trail[i].x) and trail[i].y >= Terrain.ARTIFACT_MIN_ROW
 		columns_used[trail[i].x] = true
-	_check(artifacts_ok, "artifacts never sit in fuel columns or near the top")
+	_check(artifacts_ok, "artifacts never sit in clear columns or near the top")
 	_check(trail.size() >= 45 and trail.size() <= 100, "artifacts about every 10 m in 48 columns (%d in 720 m)" % trail.size())
 	_check(columns_used.size() > trail.size() / 3, "artifacts are scattered at random columns (%d columns)" % columns_used.size())
 	var ore_total := 0
@@ -265,10 +247,9 @@ func _ready() -> void:
 	_check(Run.money == money_plain, "without relics dirt, clay, stone and granite pay nothing")
 	_check(not "level" in Run and not "xp" in Run, "no XP or levels in a run")
 	var all_artifacts := Artifacts.all()
-	_check(all_artifacts.size() == 13, "ground artifacts: 2 price rares, 1 legendary, 2 fuel, 4 digging, 3 base-value relics and the Gyro Bore (%d)" % all_artifacts.size())
+	_check(all_artifacts.size() == 11, "ground artifacts: 2 price rares, 1 legendary, 4 digging, 3 base-value relics and the Gyro Bore (%d)" % all_artifacts.size())
 	_check(all_artifacts.all(func(data: ArtifactData) -> bool: return data.item == &"" and not String(data.stat).trim_prefix("value_").trim_prefix("base_") in Items.DATA),
 			"no ground artifact boosts a single ore or crystal (those are the Miner's)")
-	_check(is_equal_approx(player.stats.get_value(&"fuel_gain"), 0.35), "without Twin Tanks fuel cans give 35% of their cache")
 	var ids := {}
 	var forms := {}
 	var per_rarity := {}
@@ -279,12 +260,10 @@ func _ready() -> void:
 		per_rarity[data.rarity] = per_rarity.get(data.rarity, 0) + 1
 		match data.rarity:
 			ArtifactData.Rarity.COMMON:
-				rarity_ok = rarity_ok and data.id in [&"golden_nozzle", &"gravedigger_shovel", &"lucky_dice"] \
-						and data.stat in [&"fuel_money", &"money_per_soil", &"lucky_chance"] and data.add > 0.0
+				rarity_ok = rarity_ok and data.id in [&"gravedigger_shovel", &"lucky_dice"] \
+						and data.stat in [&"money_per_soil", &"lucky_chance"] and data.add > 0.0
 			ArtifactData.Rarity.RARE:
-				if data.id == &"twin_tanks":
-					rarity_ok = rarity_ok and data.stat == &"fuel_gain" and is_equal_approx(data.mult, 1.0)
-				elif data.id == &"rock_crusher":
+				if data.id == &"rock_crusher":
 					rarity_ok = rarity_ok and data.stat == &"money_per_rock" and data.add > 0.0
 				elif data.id == &"idol_scale":
 					rarity_ok = rarity_ok and data.stat == &"gem_double" and data.add > 0.0
@@ -300,8 +279,8 @@ func _ready() -> void:
 				else:
 					rarity_ok = rarity_ok and data.stat == &"value_all" and is_equal_approx(data.mult, 0.5)
 	_check(ids.size() == all_artifacts.size() and forms.size() == all_artifacts.size(), "every artifact is unique and has its own look")
-	_check(rarity_ok and per_rarity.get(ArtifactData.Rarity.RARE) == 7 and per_rarity.get(ArtifactData.Rarity.LEGENDARY) == 3,
-			"common: fuel / digging money; rare: ores or crystals +50%; legendary: both +50%")
+	_check(rarity_ok and per_rarity.get(ArtifactData.Rarity.RARE) == 6 and per_rarity.get(ArtifactData.Rarity.LEGENDARY) == 3,
+			"common: digging money; rare: ores or crystals +50%; legendary: both +50%")
 	var generated_ok := not artifacts.blocks.is_empty()
 	for cell: Vector2i in artifacts.blocks:
 		var held: ArtifactData = artifacts.blocks[cell]
@@ -540,7 +519,7 @@ func _ready() -> void:
 	var shops_ok := in_strip.size() >= 50
 	var cave_widths := {}
 	for rect: Rect2i in in_strip:
-		shops_ok = shops_ok and rect.size == Vector2i.ONE and terrain.is_fuel_column(rect.position.x) \
+		shops_ok = shops_ok and rect.size == Vector2i.ONE and terrain.is_clear_column(rect.position.x) \
 				and (rect.position.y - Terrain.SHOP_FIRST_ROW - Terrain.SHOP_ROW) % Terrain.SHOP_SPACING == 0
 		var cave := terrain.shop_cave(rect)
 		var cave_cols := Terrain.cave_columns(cave)
@@ -554,17 +533,13 @@ func _ready() -> void:
 				shops_ok = shops_ok and terrain.get_block(under) == Terrain.Block.BEDROCK and terrain.is_npc_floor(under) and not terrain.is_diggable(under)
 			else:
 				shops_ok = shops_ok and terrain.is_diggable(under)
-		# A fuel cache that fell in the cave sits in the floor right of the seller.
-		for dy in range(-1, 3):
-			if terrain.is_fuel_cache(rect.position + Vector2i.UP * dy):
-				shops_ok = shops_ok and terrain.get_block(rect.position + Vector2i(1, 1)) == Terrain.Block.FUEL
 	var shallowest := terrain.shops[0]
 	for rect in terrain.shops:
 		if rect.position.y < shallowest.position.y:
 			shallowest = rect
 	_check(shallowest.position.y >= 30, "no shop before 30 m (first at %d m)" % shallowest.position.y)
 	_check(cave_widths.size() >= 3, "shop caves come in different shapes (widths %s)" % str(cave_widths.keys()))
-	_check(shops_ok, "a shop (seller in one tile of a small random cave) every %d m in every %d columns, on fuel columns, open inside, bedrock under the seller, the rest of the floor diggable (%d in 48 x 720 m)" % [Terrain.SHOP_SPACING, Terrain.SHOP_SEGMENT, in_strip.size()])
+	_check(shops_ok, "a shop (seller in one tile of a small random cave) every %d m in every %d columns, on clear columns, open inside, bedrock under the seller, the rest of the floor diggable (%d in 48 x 720 m)" % [Terrain.SHOP_SPACING, Terrain.SHOP_SEGMENT, in_strip.size()])
 	# All-Seeing Eyes: a totem on an unbreakable plinth in a small cave.
 	var strip_chunks := range(Terrain.chunk_of(Vector2i(strip_x, 0)).x, Terrain.chunk_of(Vector2i(strip_x + 47, 0)).x + 1)
 	var eyes: Array[Vector2i] = []
@@ -582,8 +557,8 @@ func _ready() -> void:
 			eyes_ok = eyes_ok and terrain.get_block(base) == Terrain.Block.EYE and not terrain.is_diggable(base) \
 					and base.y >= Terrain.EYE_MIN_ROW and cave.has(base + Vector2i.UP) and Terrain.chunk_of(base) == chunk
 			for cell: Vector2i in cave:
-				eyes_ok = eyes_ok and not terrain.has_block(cell) and not terrain.is_fuel_column(cell.x) and Terrain.chunk_of(cell) == chunk
-	_check(eyes.size() >= 3 and eyes_ok, "All-Seeing Eye totems: on unbreakable plinths in small open caves, never in fuel columns (%d in ~64 x 720 m)" % eyes.size())
+				eyes_ok = eyes_ok and not terrain.has_block(cell) and not terrain.is_clear_column(cell.x) and Terrain.chunk_of(cell) == chunk
+	_check(eyes.size() >= 3 and eyes_ok, "All-Seeing Eye totems: on unbreakable plinths in small open caves, never in clear columns (%d in ~64 x 720 m)" % eyes.size())
 	var eye_camera: Camera2D = game.get_node("Player/Camera2D")
 	var eye: Vector2i = eyes[0]
 	player.global_position = terrain.cell_center(eye + Vector2i.UP)
@@ -610,11 +585,11 @@ func _ready() -> void:
 			camps_ok = camps_ok and cave.has(miner) and miner.y >= Terrain.MINER_MIN_ROW and terrain.eye_cell(chunk) == Terrain.NO_CELL \
 					and terrain.miner_at(miner) == miner and terrain.miner_at(miner + Vector2i.LEFT) == Terrain.NO_CELL
 			for cell: Vector2i in cave:
-				camps_ok = camps_ok and not terrain.has_block(cell) and not terrain.is_fuel_column(cell.x) and terrain.shop_at(cell) == -1
+				camps_ok = camps_ok and not terrain.has_block(cell) and not terrain.is_clear_column(cell.x) and terrain.shop_at(cell) == -1
 			for x in Terrain.cave_columns(cave):
 				camps_ok = camps_ok and terrain.has_block(Vector2i(x, miner.y + 1))
 			camps_ok = camps_ok and terrain.get_block(miner + Vector2i.DOWN) == Terrain.Block.BEDROCK and not terrain.is_diggable(miner + Vector2i.DOWN)
-	_check(camps.size() >= 6 and camps_ok, "miner camps: the miner in one tile of a small open cave on bedrock (solid floor around), not in fuel columns, shops or eye chunks (%d in ~64 x 720 m)" % camps.size())
+	_check(camps.size() >= 6 and camps_ok, "miner camps: the miner in one tile of a small open cave on bedrock (solid floor around), not in clear columns, shops or eye chunks (%d in ~64 x 720 m)" % camps.size())
 	_check(Artifacts.all().all(func(data: ArtifactData) -> bool: return not data.gift), "the miner's gifts are never found in the ground")
 	var gift_rng := RandomNumberGenerator.new()
 	gift_rng.seed = 7
@@ -668,7 +643,7 @@ func _ready() -> void:
 		player.stats.remove_source(data.source())
 		artifacts.owned.erase(data)
 	# --- Lucky wheel and gambler: camps like the miner's ---
-	var npc_found := {&"wheel": [], &"gambler": []}
+	var npc_found := {&"wheel": [], &"gambler": [], &"station": []}
 	var npcs_ok := true
 	for cy in range(0, 45):
 		for cx: int in strip_chunks:
@@ -771,6 +746,35 @@ func _ready() -> void:
 	gambler_screen.leave()
 	await _frames(5)
 	_check(shuffled and Run.money == 0 and cash_in > 0, "he shows the nugget and shuffles; a wrong can loses the stake (all in: $%d -> $0)" % cash_in)
+	# Gas station: land at the pump to fill up (paid per unit); it stays.
+	var station_screen: StationScreen = game.get_node("StationScreen")
+	var stations: GasStations = game.get_node("Stations")
+	_check(npc_found[&"station"].size() >= 4, "gas stations are common (%d in the strip)" % npc_found[&"station"].size())
+	var station: Vector2i = npc_found[&"station"][0]
+	var station_cave := terrain.npc_cave(Terrain.chunk_of(station), &"station")
+	var station_aside := Vector2i(station.x + 1 if Terrain.cave_columns(station_cave).has(station.x + 1) else station.x - 1, station.y)
+	Run.money = 1000
+	player.fuel = 20.0
+	player.global_position = terrain.cell_center(station)
+	player.velocity = Vector2.ZERO
+	await _frames(30)
+	var station_open := station_screen.is_open() and get_tree().paused
+	var station_deal := station_screen.deal()
+	await get_tree().create_timer(StationScreen.INPUT_DELAY + 0.1, true).timeout
+	station_screen.fill()
+	await _frames(5)
+	_check(station_open and is_equal_approx(player.fuel, player.max_fuel()) and Run.money == 1000 - station_deal.cost and station_deal.cost > 0 and not station_screen.is_open(),
+			"landing at a gas station's pump fills the tank for $%d" % station_deal.cost)
+	player.global_position = terrain.cell_center(station_aside)
+	await _frames(20)
+	player.fuel = 20.0
+	player.global_position = terrain.cell_center(station)
+	await _frames(30)
+	_check(not stations.is_gone(station) and station_screen.is_open(), "the station stays: it opens again on coming back")
+	await get_tree().create_timer(StationScreen.INPUT_DELAY + 0.1, true).timeout
+	station_screen.leave()
+	await _frames(5)
+	player.fuel = player.max_fuel()
 	Run.money = money_saved
 	player.global_position = car_home
 	player.velocity = Vector2.ZERO
@@ -780,7 +784,7 @@ func _ready() -> void:
 	var rares := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_rare())
 	var legendaries := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_legendary())
 	var common_ids := commons.map(func(u: UpgradeData) -> StringName: return u.id)
-	_check(common_ids == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup", &"shock_absorbers", &"magnet", &"cargo_rack", &"gold_sniffer", &"ore_bit", &"rock_teeth", &"gold_burner", &"saw_teeth", &"gold_lift", &"lean_mixture", &"side_bit", &"freewheel_hub", &"gold_ballast"], "Basic's common parts: %s" % str(common_ids))
+	_check(common_ids == [&"drill_power", &"hull", &"shock_absorbers", &"magnet", &"cargo_rack", &"gold_sniffer", &"ore_bit", &"rock_teeth", &"gold_burner", &"saw_teeth", &"gold_lift", &"lean_mixture", &"side_bit", &"freewheel_hub", &"gold_ballast"], "Basic's common parts: %s" % str(common_ids))
 	var drill_path := basic_parts.filter(func(u: UpgradeData) -> bool: return u.requires == &"long_drill")
 	var drill_rarities := [0, 0, 0]
 	for u: UpgradeData in drill_path:
@@ -878,26 +882,37 @@ func _ready() -> void:
 	var power0 := player.stats.get_value(&"drill_power")
 	_check(shop.buy(shop.find(&"drill_power")) and is_equal_approx(player.stats.get_value(&"drill_power"), power0 + 3.0) and Run.money == cash - shop.price(drill_bit), "Drill Bit: +3 drill power for the shop's price")
 	_check(not "drill_speed" in player.stats._base, "no drill speed stat (the game is turn-based)")
-	shop.buy(shop.find(&"fuel_pickup"))
-	player.fuel = 10.0
-	var can := terrain.cell_at(player.global_position) + Vector2i(0, 6)
-	terrain.set_block(can, Terrain.Block.FUEL)
-	var cash_before_can := Run.money
-	terrain.remove_block(can, &"skill")
-	_check(is_equal_approx(player.fuel, 10.0 + terrain.fuel_amount(can.y) * 0.7 + 12.0), "Twin Tanks + Fuel Pump: a fuel can gives 70%% of its cache + 12 (%.0f + 12)" % (terrain.fuel_amount(can.y) * 0.7))
-	_check(Run.money == cash_before_can + roundi(Artifacts.FUEL_MONEY), "Golden Nozzle: a fuel can pays $%d" % roundi(Artifacts.FUEL_MONEY))
+	# The shop's pump: fills the tank to full, priced per unit by depth.
+	player.fuel = 50.0
+	var pump_cash := Run.money
+	var pump_deal := FuelPump.quote(player, Run.depth, Run.money)
+	var pumped := shop.refuel()
+	_check(is_equal_approx(pumped, player.max_fuel() - 50.0) and is_equal_approx(player.fuel, player.max_fuel()) and Run.money == pump_cash - pump_deal.cost
+			and pump_deal.cost == ceili((player.max_fuel() - 50.0) * FuelPump.price_per_fuel(Run.depth) - 0.0001),
+			"the shop's pump fills the tank for $%d ($%.3f a unit at %d m)" % [pump_deal.cost, FuelPump.price_per_fuel(Run.depth), Run.depth])
+	_check(FuelPump.price_per_fuel(200) > FuelPump.price_per_fuel(20), "fuel costs more deeper down")
+	player.fuel = 50.0
+	var short_cash := Run.money
+	Run.money = 3
+	var short_deal := FuelPump.quote(player, Run.depth, Run.money)
+	shop.refuel()
+	_check(short_deal.cost <= 3 and Run.money == 3 - short_deal.cost and player.fuel > 50.0 and player.fuel < player.max_fuel(), "short of cash, the pump sells what your cash buys")
+	Run.money = short_cash
+	player.fuel = player.max_fuel()
 	player.take_damage(30.0)
 	var hull0 := player.hull
 	shop.buy(shop.find(&"hull"))
 	_check(is_equal_approx(player.max_hull(), 140.0) and is_equal_approx(player.hull, hull0 + 40.0), "Armor Plating: +40 max hull, repaired by 40")
-	var fuel0 := player.fuel
-	shop.buy(shop.find(&"fuel_tank"))
-	_check(is_equal_approx(player.max_fuel(), 325.0) and player.fuel > fuel0 + 74.0, "Fuel Tank: +75 tank, filled by 75")
-	var tank := shop.find(&"fuel_tank")
+	var tank := shop.find(&"cargo_rack")
 	Run.add_money(100000)
 	while shop.buy(tank):
 		pass
-	_check(Run.upgrade_level(&"fuel_tank") == tank.max_level() and tank.is_maxed(Run.upgrade_level(&"fuel_tank")), "parts stop at max level (%d)" % tank.max_level())
+	_check(Run.upgrade_level(&"cargo_rack") == tank.max_level() and tank.is_maxed(Run.upgrade_level(&"cargo_rack")), "parts stop at max level (%d)" % tank.max_level())
+	# Shock Absorbers: flat -5 fall damage a landing; falls past 2 blocks deal 8 a block.
+	var fall_6 := player.fall_damage(6.0)
+	shop.buy(shop.find(&"shock_absorbers"))
+	_check(is_equal_approx(player.fall_damage(2.0), 0.0) and is_equal_approx(fall_6, 32.0) and is_equal_approx(player.fall_damage(6.0), 27.0),
+			"fall damage: 2 blocks free, then 8 a block (6 blocks: 32); Shock Absorbers take 5 off")
 	shop.close()
 	await _frames(10)
 	_check(not shop.is_open() and not get_tree().paused and terrain.shops.has(first_shop), "leaving the shop resumes, staying in his tile doesn't reopen it")
@@ -1212,7 +1227,7 @@ func _ready() -> void:
 	player.fuel = 100.0
 	player._use_fuel(1.0, 1)
 	var drive_burn := 100.0 - player.fuel
-	_check(is_equal_approx(drive_burn, maxf(0.1, player.drive_fuel_use - player.stats.get_value(&"fuel_saving")) - 0.2), "Freewheel Hub: driving burns 0.2 fuel/s less (%.2f)" % drive_burn)
+	_check(is_equal_approx(drive_burn, maxf(0.1, player.drive_fuel_use - player.stats.get_value(&"fuel_saving")) - 0.1), "Freewheel Hub: driving burns 0.1 fuel/s less (%.2f)" % drive_burn)
 	player.fuel = player.max_fuel()
 	for id: StringName in [&"scrap_trailer", &"wide_plough", &"battering_ram", &"road_fury", &"gold_grinder", &"gold_odometer", &"side_bit", &"gold_ballast", &"freewheel_hub", &"spiked_wheels"]:
 		player.stats.remove_source(StringName("upgrade_" + id))
@@ -1341,7 +1356,7 @@ func _ready() -> void:
 	player.stats.remove_source(&"test_skyhook")
 	Run.take_inventory()
 	_check(is_equal_approx(sky_range, ground_range * 2.0) and ground_range >= 2.0, "Skyhook Magnet: magnet range doubles while flying (%.0f -> %.0f)" % [ground_range, sky_range])
-	_check(is_equal_approx(burned, player.idle_fuel_use + Player.FLY_FUEL_USE - 0.3), "Lean Mixture: flying burns 0.3 fuel/s less (%.2f a second)" % burned)
+	_check(is_equal_approx(burned, player.idle_fuel_use + Player.FLY_FUEL_USE - 0.15), "Lean Mixture: flying burns 0.15 fuel/s less (%.2f a second)" % burned)
 	_check(is_equal_approx(lifted, 2.0), "Gold Lift: gold collected while flying restores +1 more fuel (with Gold Burner: %.1f)" % lifted)
 	await _frames(40)
 	# Pogo Stomp: a long landing stomps the ground (wider from higher up), no fall damage, and hops back up.

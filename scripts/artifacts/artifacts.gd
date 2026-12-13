@@ -5,8 +5,6 @@ extends RefCounted
 ## are the Miner's gifts (see below).
 ## - RARE: all ores, or all crystals, sell for +50%.
 ## - LEGENDARY: ores and crystals both sell for +50%.
-## - Fuel: Twin Tanks (RARE) doubles the fuel from fuel cans (35% of a
-##   cache without it, 70% with); Golden Nozzle (COMMON) pays money for every fuel can.
 ## - Digging: Gravedigger Shovel (COMMON) pays for dirt / clay, Rock Crusher
 ##   (RARE) for stone / granite, Lucky Dice (COMMON) gives every block dug a
 ##   LUCKY_CHANCE to pay LUCKY_MONEY. Idol Scale (RARE): a mined crystal has
@@ -27,9 +25,6 @@ const R := ArtifactData.Rarity
 ## Price bonus of rare (one type) and legendary (both types) artifacts.
 const TYPE_MULT := 0.5
 const ALL_MULT := 0.5
-## Twin Tanks: fuel can gain x2 (+100% on fuel_gain). Golden Nozzle: money per fuel can.
-const FUEL_GAIN_MULT := 1.0
-const FUEL_MONEY := 30.0
 ## Money per plain block dug: soil (dirt, clay) and rock (stone, granite).
 const SOIL_MONEY := 1.0
 const ROCK_MONEY := 2.0
@@ -76,12 +71,6 @@ static func all() -> Array[ArtifactData]:
 				R.RARE, F.FUEL_CAN, Items.color(&"amethyst"), &"value_crystal", TYPE_MULT))
 		_all.append(ArtifactData.new(&"molten_blower", "Molten Blower", "All ores and crystals sell for +50%.",
 				R.LEGENDARY, F.BLOWER, Color(1.0, 0.45, 0.1), &"value_all", ALL_MULT))
-		_all.append(ArtifactData.new(&"twin_tanks", "Twin Tanks", "Fuel cans give double fuel.",
-				R.RARE, F.TWIN_TANKS, Color(0.8, 0.15, 0.1), &"fuel_gain", FUEL_GAIN_MULT))
-		var nozzle := ArtifactData.new(&"golden_nozzle", "Golden Nozzle", "+$%d for every fuel can." % FUEL_MONEY,
-				R.COMMON, F.GOLDEN_NOZZLE, Color(1.0, 0.8, 0.25), &"fuel_money", 0.0)
-		nozzle.add = FUEL_MONEY
-		_all.append(nozzle)
 		var shovel := ArtifactData.new(&"gravedigger_shovel", "Gravedigger Shovel", "+$%d for every dirt or clay block (ore and gems in it too)." % SOIL_MONEY,
 				R.COMMON, F.GRAVEDIGGER_SHOVEL, Color(0.55, 0.36, 0.2), &"money_per_soil", 0.0)
 		shovel.add = SOIL_MONEY

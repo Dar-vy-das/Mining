@@ -56,21 +56,16 @@ const NO_CELL := Vector2i(1 << 30, 1 << 30)
 const BIOME_DIR := "res://data/biomes/"
 ## Artifacts: the first one is this many rows right below the spawn; after
 ## that each chunk holds one at a random cell with ARTIFACT_CHANCE (about one
-## every 10 m in a 48-column stretch), never in a fuel column or shop cave.
+## every 10 m in a 48-column stretch), never in a clear column or shop cave.
 const ARTIFACT_FIRST_ROW := 4
 const ARTIFACT_CHANCE := 0.5
 ## No random artifacts above this row (the first one sits alone up there).
 const ARTIFACT_MIN_ROW := 8
-## Fuel columns guarantee you can never run dry: every FUEL_COLUMN_SPACING
-## columns (one is the spawn column) there is a column with no caves or
-## bedrock and a fuel cache every FUEL_ROW_SPACING rows. Each cache refills
-## enough to dig through the hardest rock down to the next one (+25%).
-const FUEL_COLUMN_SPACING := 8
-const FUEL_ROW_SPACING := 8
-const FUEL_FIRST_ROW := 6
-const FUEL_MARGIN := 1.25
-## Most a trip between caches can be: an artifact can push a cache one row up.
-const FUEL_MAX_GAP := FUEL_ROW_SPACING + 1
+## Clear columns: every CLEAR_COLUMN_SPACING columns (one is the spawn
+## column) a column has no caves or bedrock, so you can always dig straight
+## down there. Sellers stand on them. (Fuel only comes from gas stations and
+## shop pumps: there are no fuel caches in the ground.)
+const CLEAR_COLUMN_SPACING := 8
 ## Sellers, miners and eye totems each stand in one tile (their anchor) of a
 ## small random cave (_cave_shape): 1..CAVE_MAX_SIDE columns to each side of
 ## the anchor (4-7 wide), 3 tall over the anchor, lower towards the ends, on a
@@ -80,12 +75,12 @@ const CAVE_MAX_SIDE := 3
 const FEATURE_TRIES := 8
 ## All-Seeing Eyes: a chunk holds one with EYE_CHANCE (none above
 ## EYE_MIN_ROW): a totem in a small cave inside the chunk, standing on an
-## unbreakable EYE base stone (eye_cell), never in a fuel column or near a shop.
+## unbreakable EYE base stone (eye_cell), never in a clear column or near a shop.
 const EYE_CHANCE := 0.1
 const EYE_MIN_ROW := 12
 ## Miner camps: a chunk without an eye holds one with MINER_CHANCE (none
 ## above MINER_MIN_ROW): a small cave inside the chunk where an old miner
-## sits in one tile (miner_cell; drawn by Miners), never in a fuel column or near a shop.
+## sits in one tile (miner_cell; drawn by Miners), never in a clear column or near a shop.
 const MINER_CHANCE := 0.12
 const MINER_MIN_ROW := 20
 ## Other NPC camps work the same way, rolled after the miner (one NPC per
@@ -95,18 +90,22 @@ const WHEEL_CHANCE := 0.07
 const WHEEL_MIN_ROW := 15
 const GAMBLER_CHANCE := 0.06
 const GAMBLER_MIN_ROW := 45
+## Gas stations (the only fuel besides shop pumps): common, from near the top.
+const STATION_CHANCE := 0.2
+const STATION_MIN_ROW := 8
 ## Every NPC kind with a camp: npc_cell / npc_cave / npc_at take one.
-const NPC_KINDS: Array[StringName] = [&"miner", &"wheel", &"gambler"]
+const NPC_KINDS: Array[StringName] = [&"miner", &"wheel", &"gambler", &"station"]
 const NPC_RULES := {
 	&"miner": [MINER_CHANCE, MINER_MIN_ROW],
 	&"wheel": [WHEEL_CHANCE, WHEEL_MIN_ROW],
 	&"gambler": [GAMBLER_CHANCE, GAMBLER_MIN_ROW],
+	&"station": [STATION_CHANCE, STATION_MIN_ROW],
 }
 ## Shops: a crazy seller in one tile (the shop "rect", 1 x 1) of a small cave
-## on a fuel column (so digging down a fuel column passes through them),
+## on a clear column (so digging down a clear column passes through them),
 ## SHOP_ROW rows into its band. None above SHOP_FIRST_ROW; below it, every band
 ## of SHOP_SPACING rows holds one shop in every stretch of SHOP_SEGMENT columns
-## (3 fuel columns), on one of its fuel columns picked at random. After a
+## (3 clear columns), on one of its clear columns picked at random. After a
 ## visit the seller leaves (close_shop).
 const SHOP_FIRST_ROW := 30
 const SHOP_SPACING := 20
@@ -125,7 +124,7 @@ const BLOCK_DATA := {
 	Block.STONE: {"color": Color(0.45, 0.45, 0.48), "health": 9, "material": &"rock"},
 	Block.GRANITE: {"color": Color(0.5, 0.33, 0.38), "health": 16, "material": &"rock"},
 	Block.BEDROCK: {"color": Color(0.17, 0.16, 0.2), "health": 0, "material": &"rock"},
-	Block.FUEL: {"color": Color(0.55, 0.36, 0.2), "health": 2, "material": &"soil"},  # refuel: fuel_amount()
+	Block.FUEL: {"color": Color(0.55, 0.36, 0.2), "health": 2, "material": &"soil"},  # unused: there are no fuel caches any more
 	Block.QUARTZ: {"color": Color(0.55, 0.36, 0.2), "health": 4, "material": &"crystal", "host": &"soil",
 			"item": &"quartz", "gem": Color(0.95, 0.9, 1.0)},
 	Block.AMETHYST: {"color": Color(0.55, 0.36, 0.2), "health": 5, "material": &"crystal", "host": &"soil",
@@ -631,7 +630,7 @@ func _carve_cave(cave: Array[Vector2i], anchor: Vector2i) -> void:
 ## A chunk's eye totem and miner camp (each fully inside it, caves included):
 ## {eye: base stone or NO_CELL, eye_cave, and for each NPC kind <kind>: tile
 ## or NO_CELL, <kind>_cave}. A chunk without an eye rolls once for an NPC:
-## miner, else wheel, else gambler (NPC_RULES chances, stacked).
+## miner, else wheel, else gambler, else gas station (NPC_RULES chances, stacked).
 func _features_of(chunk: Vector2i) -> Dictionary:
 	if _features.has(chunk):
 		return _features[chunk]
@@ -678,7 +677,7 @@ func _feature_anchor(chunk: Vector2i, rng: RandomNumberGenerator) -> Vector2i:
 			rng.randi_range(3, CHUNK_SIZE - 2))
 
 
-## Whether a cave (and its floor) stays out of fuel columns, the chunk's
+## Whether a cave (and its floor) stays out of clear columns, the chunk's
 ## artifact and the area around any shop cave.
 func _cave_fits(cave: Array[Vector2i], anchor: Vector2i, chunk: Vector2i) -> bool:
 	var artifact := _artifact_in(chunk)
@@ -686,7 +685,7 @@ func _cave_fits(cave: Array[Vector2i], anchor: Vector2i, chunk: Vector2i) -> boo
 	for x in cave_columns(cave):
 		cells.append(Vector2i(x, anchor.y + 1))
 	for cell: Vector2i in cells:
-		if is_fuel_column(cell.x) or cell == artifact:
+		if is_clear_column(cell.x) or cell == artifact:
 			return false
 		var shop := _shop_rect_for(cell)
 		if shop.has_area() and Rect2i(shop.position - Vector2i(CAVE_MAX_SIDE + 1, 3), Vector2i(CAVE_MAX_SIDE * 2 + 3, 6)).has_point(cell):
@@ -695,22 +694,18 @@ func _cave_fits(cave: Array[Vector2i], anchor: Vector2i, chunk: Vector2i) -> boo
 
 
 func _generate_cell(cell: Vector2i, rng: RandomNumberGenerator) -> void:
-	var fuel_column := is_fuel_column(cell.x)
-	var block := _natural_block(cell, rng, fuel_column)
+	var clear_column := is_clear_column(cell.x)
+	var block := _natural_block(cell, rng, clear_column)
 	var shop := _shop_rect_for(cell)
 	var cave := shop_cave(shop) if shop.has_area() else ([] as Array[Vector2i])
 	if cave.has(cell):
 		block = -1
 	elif cell.y == shop.position.y + 1 and cave.has(cell + Vector2i.UP):
 		# Shop floor: unbreakable bedrock under the seller (is_npc_floor),
-		# diggable elsewhere. A fuel cache that would fall inside the cave (in
-		# the seller's fuel column) moves into the floor right of him.
+		# diggable elsewhere.
 		var seller := shop.position
 		if cell.x == seller.x:
 			block = Block.BEDROCK
-		elif cell.x == seller.x + 1 and (is_fuel_cache(cell + Vector2i.LEFT) or is_fuel_cache(seller) or is_fuel_cache(seller + Vector2i.UP) \
-				or is_fuel_cache(seller + Vector2i.UP * 2)):
-			block = Block.FUEL
 		elif block == -1 or BLOCK_DATA[block].health <= 0:
 			block = Block.STONE
 	if block != -1:
@@ -718,17 +713,15 @@ func _generate_cell(cell: Vector2i, rng: RandomNumberGenerator) -> void:
 
 
 ## The block generation puts at cell before artifacts and shop caves (-1: cave).
-func _natural_block(cell: Vector2i, rng: RandomNumberGenerator, fuel_column: bool) -> int:
+func _natural_block(cell: Vector2i, rng: RandomNumberGenerator, clear_column: bool) -> int:
 	var y := cell.y
-	if y > 0 and fuel_column and is_fuel_cache(cell):
-		return Block.FUEL
 	var biome := biome_at(y)
-	if y > 4 and not fuel_column and _noise.get_noise_2d(cell.x, y) > biome.cave_threshold:
+	if y > 4 and not clear_column and _noise.get_noise_2d(cell.x, y) > biome.cave_threshold:
 		return -1
 	var i := WeightedRandom.pick_index(biome.block_weights.values(), rng)
 	var block := int(biome.block_weights.keys()[i]) if i != -1 else Block.DIRT
 	block = _enforce_min_depth(block, y)
-	if fuel_column and block == Block.BEDROCK:
+	if clear_column and block == Block.BEDROCK:
 		block = Block.STONE
 	return block
 
@@ -761,7 +754,7 @@ func _artifact_in(chunk: Vector2i) -> Vector2i:
 	var cell := origin + Vector2i(rng.randi_range(0, CHUNK_SIZE - 1), rng.randi_range(0, CHUNK_SIZE - 1))
 	if cell.y < ARTIFACT_MIN_ROW:
 		return NO_CELL
-	if is_fuel_column(cell.x):
+	if is_clear_column(cell.x):
 		cell.x += 1 if cell.x < origin.x + CHUNK_SIZE - 1 else -1
 	var shop := _shop_rect_for(cell)
 	if shop.has_area() and (shop_cave(shop).has(cell) or shop_cave(shop).has(cell + Vector2i.UP)):
@@ -780,9 +773,9 @@ func _shop_rect_for(cell: Vector2i) -> Rect2i:
 	if not _shop_cache.has(key):
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash([_seed, &"shop", band, segment])
-		var fuel_columns := SHOP_SEGMENT / FUEL_COLUMN_SPACING
-		var x := _segment_origin() + segment * SHOP_SEGMENT + FUEL_COLUMN_SPACING / 2 \
-				+ rng.randi_range(0, fuel_columns - 1) * FUEL_COLUMN_SPACING
+		var clear_columns := SHOP_SEGMENT / CLEAR_COLUMN_SPACING
+		var x := _segment_origin() + segment * SHOP_SEGMENT + CLEAR_COLUMN_SPACING / 2 \
+				+ rng.randi_range(0, clear_columns - 1) * CLEAR_COLUMN_SPACING
 		var top := SHOP_FIRST_ROW + band * SHOP_SPACING
 		_shop_cache[key] = Rect2i(x, top + SHOP_ROW, 1, 1)
 	return _shop_cache[key]
@@ -839,10 +832,10 @@ static func _rect_distance(rect: Rect2i, cell: Vector2i) -> float:
 	return Vector2(dx, dy).length()
 
 
-## Left edge of shop segment 0: fuel columns sit FUEL_COLUMN_SPACING / 2 in
+## Left edge of shop segment 0: clear columns sit CLEAR_COLUMN_SPACING / 2 in
 ## from each segment's edges, so a shop never straddles two segments.
 func _segment_origin() -> int:
-	return spawn_cell().x - FUEL_COLUMN_SPACING / 2
+	return spawn_cell().x - CLEAR_COLUMN_SPACING / 2
 
 
 ## Lists the shops whose seller tile lies in a newly generated chunk.
@@ -859,39 +852,9 @@ func _register_shops(chunk: Vector2i) -> void:
 				shop_placed.emit(rect)
 
 
-## Columns that guarantee fuel (see FUEL_COLUMN_SPACING). The spawn column is one.
-func is_fuel_column(x: int) -> bool:
-	return posmod(x - spawn_cell().x, FUEL_COLUMN_SPACING) == 0
-
-
-## Whether a fuel column has its cache at this cell. Each column is offset
-## so caches don't line up into rows.
-func is_fuel_cache(cell: Vector2i) -> bool:
-	if cell.y < FUEL_FIRST_ROW or not is_fuel_column(cell.x):
-		return false
-	var phase := posmod(floori(cell.x / float(FUEL_COLUMN_SPACING)) * 3, FUEL_ROW_SPACING)
-	return posmod(cell.y - FUEL_FIRST_ROW - phase, FUEL_ROW_SPACING) == 0
-
-
-## Fuel given by the cache at `row`: enough to dig FUEL_MAX_GAP blocks of the
-## hardest rock that can appear before the next cache, plus FUEL_MARGIN.
-func fuel_amount(row: int) -> float:
-	var hardest := _hardest_block(row, row + FUEL_MAX_GAP)
-	return maxf(30.0, ceilf(FUEL_MAX_GAP * hardest * FUEL_MARGIN / 5.0) * 5.0)
-
-
-## Highest health of any diggable block that can generate between two rows.
-func _hardest_block(from_row: int, to_row: int) -> int:
-	var hardest: int = BLOCK_DATA[Block.ARTIFACT].health
-	for i in biomes.size():
-		var top := biomes[i].start_depth
-		var bottom := biomes[i + 1].start_depth if i + 1 < biomes.size() else 1 << 30
-		if bottom <= from_row or top > to_row:
-			continue
-		for block: int in biomes[i].block_weights:
-			if biomes[i].block_weights[block] > 0.0:
-				hardest = maxi(hardest, BLOCK_DATA[block].health)
-	return hardest
+## Clear columns: no caves or bedrock (see CLEAR_COLUMN_SPACING). The spawn column is one.
+func is_clear_column(x: int) -> bool:
+	return posmod(x - spawn_cell().x, CLEAR_COLUMN_SPACING) == 0
 
 
 ## Valuable crystals and ores only exist deep down: anything picked above

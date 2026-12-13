@@ -65,6 +65,8 @@ var _sale: Array[Dictionary] = []
 var _showing_sale := false
 var _money: Label
 var _leave: Button
+## The seller's fuel pump: fill the tank up (FuelPump prices).
+var _pump: Button
 var _title: Label
 var _slogan: Label
 var _time := 0.0
@@ -114,9 +116,11 @@ func wild_part() -> UpgradeData:
 	return _wild if _wild and _can_fit(_wild) else null
 
 
-## Not maxed, and any part it requires (UpgradeData.requires) is fitted.
+## Not maxed, any part it requires (UpgradeData.requires) is fitted, and
+## fuel parts only for machines that run on fuel.
 func _can_fit(data: UpgradeData) -> bool:
-	return not data.is_maxed(Run.upgrade_level(data.id)) and (data.requires == &"" or Run.upgrade_level(data.requires) > 0)
+	return not data.is_maxed(Run.upgrade_level(data.id)) and (data.requires == &"" or Run.upgrade_level(data.requires) > 0) \
+			and (not data.fuel_only or player == null or player.uses_fuel)
 
 
 ## Makes the shop with `stock_seed` the current one: its stock is rolled on
@@ -255,8 +259,26 @@ func find(id: StringName) -> UpgradeData:
 	return null
 
 
+## The pump: fills the tank (as far as the cash goes). Returns the fuel added.
+func refuel() -> float:
+	var added := FuelPump.fill(player, Run.depth)
+	if visible:
+		_refresh()
+	return added
+
+
 func _refresh() -> void:
 	_money.text = "$%d" % Run.money
+	_pump.visible = player != null and player.uses_fuel
+	if _pump.visible:
+		var deal := FuelPump.quote(player, Run.depth, Run.money)
+		if player.fuel >= player.max_fuel() - 0.01:
+			_pump.text = "PUMP  ·  TANK IS FULL"
+		elif deal.amount <= 0.0:
+			_pump.text = "PUMP  ·  NO CASH, NO GAS"
+		else:
+			_pump.text = "PUMP  ·  FILL UP +%d FUEL  $%d" % [roundi(deal.amount), deal.cost]
+		_pump.disabled = deal.amount <= 0.0
 	for child in _rows.get_children():
 		_rows.remove_child(child)
 		child.queue_free()
@@ -331,6 +353,8 @@ func _header(text: String, color: Color) -> void:
 
 func _set_enabled(enabled: bool) -> void:
 	_leave.disabled = not enabled
+	if not enabled:
+		_pump.disabled = true
 	for row in _rows.get_children():
 		if not row.has_meta(&"buy"):
 			continue
@@ -478,6 +502,12 @@ func _build() -> void:
 	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_rows.add_theme_constant_override(&"separation", 10)
 	box.add_child(_rows)
+
+	_pump = Button.new()
+	_pump.custom_minimum_size = Vector2(0, 70)
+	W.button(_pump, W.FIRE.darkened(0.35), 28)
+	_pump.pressed.connect(refuel)
+	box.add_child(_pump)
 
 	_leave = Button.new()
 	_leave.text = "GET OUT"

@@ -69,6 +69,8 @@ var _wheels: LuckyWheels
 var _gamblers: Gamblers
 var _wheel_screen: LuckyWheelScreen
 var _gambler_screen: GamblerScreen
+var _stations: GasStations
+var _station_screen: StationScreen
 ## Camera zoom without the All-Seeing Eye (cheats change it).
 var _base_zoom := 1.0
 var _on_eye := false
@@ -97,6 +99,11 @@ func _ready() -> void:
 	_gamblers.name = "Gamblers"
 	_wheels.add_sibling(_gamblers)
 	_gamblers.setup(_terrain)
+	_stations = GasStations.new()
+	_stations.name = "Stations"
+	_gamblers.add_sibling(_stations)
+	_stations.setup(_terrain)
+	_stations.enabled = _player.uses_fuel
 	_wheel_screen = LuckyWheelScreen.new()
 	_wheel_screen.name = "LuckyWheelScreen"
 	_miner_screen.add_sibling(_wheel_screen)
@@ -105,6 +112,10 @@ func _ready() -> void:
 	_gambler_screen.name = "GamblerScreen"
 	_miner_screen.add_sibling(_gambler_screen)
 	_gambler_screen.finished.connect(_on_gamble_finished)
+	_station_screen = StationScreen.new()
+	_station_screen.name = "StationScreen"
+	_miner_screen.add_sibling(_station_screen)
+	_station_screen.finished.connect(_on_refuelled)
 	_totems.setup(_terrain, _player)
 	_miner_screen.chosen.connect(_on_gift_chosen)
 
@@ -217,6 +228,7 @@ func _camps(kind: StringName) -> NpcCamps:
 	match kind:
 		&"wheel": return _wheels
 		&"gambler": return _gamblers
+		&"station": return _stations
 	return _miners
 
 
@@ -236,6 +248,8 @@ func _check_camps(cell: Vector2i) -> void:
 		if npc == Terrain.NO_CELL or npc == here or not camps.is_open(npc) \
 				or not _player.is_on_floor() or get_tree().paused:
 			continue
+		if kind == &"station" and not _player.uses_fuel:
+			continue
 		_npc_visit[kind] = npc
 		match kind:
 			&"miner":
@@ -244,6 +258,8 @@ func _check_camps(cell: Vector2i) -> void:
 				_open_wheel(npc.y + 1, hash([Run.seed, npc, &"wheel"]))
 			&"gambler":
 				_gambler_screen.open(Run.money, hash([Run.seed, npc, &"gambler"]))
+			&"station":
+				_station_screen.open(_player, npc.y + 1, hash([Run.seed, npc]))
 
 
 func _open_wheel(depth: int, spin_seed: int) -> void:
@@ -261,6 +277,15 @@ func _on_wheel_finished(item: StringName, count: int) -> void:
 		_drops.spawn(item, at)
 	Fx.burst(self, at, 70.0, Items.color(item), 0.5)
 	Fx.float_text(self, at + Vector2(0, -30), "%d × %s!" % [count, Items.display_name(item)], _readable(Items.color(item)), 32)
+
+
+## A fill-up at a gas station (it stays for the next visit).
+func _on_refuelled(amount: float, cost: int) -> void:
+	if amount <= 0.0:
+		return
+	var at := _player.global_position + Vector2(0, -70)
+	Fx.float_text(self, at, "+%d FUEL" % roundi(amount), Color(1, 0.75, 0.2), 34)
+	Fx.float_text(self, at + Vector2(0, -40), "-$%d" % cost, W_BLOOD, 28)
 
 
 ## The gambler's game: the stake is lost, or paid back PAYOUT times.
@@ -304,25 +329,16 @@ func _on_block_dug(payload: Dictionary) -> void:
 	if randf() < stats.get_value(&"lucky_chance"):
 		Run.add_money(Artifacts.LUCKY_MONEY)
 		Fx.float_text(self, at + Vector2(0, -84), "LUCKY! +$%d" % Artifacts.LUCKY_MONEY, Color(1, 0.85, 0.25), 26)
-	if payload.block == Terrain.Block.FUEL:
-		fuel += _terrain.fuel_amount(payload.cell.y) * stats.get_value(&"fuel_gain") + stats.get_value(&"fuel_pickup")
-		var cash := roundi(stats.get_value(&"fuel_money"))
-		if cash > 0:
-			Run.add_money(cash)
-			Fx.float_text(self, at + Vector2(0, -42), "+$%d" % cash, Color(0.5, 1, 0.55))
 	if fuel > 0.0:
 		_player.add_fuel(fuel)
-	if payload.block == Terrain.Block.FUEL and _player.uses_fuel:
-		Fx.burst(self, at, 50.0, Color(1, 0.75, 0.2))
-		Fx.float_text(self, at, "+%d fuel" % roundi(fuel), Color(1, 0.75, 0.2))
-	elif data.has("ore"):
+	if data.has("ore"):
 		Fx.burst(self, at, 30.0, data.ore)
 	if data.has("artifact"):
 		# The artifact drops as a pickup; picking it up grants and reveals it.
 		var relic := _artifacts.take(payload.cell)
 		_drops.spawn_relic(relic, at)
 		Fx.burst(self, at, 50.0, relic.rarity_color() if relic else Color(1, 0.8, 0.3), 0.4)
-	elif payload.block != Terrain.Block.FUEL:
+	else:
 		# The ground pays only with a relic (money_per_<material>): ores and
 		# gems count as the soil / rock they sit in (their host).
 		var ground: StringName = data.get("host", data.material)
@@ -389,6 +405,7 @@ func _on_run_ended(reason: String) -> void:
 	_miner_screen.close()
 	_wheel_screen.close()
 	_gambler_screen.close()
+	_station_screen.close()
 	get_tree().paused = true
 	Profile.record_run(Run.max_depth)
 	_game_over.show_result(reason, _artifacts.owned)
@@ -451,6 +468,10 @@ func _add_cheats() -> void:
 		_npc_visit[&"wheel"] = Terrain.NO_CELL
 		Dev.close()
 		_open_wheel(Run.depth, randi()))
+	Dev.add_cheat(self, "Gas station", func() -> void:
+		_npc_visit[&"station"] = Terrain.NO_CELL
+		Dev.close()
+		_station_screen.open(_player, Run.depth, randi()))
 	Dev.add_cheat(self, "Gambler", func() -> void:
 		_npc_visit[&"gambler"] = Terrain.NO_CELL
 		Dev.close()

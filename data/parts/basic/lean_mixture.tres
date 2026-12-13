@@ -6,11 +6,12 @@
 script = ExtResource("1_upgrade")
 id = &"lean_mixture"
 display_name = "Lean Mixture"
-description = "-0.3 fuel per second while flying, per level."
+description = "-0.15 fuel per second while flying, per level."
 order = 42
 color = Color(1, 0.75, 0.2, 1)
 stat = &"fly_fuel_saving"
-add = 0.3
+add = 0.15
 mult = 0.0
 levels = 5
 requires = &"helicopter_wings"
+fuel_only = true

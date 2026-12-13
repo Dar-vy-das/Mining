@@ -31,6 +31,8 @@ const PARTS_DIR := "res://data/parts/"
 @export var levels := 1
 ## A part that must be fitted first for this one to turn up in shops (&"": none).
 @export var requires: StringName
+## Only for machines that run on fuel (fuel savings and refills).
+@export var fuel_only := false
 ## Show the stat as a percentage (0.5 = "50%") in the shop.
 @export var percent := false
 
