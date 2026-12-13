@@ -224,7 +224,12 @@ func _check_shop(cell: Vector2i) -> void:
 		_in_shop = NO_SHOP
 	elif _terrain.shops[shop] != _in_shop and _player.is_on_floor() and not get_tree().paused:
 		_in_shop = _terrain.shops[shop]
+		var first_visit := not _shop.visited(hash(_in_shop))
 		_shop.open(hash(_in_shop))
+		var kit := _player.stats.get_value(&"shop_repair")
+		if first_visit and kit > 0.0 and _player.hull < _player.max_hull():  # Emergency Kit
+			_player.heal(kit)
+			Fx.float_text(self, _player.global_position + Vector2(0, -70), "+%d HULL" % roundi(kit), Color(0.4, 1, 0.95), 34)
 
 
 func _camps(kind: StringName) -> NpcCamps:

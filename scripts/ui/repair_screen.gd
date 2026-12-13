@@ -26,7 +26,7 @@ static func price_per_hull(depth: int) -> float:
 static func quote(player: Player, depth: int, money: int) -> Dictionary:
 	var missing := maxf(0.0, player.max_hull() - player.hull)
 	if player.stats.get_value(&"free_repair") > 0.0:
-		return {"amount": missing, "cost": 0}  # Lifetime Warranty
+		return {"amount": missing, "cost": 0}  # 5 Year Warranty
 	var per := price_per_hull(depth)
 	var cost := ceili(missing * per - 0.0001)
 	if cost <= money:

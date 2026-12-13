@@ -118,6 +118,9 @@ func _draw_artifact() -> void:
 		F.WARRANTY: _warranty(c)
 		F.MINERS_BELL: _miners_bell(c)
 		F.LOYALTY_CARD: _loyalty_card(c)
+		F.HAGGLERS_HORN: _hagglers_horn(c)
+		F.CARGO_COMPACTOR: _cargo_compactor(c)
+		F.EMERGENCY_KIT: _emergency_kit(c)
 
 
 ## A block of packed earth with the relic stuck in it at an angle, mostly
@@ -878,6 +881,83 @@ func _nugget(at: Vector2, r: float, c: Color, gem: bool) -> void:
 	draw_circle(at + Vector2(-r * 0.3, -r * 0.35), r * 0.22, c.lightened(0.4))
 
 
+## A dented brass bulb horn with a red rubber squeeze ball, honking (the
+## ball squashes, sound waves and a "$" puff out of the bell), a price tag
+## hanging off it with the price slashed.
+func _hagglers_horn(c: Color) -> void:
+	var squeeze := maxf(0.0, sin(_time * 3.0))
+	# Bell and tube.
+	_poly([Vector2(-14, -6), Vector2(14, -16), Vector2(40, -34), Vector2(40, 26), Vector2(14, 8), Vector2(-14, 4)], c)
+	draw_line(Vector2(40, -34), Vector2(40, 26), OUTLINE, 5)
+	draw_line(Vector2(18, -14), Vector2(36, -26), Color(1, 1, 1, 0.45), 3)
+	_rust(Vector2(24, 10), 5, 2)
+	# Squeeze ball.
+	draw_circle(Vector2(-28, -1), 16 - squeeze * 4, OUTLINE)
+	draw_circle(Vector2(-28, -1), 14 - squeeze * 4, W.BLOOD)
+	draw_circle(Vector2(-32, -6), 4, Color(1, 1, 1, 0.35))
+	# Honk.
+	if squeeze > 0.3:
+		for k in 2:
+			draw_arc(Vector2(44, -4), 10.0 + k * 8.0, -0.7, 0.7, 6, BONE, 2.5)
+		draw_string(W.title_font(), Vector2(46, -24), "$", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.5, 1, 0.55))
+	# Price tag with the price slashed.
+	draw_line(Vector2(-6, 6), Vector2(-14, 30), BONE, 1.5)
+	_poly([Vector2(-26, 28), Vector2(-2, 28), Vector2(-2, 46), Vector2(-26, 46)], BONE)
+	draw_string(W.body_font(), Vector2(-24, 42), "$$", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, OUTLINE)
+	draw_line(Vector2(-26, 44), Vector2(-2, 30), W.BLOOD, 3)
+
+
+## A scrap crusher press squashing a cube of crystals: a steel frame, a
+## piston plate thumping down on a glittering block of packed gems.
+func _cargo_compactor(c: Color) -> void:
+	var thump := absf(sin(_time * 2.5))
+	# Frame.
+	_poly([Vector2(-40, -48), Vector2(40, -48), Vector2(40, -38), Vector2(-40, -38)], STEEL.darkened(0.2))
+	for x: float in [-38.0, 30.0]:
+		_poly([Vector2(x, -38), Vector2(x + 8, -38), Vector2(x + 8, 44), Vector2(x, 44)], STEEL.darkened(0.3))
+	_poly([Vector2(-44, 40), Vector2(44, 40), Vector2(44, 48), Vector2(-44, 48)], STEEL.darkened(0.45))
+	# Piston.
+	var plate_y := -26.0 + thump * 14.0
+	draw_line(Vector2(0, -38), Vector2(0, plate_y), OUTLINE, 9)
+	draw_line(Vector2(0, -38), Vector2(0, plate_y), W.CHROME, 5)
+	_poly([Vector2(-26, plate_y), Vector2(26, plate_y), Vector2(26, plate_y + 8), Vector2(-26, plate_y + 8)], W.HAZARD)
+	W.hazard_stripes(self, Rect2(-24, plate_y + 1, 48, 6), 6.0)
+	# Packed crystal cube.
+	var top := plate_y + 8.0
+	_poly([Vector2(-22, top), Vector2(22, top), Vector2(22, 40), Vector2(-22, 40)], c.darkened(0.3))
+	for i in 6:
+		var gem := Vector2(-14 + (i % 3) * 14, top + 8 + (i / 3) * ((40.0 - top) / 2.0))
+		_gem(gem, 5.0, c.lightened(0.1 * (i % 2)))
+	if thump > 0.9:
+		for k in 4:
+			var a := -PI * 0.9 + k * 0.6
+			draw_line(Vector2(0, 40) + Vector2.from_angle(a) * 28, Vector2(0, 40) + Vector2.from_angle(a) * 36, BONE, 2)
+
+
+## A battered red first-aid box with a white cross, its lid flapping open,
+## a roll of duct tape and a wrench poking out.
+func _emergency_kit(c: Color) -> void:
+	var flap := absf(sin(_time * 2.0)) * 0.5
+	# Lid, hinged at the back.
+	_xform(-flap, Vector2(-34, -16))
+	_poly([Vector2(0, 0), Vector2(68, 0), Vector2(68, -12), Vector2(0, -12)], c.darkened(0.15))
+	_xform()
+	# Things poking out.
+	draw_line(Vector2(16, -14), Vector2(28, -40), OUTLINE, 7)
+	draw_line(Vector2(16, -14), Vector2(28, -40), STEEL, 4)
+	draw_circle(Vector2(29, -42), 6, STEEL)
+	draw_circle(Vector2(29, -45), 3, Color(0.14, 0.11, 0.09))
+	draw_circle(Vector2(-12, -18), 11, OUTLINE)
+	draw_circle(Vector2(-12, -18), 9, Color(0.65, 0.67, 0.7))
+	draw_circle(Vector2(-12, -18), 4, OUTLINE)
+	# Box.
+	_poly([Vector2(-36, -16), Vector2(36, -16), Vector2(36, 36), Vector2(-36, 36)], c)
+	_poly([Vector2(-6, -6), Vector2(6, -6), Vector2(6, 6), Vector2(18, 6), Vector2(18, 18), Vector2(6, 18),
+			Vector2(6, 30), Vector2(-6, 30), Vector2(-6, 18), Vector2(-18, 18), Vector2(-18, 6), Vector2(-6, 6)], BONE)
+	draw_rect(Rect2(-8, 36, 16, 6), OUTLINE)  # latch
+	_rust(Vector2(-26, 26), 6, 3)
+
+
 ## A greasy plastic gas card, bent at one corner, a fuel-drop logo and a
 ## chip; it glints, and a drop of fuel drips from it now and then.
 func _gas_card(c: Color) -> void:
@@ -911,7 +991,7 @@ func _warranty(c: Color) -> void:
 	_poly([Vector2(-40, -22), Vector2(40, -22), Vector2(40, 22), Vector2(-40, 22)], BONE)
 	for y in [-10.0, -2.0, 6.0]:
 		draw_line(Vector2(-30, y), Vector2(20, y), Color(0.45, 0.4, 0.35), 2)
-	draw_string(W.title_font(), Vector2(-30, -12), "FOREVER", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, c.darkened(0.5))
+	draw_string(W.title_font(), Vector2(-30, -12), "5 YEARS", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, c.darkened(0.5))
 	draw_line(Vector2(-40, 0), Vector2(40, 0), W.BLOOD, 4)
 	var pulse := 1.0 + 0.06 * sin(_time * 3.0)
 	draw_circle(Vector2(26, 12), 13 * pulse, OUTLINE)

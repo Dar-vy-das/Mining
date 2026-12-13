@@ -247,7 +247,7 @@ func _ready() -> void:
 	_check(Run.money == money_plain, "without relics dirt, clay, stone and granite pay nothing")
 	_check(not "level" in Run and not "xp" in Run, "no XP or levels in a run")
 	var all_artifacts := Artifacts.all()
-	_check(all_artifacts.size() == 15, "ground artifacts: 2 price rares, 1 price legendary, 5 digging, 3 base-value and 4 service relics (%d)" % all_artifacts.size())
+	_check(all_artifacts.size() == 18, "ground artifacts: 2 price rares, 1 price legendary, 5 digging, 3 base-value, 6 service and 1 cargo relics (%d)" % all_artifacts.size())
 	_check(all_artifacts.all(func(data: ArtifactData) -> bool: return data.item == &"" and not String(data.stat).trim_prefix("value_").trim_prefix("base_") in Items.DATA),
 			"no ground artifact boosts a single ore or crystal (those are the Miner's)")
 	var ids := {}
@@ -260,15 +260,15 @@ func _ready() -> void:
 		per_rarity[data.rarity] = per_rarity.get(data.rarity, 0) + 1
 		match data.rarity:
 			ArtifactData.Rarity.COMMON:
-				rarity_ok = rarity_ok and data.id in [&"gravedigger_shovel", &"lucky_dice", &"canary_cage"] \
-						and data.stat in [&"money_per_soil", &"lucky_chance", &"coal_chance"] and data.add > 0.0
+				rarity_ok = rarity_ok and data.id in [&"gravedigger_shovel", &"lucky_dice", &"canary_cage", &"emergency_kit"] \
+						and data.stat in [&"money_per_soil", &"lucky_chance", &"coal_chance", &"shop_repair"] and data.add > 0.0
 			ArtifactData.Rarity.RARE:
 				if data.id == &"rock_crusher":
 					rarity_ok = rarity_ok and data.stat == &"money_per_rock" and data.add > 0.0
 				elif data.id == &"idol_scale":
 					rarity_ok = rarity_ok and data.stat == &"gem_double" and data.add > 0.0
-				elif data.id in [&"gas_card", &"lifetime_warranty", &"miners_bell"]:
-					rarity_ok = rarity_ok and data.stat in [&"free_fuel", &"free_repair", &"miner_offer_extra"] and data.add > 0.0 and data.fuel_only == (data.id == &"gas_card")
+				elif data.id in [&"gas_card", &"five_year_warranty", &"miners_bell", &"hagglers_horn", &"cargo_compactor"]:
+					rarity_ok = rarity_ok and data.stat in [&"free_fuel", &"free_repair", &"miner_offer_extra", &"shop_discount", &"crystal_cargo_free"] and data.add > 0.0 and data.fuel_only == (data.id == &"gas_card")
 				elif data.id in [&"miners_lamp", &"cutters_loupe"]:
 					rarity_ok = rarity_ok and data.stat in [&"base_ore", &"base_crystal"] and is_equal_approx(data.add, 0.2) and not data.gift
 				else:
@@ -281,7 +281,7 @@ func _ready() -> void:
 				else:
 					rarity_ok = rarity_ok and data.stat == &"value_all" and is_equal_approx(data.mult, 0.5)
 	_check(ids.size() == all_artifacts.size() and forms.size() == all_artifacts.size(), "every artifact is unique and has its own look")
-	_check(rarity_ok and per_rarity.get(ArtifactData.Rarity.RARE) == 9 and per_rarity.get(ArtifactData.Rarity.LEGENDARY) == 3 and per_rarity.get(ArtifactData.Rarity.COMMON) == 3,
+	_check(rarity_ok and per_rarity.get(ArtifactData.Rarity.RARE) == 11 and per_rarity.get(ArtifactData.Rarity.LEGENDARY) == 3 and per_rarity.get(ArtifactData.Rarity.COMMON) == 4,
 			"common: digging money; rare: ores or crystals +50%, base value or a free service; legendary: both +50%, base value or the Loyalty Card")
 	var generated_ok := not artifacts.blocks.is_empty()
 	for cell: Vector2i in artifacts.blocks:
@@ -767,7 +767,7 @@ func _ready() -> void:
 	await _frames(5)
 	_check(shuffled and Run.money == 0 and cash_in > 0, "he shows the nugget and shuffles; a wrong can loses the stake (all in: $%d -> $0)" % cash_in)
 	# Gas station: land at the pump to fill up (paid per unit); it stays.
-	# Gas Card and Lifetime Warranty are owned: paid service first, free after.
+	# Gas Card and 5 Year Warranty are owned: paid service first, free after.
 	player.stats.add_modifier(&"free_fuel", -1.0, 0.0, &"test_paid")
 	player.stats.add_modifier(&"free_repair", -1.0, 0.0, &"test_paid")
 	var station_screen: StationScreen = game.get_node("StationScreen")
@@ -847,7 +847,7 @@ func _ready() -> void:
 	var free_fix := RepairScreen.repair(player, 100)
 	var free_fill := FuelPump.fill(player, 100)
 	_check(is_equal_approx(player.hull, player.max_hull()) and is_equal_approx(player.fuel, player.max_fuel()) and free_fix > 0.0 and free_fill > 0.0 and Run.money == 0,
-			"Lifetime Warranty and Gas Card: repairs and fill-ups are free (with no cash)")
+			"5 Year Warranty and Gas Card: repairs and fill-ups are free (with no cash)")
 	player.stats.add_modifier(&"free_fuel", -1.0, 0.0, &"test_paid")
 	player.fuel = player.max_fuel()
 	Run.money = money_saved
@@ -937,6 +937,11 @@ func _ready() -> void:
 	Run.depth = depth_now
 	_check(not sieve_early and sieve_late, "the Gold Sieve is only stocked once gold can be dug (%d m)" % Items.min_depth(&"gold"))
 	var drill_bit := shop.find(&"drill_power")
+	# Haggler's Horn is owned: 25% off; full prices from here on.
+	var haggled := shop.price(drill_bit)
+	player.stats.add_modifier(&"shop_discount", -Artifacts.HAGGLE_DISCOUNT, 0.0, &"test_full_price")
+	_check(haggled == roundi(ShopScreen.BASE_PRICE * (1.0 - Artifacts.HAGGLE_DISCOUNT) / 5.0) * 5 and haggled < shop.price(drill_bit),
+			"Haggler's Horn: shop parts cost 25%% less ($%d instead of $%d)" % [haggled, shop.price(drill_bit)])
 	_check(shop.shop_index() == 0 and shop.price(drill_bit) == ShopScreen.BASE_PRICE, "a common part costs $%d in the first shop" % ShopScreen.BASE_PRICE)
 	_check(shop.price(shop.find(&"shop_compass")) == 105 and shop.price(shop.find(&"long_drill")) == 140, "rare parts cost x1.5, legendary ones x2")
 	shop.enter(777)
@@ -1005,6 +1010,24 @@ func _ready() -> void:
 	_check(shop_stays and shop.is_open(), "the seller stays after a visit: stepping back into his tile opens the shop again")
 	shop.close()
 	await _frames(3)
+	# Emergency Kit (owned): the first visit to each shop repairs 40 hull.
+	var kit_shop: Rect2i = terrain.shops[-1]
+	game._check_shop(Vector2i(0, -1000))
+	player.hull = 30.0
+	game._check_shop(kit_shop.position)
+	await _frames(3)
+	var kit_first := player.hull
+	shop.close()
+	await _frames(3)
+	game._check_shop(Vector2i(0, -1000))
+	game._check_shop(kit_shop.position)
+	await _frames(3)
+	_check(is_equal_approx(kit_first, 30.0 + Artifacts.KIT_REPAIR) and is_equal_approx(player.hull, kit_first),
+			"Emergency Kit: the first visit to a shop repairs %d hull, coming back doesn't" % roundi(Artifacts.KIT_REPAIR))
+	shop.close()
+	game._check_shop(first_shop.position)
+	player.hull = player.max_hull()
+	await _frames(3)
 	var other_machine := MachineData.new()
 	other_machine.id = &"other"
 	player.machine = other_machine
@@ -1057,19 +1080,28 @@ func _ready() -> void:
 			radar_station = radar_found
 			break
 	var radar_from := radar_station + Vector2i(0, -3)
-	var radar_near := compass.nearest_station(radar_from, 15)
-	_check(radar_station != Terrain.NO_CELL and compass.nearest_station(radar_from, 0) == Terrain.NO_CELL and radar_near != Terrain.NO_CELL
+	var radar_near := compass.nearest_station(radar_from)
+	_check(radar_station != Terrain.NO_CELL and radar_near != Terrain.NO_CELL
 			and Vector2(radar_near - radar_from).length() <= 3.01 and radar_near.y >= radar_from.y, "Gas Radar: finds the nearest open gas station below within range")
-	_check(compass.nearest_station(radar_station + Vector2i(0, 1), 15) != radar_station, "... never one above the car")
+	_check(compass.nearest_station(radar_station + Vector2i(0, 1)) != radar_station, "... never one above the car")
 	stations.enabled = false
-	_check(compass.nearest_station(radar_from, 15) == Terrain.NO_CELL, "... and none for machines without fuel")
+	_check(compass.nearest_station(radar_from) == Terrain.NO_CELL, "... and none for machines without fuel")
 	stations.enabled = true
+	var far_from := radar_from + Vector2i(0, 200)
+	var far_station := compass.nearest_station(far_from)
+	var radar_far_ok := far_station != Terrain.NO_CELL and far_station.y >= far_from.y
+	for cy in range(Terrain.chunk_of(far_from).y, Terrain.chunk_of(far_from).y + 6):
+		for cx in range(Terrain.chunk_of(far_from).x - 6, Terrain.chunk_of(far_from).x + 7):
+			var other_station := terrain.npc_cell(Vector2i(cx, cy), &"station")
+			if other_station != Terrain.NO_CELL and other_station.y >= far_from.y:
+				radar_far_ok = radar_far_ok and Vector2(other_station - far_from).length() >= Vector2(far_station - far_from).length() - 0.01
+	_check(radar_far_ok, "... with no range limit: it finds the nearest one anywhere below (from 200 m deeper: %s away)" % str(far_station - far_from))
 	var radar := shop.find(&"gas_radar")
 	player.stats.add_modifier(&"station_radar", 1.0, 0.0, &"test_radar")
 	var radar_aim: Dictionary = compass.targets()
 	player.stats.remove_source(&"test_radar")
 	_check(radar.rarity == UpgradeData.Rarity.COMMON and radar.max_level() == 1 and radar.fuel_only and radar_aim.has("station"),
-			"Gas Radar: common, one level, fuel machines only; its arrow shows the nearest station (%d blocks around)" % Compass.RADAR_REACH)
+			"Gas Radar: common, one level, fuel machines only; its arrow shows the nearest station")
 	var no_worm_parts := basic_parts.all(func(u: UpgradeData) -> bool: return not String(u.stat).contains("worm") and u.stat != &"move_speed")
 	_check(no_worm_parts and not "stall_every" in worm, "no part affects the worm or driving speed")
 	var rolled_rare: Array = shop._roll(1)[1]
@@ -1132,6 +1164,19 @@ func _ready() -> void:
 	var tread_tag: bool = hud.buff_texts().has("TREAD +8")
 	Run.take_inventory()
 	player.stats.remove_source(&"test_tread")
+	# Cargo Compactor (owned): crystals ride free, a full hold still takes them.
+	Run.take_inventory()
+	drops._drops.clear()
+	Run.add_item(&"coal", int(player.stats.get_value(&"cargo")))
+	Run.add_item(&"ruby", 3)
+	var compact_load := player.cargo_load()
+	drops.spawn(&"amethyst", player.global_position)
+	drops.spawn(&"coal", player.global_position)
+	await _frames(30)
+	_check(compact_load == int(player.stats.get_value(&"cargo")) and Run.inventory.get(&"amethyst", 0) == 1 and Run.inventory.get(&"coal", 0) == int(player.stats.get_value(&"cargo")),
+			"Cargo Compactor: crystals take no cargo room (a full hold still picks up gems, not ore)")
+	Run.take_inventory()
+	drops._drops.clear()
 	_check(tread_short == 0.0 and is_equal_approx(tread_on, 8.0) and tread_tag and shop.find(&"gold_tread").add == 4.0, "Gold Tread: +4 wheel power per level once the cargo holds %d gold (none with %d)" % [Player.TREAD_GOLD, Player.TREAD_GOLD - 1])
 	# Fault Line: a broken dirt block shatters the touching dirt, without chaining.
 	shop.buy(shop.find(&"fault_line"))

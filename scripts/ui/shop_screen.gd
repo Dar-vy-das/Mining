@@ -133,6 +133,11 @@ func enter(stock_seed: int) -> void:
 	_wild = rolled[2]
 
 
+## Whether the shop with `stock_seed` was visited before this run.
+func visited(stock_seed: int) -> bool:
+	return _visits.has(stock_seed)
+
+
 ## Shops visited before this one this run (0 for the first).
 func shop_index() -> int:
 	return _visits.get(_seed, 0)
@@ -140,7 +145,8 @@ func shop_index() -> int:
 
 ## What `data` costs in this shop.
 func price(data: UpgradeData) -> int:
-	return roundi(BASE_PRICE * pow(PRICE_GROWTH, shop_index()) * RARITY_PRICE[data.rarity] / 5.0) * 5
+	var discount := clampf(player.stats.get_value(&"shop_discount"), 0.0, 0.9) if player else 0.0  # Haggler's Horn
+	return roundi(BASE_PRICE * pow(PRICE_GROWTH, shop_index()) * RARITY_PRICE[data.rarity] * (1.0 - discount) / 5.0) * 5
 
 
 ## Whether shops rolled now stock more (Loyalty Card relic).

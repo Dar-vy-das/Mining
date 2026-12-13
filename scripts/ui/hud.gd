@@ -112,7 +112,7 @@ func _process(delta: float) -> void:
 		return
 	_depth_label.text = "%d m" % Run.depth
 	var hold := int(_player.stats.get_value(&"cargo"))
-	var load := Run.cargo_count()
+	var load := _player.cargo_load()
 	_cargo_label.text = "CARGO %d/%d" % [load, hold] if load < hold else "CARGO FULL"
 	_cargo_label.modulate = Color(1, 0.35, 0.25) if load >= hold else Color.WHITE
 	var gap := _worm.gap_to(_worm_target())

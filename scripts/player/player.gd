@@ -128,9 +128,12 @@ var stats := StatBlock.new({
 	&"money_per_soil": 0.0, # money per plain block dug: dirt / clay (Gravedigger Shovel relic)
 	&"money_per_rock": 0.0, # stone / granite (Rock Crusher relic)
 	&"free_fuel": 0.0,     # 1+: gas station fill-ups cost nothing (Gas Card relic)
-	&"free_repair": 0.0,   # 1+: repair shop repairs cost nothing (Lifetime Warranty relic)
+	&"free_repair": 0.0,   # 1+: repair shop repairs cost nothing (5 Year Warranty relic)
 	&"miner_offer_extra": 0.0, # more gifts in the old miner's offer (Miner's Bell relic)
-	&"shop_stock": 0.0,    # 1+: shops stock more parts (Loyalty Card relic)
+	&"shop_stock": 0.0,
+	&"shop_discount": 0.0, # share off shop prices (Haggler's Horn relic)
+	&"shop_repair": 0.0,   # hull repaired on the first visit to each shop (Emergency Kit relic)
+	&"crystal_cargo_free": 0.0, # 1+: crystals take no cargo room (Cargo Compactor relic)    # 1+: shops stock more parts (Loyalty Card relic)
 	&"coal_chance": 0.0,   # chance per stone block dug to drop a lump of coal (Canary Cage relic)
 	&"lucky_chance": 0.0,  # chance per block dug to drop a gold nugget (Lucky Dice relic)
 	&"fuel_per_soil": 0.0, # fuel gained per block of a material
@@ -493,6 +496,21 @@ func _count_odometer() -> void:
 ## Road Fury stacks now (each FURY_STACK_POWER wheel power).
 func fury_stacks() -> int:
 	return mini(run_cells, FURY_MAX_STACKS) if stats.get_value(&"road_fury") > 0.0 else 0
+
+
+## Cargo room in use: every ore and crystal carried, but crystals ride free
+## with the Cargo Compactor.
+func cargo_load() -> int:
+	var total := 0
+	for item: StringName in Run.inventory:
+		if takes_cargo(item):
+			total += Run.inventory[item]
+	return total
+
+
+## Whether `item` takes a cargo slot (crystals don't with the Cargo Compactor).
+func takes_cargo(item: StringName) -> bool:
+	return not (stats.get_value(&"crystal_cargo_free") > 0.0 and Items.CRYSTALS.has(item))
 
 
 ## Gold Tread: its wheel power while the cargo holds TREAD_GOLD+ gold.

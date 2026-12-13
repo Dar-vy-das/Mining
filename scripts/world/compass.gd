@@ -5,8 +5,7 @@ extends Node2D
 ## points back up):
 ## - Trader's Compass (shop_compass): the nearest seller (pink).
 ## - Gold Sniffer (gold_finder): the nearest gold ore block generated so far (gold).
-## - Gas Radar (station_radar, fuel machines): the nearest open gas station
-##   (orange), looked for up to RADAR_REACH blocks away.
+## - Gas Radar (station_radar, fuel machines): the nearest gas station (orange).
 ## Targets are looked up every RETARGET seconds; an arrow hides once its
 ## target is next to the car.
 
@@ -19,9 +18,9 @@ const ARRIVED := Terrain.BLOCK_SIZE * 1.2
 const SHOP_COLOR := Color(1.0, 0.3, 0.65)
 const GOLD_COLOR := Color(1.0, 0.82, 0.2)
 const STATION_COLOR := Color(1.0, 0.45, 0.1)
-## Gas Radar search distance (blocks; gas stations are common, so one is
-## nearly always this close).
-const RADAR_REACH := 64
+## Gas Radar: chunk rings searched outward at most (a safety stop only:
+## stations are in 1 chunk in 5, so the nearest is always far closer).
+const RADAR_MAX_RINGS := 64
 
 var _terrain: Terrain
 var _player: Player
@@ -72,29 +71,35 @@ func _retarget() -> void:
 		var gold := _terrain.nearest_block_below(cell, Terrain.Block.GOLD)
 		if gold != Terrain.NO_CELL:
 			_targets.append({"kind": "gold", "at": _terrain.cell_center(gold), "color": GOLD_COLOR})
-	var station := nearest_station(cell, RADAR_REACH if stats.get_value(&"station_radar") > 0.0 else 0)
+	var station := nearest_station(cell) if stats.get_value(&"station_radar") > 0.0 else Terrain.NO_CELL
 	if station != Terrain.NO_CELL:
 		_targets.append({"kind": "station", "at": _terrain.cell_center(station), "color": STATION_COLOR})
 
 
-## Gas Radar: the nearest gas station still open, at or below `cell`'s row
-## and within `reach` blocks, or NO_CELL.
-func nearest_station(cell: Vector2i, reach: int) -> Vector2i:
-	if reach <= 0 or stations == null or not stations.enabled:
+## Gas Radar: the nearest gas station still there, at or below `cell`'s row,
+## however far (generated yet or not), or NO_CELL. Searches chunk rings
+## outward from the car's chunk and stops once no further ring can be closer.
+func nearest_station(cell: Vector2i) -> Vector2i:
+	if stations == null or not stations.enabled:
 		return Terrain.NO_CELL
+	var home := Terrain.chunk_of(cell)
 	var best := Terrain.NO_CELL
 	var best_distance := INF
-	var from := Terrain.chunk_of(cell - Vector2i(reach, 0))
-	var to := Terrain.chunk_of(cell + Vector2i(reach, reach))
-	for cy in range(from.y, to.y + 1):
-		for cx in range(from.x, to.x + 1):
-			var npc := _terrain.npc_cell(Vector2i(cx, cy), &"station")
-			if npc == Terrain.NO_CELL or npc.y < cell.y or not stations.is_open(npc):
-				continue
-			var distance := Vector2(npc - cell).length()
-			if distance <= reach and distance < best_distance:
-				best_distance = distance
-				best = npc
+	for ring in RADAR_MAX_RINGS:
+		for cy in range(home.y, home.y + ring + 1):
+			for cx in range(home.x - ring, home.x + ring + 1):
+				if maxi(absi(cx - home.x), cy - home.y) != ring:
+					continue
+				var npc := _terrain.npc_cell(Vector2i(cx, cy), &"station")
+				if npc == Terrain.NO_CELL or npc.y < cell.y or not stations.is_open(npc):
+					continue
+				var distance := Vector2(npc - cell).length()
+				if distance < best_distance:
+					best_distance = distance
+					best = npc
+		# Every cell in the next ring is at least `ring` whole chunks away.
+		if best_distance <= ring * Terrain.CHUNK_SIZE:
+			break
 	return best
 
 

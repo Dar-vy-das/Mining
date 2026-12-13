@@ -157,7 +157,7 @@ func _process(delta: float) -> void:
 	if _drops.is_empty() or _terrain == null:
 		return
 	var car := to_local(_player.global_position) if _player else Vector2.INF
-	var room := int(_player.stats.get_value(&"cargo")) - Run.cargo_count() if _player else 0
+	var room := int(_player.stats.get_value(&"cargo")) - _player.cargo_load() if _player else 0
 	var alive := _player != null and not _player.is_dead
 	var magnet := _player.magnet_range() * Terrain.BLOCK_SIZE if _player else 0.0
 	var kept: Array[Dictionary] = []
@@ -166,10 +166,11 @@ func _process(delta: float) -> void:
 		var to_car: Vector2 = car - drop.pos
 		var distance := to_car.length()
 		var relic := drop.has("relic")
-		var can_pick := alive and (relic or room > 0)  # relics don't take cargo room
+		var free_ride := relic or (_player != null and not _player.takes_cargo(drop.item))  # relics (and Cargo Compactor crystals) take no room
+		var can_pick := alive and (free_ride or room > 0)
 		if can_pick and drop.age >= PICKUP_DELAY:
 			if distance <= PICKUP_RADIUS:
-				if not relic:
+				if not free_ride:
 					room -= 1
 				_pick(drop)
 				continue

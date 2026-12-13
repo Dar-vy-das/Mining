@@ -10,9 +10,12 @@ extends RefCounted
 ##   LUCKY_CHANCE to drop a gold nugget, Canary Cage (COMMON) gives every
 ##   stone block dug a COAL_CHANCE to drop a lump of coal. Idol Scale (RARE):
 ##   a mined crystal has GEM_DOUBLE_CHANCE to drop a second gem.
-## - Services: Gas Card (RARE, fuel machines) makes fill-ups free, Lifetime
+## - Services: Gas Card (RARE, fuel machines) makes fill-ups free, 5 Year
 ##   Warranty (RARE) repairs, Miner's Bell (RARE) adds BELL_EXTRA gifts to the
-##   miner's offer, Loyalty Card (LEGENDARY) makes shops stock more.
+##   miner's offer, Loyalty Card (LEGENDARY) makes shops stock more, Haggler's
+##   Horn (RARE) takes HAGGLE_DISCOUNT off shop prices, Emergency Kit (COMMON)
+##   repairs KIT_REPAIR hull on the first visit to each shop.
+## - Cargo: Cargo Compactor (RARE): crystals take no cargo room.
 ## - Base value: Miner's Lamp (RARE, every ore) and Cutter's Loupe (RARE,
 ##   every crystal) add BASE_SHARE of the base value, Mother Lode Map
 ##   (LEGENDARY) a smaller share of everything's.
@@ -61,6 +64,10 @@ const BASE_SHARE := {&"item": 0.4, &"ore": 0.2, &"crystal": 0.2, &"all": 0.15}
 const MINER_OFFER := 3
 ## Miner's Bell: this many more gifts in every offer.
 const BELL_EXTRA := 2
+## Haggler's Horn: share taken off every shop price.
+const HAGGLE_DISCOUNT := 0.25
+## Emergency Kit: hull repaired on the first visit to each shop.
+const KIT_REPAIR := 40.0
 ## Item gifts on offer: items found down to this many metres below the camp.
 const MINER_LOOKAHEAD := 40
 
@@ -103,7 +110,7 @@ static func all() -> Array[ArtifactData]:
 		gas_card.add = 1.0
 		gas_card.fuel_only = true
 		_all.append(gas_card)
-		var warranty := ArtifactData.new(&"lifetime_warranty", "Lifetime Warranty", "Repairs at repair shops are free.",
+		var warranty := ArtifactData.new(&"five_year_warranty", "5 Year Warranty", "Repairs at repair shops are free.",
 				R.RARE, F.WARRANTY, Color(0.3, 1.0, 0.95), &"free_repair", 0.0)
 		warranty.add = 1.0
 		_all.append(warranty)
@@ -115,6 +122,18 @@ static func all() -> Array[ArtifactData]:
 				R.LEGENDARY, F.LOYALTY_CARD, Color(1.0, 0.3, 0.65), &"shop_stock", 0.0)
 		loyalty.add = 1.0
 		_all.append(loyalty)
+		var horn := ArtifactData.new(&"hagglers_horn", "Haggler's Horn", "Shop parts cost %d%% less." % roundi(HAGGLE_DISCOUNT * 100.0),
+				R.RARE, F.HAGGLERS_HORN, Color(0.95, 0.75, 0.3), &"shop_discount", 0.0)
+		horn.add = HAGGLE_DISCOUNT
+		_all.append(horn)
+		var compactor := ArtifactData.new(&"cargo_compactor", "Cargo Compactor", "Crystals take no cargo room.",
+				R.RARE, F.CARGO_COMPACTOR, Items.color(&"amethyst"), &"crystal_cargo_free", 0.0)
+		compactor.add = 1.0
+		_all.append(compactor)
+		var kit := ArtifactData.new(&"emergency_kit", "Emergency Kit", "The first visit to each shop repairs %d hull." % roundi(KIT_REPAIR),
+				R.COMMON, F.EMERGENCY_KIT, Color(0.85, 0.15, 0.12), &"shop_repair", 0.0)
+		kit.add = KIT_REPAIR
+		_all.append(kit)
 	return _all
 
 
