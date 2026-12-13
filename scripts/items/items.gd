@@ -29,6 +29,26 @@ const CRYSTALS: Array[StringName] = [
 ## Ores from cheapest to most valuable.
 const ORES: Array[StringName] = [&"coal", &"copper", &"iron", &"silver", &"gold", &"platinum"]
 
+## Bars: the blacksmith (Blacksmiths, SmithScreen) smelts BAR_ORES of an ore
+## into one bar. A bar takes one cargo slot (its ores took BAR_ORES) and sells
+## for its ores' price plus BAR_BONUS. Bar id -> its ore (not coal).
+const BARS := {
+	&"copper_bar": &"copper", &"iron_bar": &"iron", &"silver_bar": &"silver",
+	&"gold_bar": &"gold", &"platinum_bar": &"platinum",
+}
+const BAR_ORES := 5
+const BAR_BONUS := 0.2
+
+
+## The bar `ore` smelts into (&"" for none, e.g. coal).
+static func bar_of(ore: StringName) -> StringName:
+	var bar := StringName(String(ore) + "_bar")
+	return bar if BARS.has(bar) else &""
+
+
+static func is_bar(id: StringName) -> bool:
+	return BARS.has(id)
+
 
 static func min_depth(id: StringName) -> int:
 	return DATA[id].get("min_depth", 0)
@@ -44,10 +64,14 @@ static func crystals_at(depth: int) -> Array[StringName]:
 
 
 static func display_name(id: StringName) -> String:
+	if BARS.has(id):
+		return DATA[BARS[id]].name.trim_suffix(" Ore") + " Bar"
 	return DATA[id].name
 
 
 static func color(id: StringName) -> Color:
+	if BARS.has(id):
+		return DATA[BARS[id]].color
 	return DATA[id].color
 
 
@@ -60,7 +84,10 @@ static func color(id: StringName) -> Color:
 ## per-item multiplier (e.g. Basic: gold x2); the other value_* stats are
 ## multipliers from artifacts and machines (artifacts add +100% to
 ## value_<item>, +50% to value_ore / value_crystal / value_all).
+## A bar sells for BAR_ORES of its ore, plus BAR_BONUS.
 static func value_of(id: StringName, stats: StatBlock) -> int:
+	if BARS.has(id):
+		return roundi(BAR_ORES * value_of(BARS[id], stats) * (1.0 + BAR_BONUS))
 	var def: Dictionary = DATA[id]
 	var base_share := stats.get_value(StringName("base_" + id)) + stats.get_value(StringName("base_" + def.material)) \
 			+ stats.get_value(&"base_all")

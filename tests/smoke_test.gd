@@ -900,7 +900,7 @@ func _ready() -> void:
 		player.stats.remove_source(data.source())
 		artifacts.owned.erase(data)
 	# --- Lucky wheel and gambler: camps like the miner's ---
-	var npc_found := {&"wheel": [], &"gambler": [], &"station": [], &"repair": []}
+	var npc_found := {&"wheel": [], &"gambler": [], &"station": [], &"repair": [], &"smith": [], &"shaman": []}
 	var npcs_ok := true
 	for cy in range(0, 45):
 		for cx: int in strip_chunks:
@@ -939,7 +939,7 @@ func _ready() -> void:
 		for i in list.size():
 			for j in range(i + 1, list.size()):
 				gap_ok = gap_ok and Vector2(list[i] - list[j]).length() >= Terrain.FEATURE_MIN_GAP
-	_check(gap_ok and spaced_count > 50, "no two eyes, NPCs of the same kind, or a lucky wheel and a gambler, closer than %d cells (%d checked)" % [Terrain.FEATURE_MIN_GAP, spaced_count])
+	_check(gap_ok and spaced_count > 50, "no two eyes, NPCs of the same kind, or games (wheel, gambler, shaman), closer than %d cells (%d checked)" % [Terrain.FEATURE_MIN_GAP, spaced_count])
 	var shop_gap_ok := true
 	var shop_columns_used := {}
 	for band in 40:
@@ -1111,6 +1111,147 @@ func _ready() -> void:
 	await get_tree().create_timer(StationScreen.INPUT_DELAY + 0.1, true).timeout
 	repair_screen.leave()
 	await _frames(5)
+	# Blacksmith: smelts BAR_ORES ores into a bar (1 cargo slot, +BAR_BONUS value), and stays.
+	var smith_screen: SmithScreen = game.get_node("SmithScreen")
+	var smiths: Blacksmiths = game.get_node("Blacksmiths")
+	_check(npc_found[&"smith"].size() >= 2, "blacksmiths turn up (%d in the strip)" % npc_found[&"smith"].size())
+	var smith: Vector2i = npc_found[&"smith"][0]
+	var smith_cave := terrain.npc_cave(Terrain.chunk_of(smith), &"smith")
+	var smith_aside := Vector2i(smith.x + 1 if Terrain.cave_columns(smith_cave).has(smith.x + 1) else smith.x - 1, smith.y)
+	var bar_value := Items.value_of(&"copper_bar", player.stats)
+	_check(Items.bar_of(&"coal") == &"" and Items.bar_of(&"gold") == &"gold_bar" and Items.display_name(&"gold_bar") == "Gold Bar"
+			and bar_value == roundi(Items.BAR_ORES * Items.value_of(&"copper", player.stats) * (1.0 + Items.BAR_BONUS)) and bar_value > Items.BAR_ORES * Items.value_of(&"copper", player.stats),
+			"a bar sells for its %d ores + %d%% ($%d a copper bar); coal makes none" % [Items.BAR_ORES, roundi(Items.BAR_BONUS * 100.0), bar_value])
+	Run.take_inventory()
+	Run.add_item(&"copper", 12)
+	Run.add_item(&"coal", 6)
+	Run.add_item(&"iron", 3)
+	var load_before_smelt := player.cargo_load()
+	player.global_position = terrain.cell_center(smith)
+	player.velocity = Vector2.ZERO
+	await _frames(30)
+	var smith_open := smith_screen.is_open() and get_tree().paused
+	await get_tree().create_timer(SmithScreen.INPUT_DELAY + 0.1, true).timeout
+	smith_screen.smelt_all()
+	var load_after_smelt := player.cargo_load()
+	smith_screen.leave()
+	await _frames(5)
+	_check(smith_open and Run.inventory.get(&"copper", 0) == 2 and Run.inventory.get(&"copper_bar", 0) == 2 and Run.inventory.get(&"coal", 0) == 6
+			and Run.inventory.get(&"iron", 0) == 3 and not Run.inventory.has(&"iron_bar") and load_after_smelt == load_before_smelt - 8 and not smith_screen.is_open(),
+			"landing at the blacksmith's smelts 12 copper into 2 bars + 2 ore (cargo %d -> %d); short piles and coal stay" % [load_before_smelt, load_after_smelt])
+	player.global_position = terrain.cell_center(smith_aside)
+	await _frames(20)
+	player.global_position = terrain.cell_center(smith)
+	await _frames(30)
+	_check(not smiths.is_gone(smith) and smith_screen.is_open(), "after smelting the blacksmith stays: he opens again on coming back")
+	await get_tree().create_timer(SmithScreen.INPUT_DELAY + 0.1, true).timeout
+	smith_screen.leave()
+	await _frames(5)
+	var bar_sale := shop.sell_all()
+	var bar_line: Array = bar_sale.filter(func(line: Dictionary) -> bool: return line.item == &"copper_bar")
+	_check(bar_line.size() == 1 and bar_line[0].money == 2 * bar_value, "the shop buys bars at their price ($%d for 2)" % (2 * bar_value))
+	player.global_position = terrain.cell_center(smith_aside)
+	await _frames(20)
+	# Dice shaman: one roll of 2d6, an omen by its total; a one-off.
+	var shaman_screen: DiceShamanScreen = game.get_node("DiceShamanScreen")
+	var shamans: DiceShamans = game.get_node("DiceShamans")
+	_check(npc_found[&"shaman"].size() >= 2 and Terrain.feature_group(&"shaman") == Terrain.feature_group(&"wheel"),
+			"dice shamans turn up (%d in the strip), spaced with the games" % npc_found[&"shaman"].size())
+	var omens_ok := DiceShamanScreen.EFFECTS.size() == 11 and DiceShamanScreen.mood(7) == 0 and DiceShamanScreen.mood(2) == -1 and DiceShamanScreen.mood(12) == 1
+	for sum in range(2, 13):
+		omens_ok = omens_ok and DiceShamanScreen.EFFECTS.has(sum)
+	for face in range(1, 7):
+		omens_ok = omens_ok and DiceShamanScreen.pips(face).size() == face
+	_check(omens_ok, "the shaman has an omen for every total 2-12 (7 nothing, below hurts, above helps)")
+	var shaman: Vector2i = npc_found[&"shaman"][0]
+	var shaman_cave := terrain.npc_cave(Terrain.chunk_of(shaman), &"shaman")
+	var shaman_aside := Vector2i(shaman.x + 1 if Terrain.cave_columns(shaman_cave).has(shaman.x + 1) else shaman.x - 1, shaman.y)
+	var expected_dice := DiceShamanScreen.roll(hash([Run.seed, shaman, &"shaman", 0]))
+	player.global_position = terrain.cell_center(shaman)
+	player.velocity = Vector2.ZERO
+	await _frames(30)
+	var shaman_open := shaman_screen.is_open() and get_tree().paused
+	await get_tree().create_timer(DiceShamanScreen.INPUT_DELAY + 0.1, true).timeout
+	shaman_screen.leave()
+	await _frames(5)
+	var shaman_waits := not shaman_screen.is_open() and shamans.is_open(shaman)
+	player.global_position = terrain.cell_center(shaman_aside)
+	await _frames(20)
+	Run.money = 1000
+	player.hull = player.max_hull()
+	player.global_position = terrain.cell_center(shaman)
+	await _frames(30)
+	await get_tree().create_timer(DiceShamanScreen.INPUT_DELAY + 0.1, true).timeout
+	shaman_screen.press()
+	var tumbling := not shaman_screen.is_rolled()
+	await get_tree().create_timer(DiceShamanScreen.ROLL_TIME + 0.2, true).timeout
+	var shaman_total := shaman_screen.total()
+	shaman_screen.press()
+	await _frames(5)
+	player.stats.remove_source(DiceShamanScreen.SOURCE)
+	_check(shaman_open and shaman_waits and tumbling and shaman_total == expected_dice[0] + expected_dice[1] and shamans.is_used(shaman) and not shaman_screen.is_open(),
+			"landing at the shaman rolls his dice (%d); walking away before rolling leaves him" % shaman_total)
+	player.global_position = terrain.cell_center(shaman_aside)
+	await _frames(20)
+	_check(shamans.is_gone(shaman), "after the roll the shaman leaves")
+	# The omens themselves.
+	var drill_base := player.stats.get_value(&"drill_power")
+	game._apply_omen(8)
+	var sharp := player.stats.get_value(&"drill_power") - drill_base
+	player.stats.remove_source(DiceShamanScreen.SOURCE)
+	game._apply_omen(5)
+	var blunt := player.stats.get_value(&"drill_power") - drill_base
+	player.stats.remove_source(DiceShamanScreen.SOURCE)
+	var midas_base := player.stats.get_value(&"midas_chance")
+	game._apply_omen(9)
+	game._apply_omen(11)
+	var lucky := is_equal_approx(player.stats.get_value(&"double_all"), DiceShamanScreen.DOUBLE_CHANCE) \
+			and is_equal_approx(player.stats.get_value(&"midas_chance") - midas_base, DiceShamanScreen.FEVER_CHANCE)
+	player.stats.remove_source(DiceShamanScreen.SOURCE)
+	_check(is_equal_approx(sharp, DiceShamanScreen.DRILL_POWER) and is_equal_approx(blunt, -DiceShamanScreen.DRILL_POWER) and lucky,
+			"omens 5 / 8 / 9 / 11: -3 / +3 drill power, +30%% double drops, gold fever")
+	player.hull = 5.0
+	game._apply_omen(2)
+	var cursed_hull := player.hull
+	player.hull = player.max_hull()
+	game._apply_omen(2)
+	var cursed_full := player.max_hull() - player.hull
+	Run.money = 1000
+	game._apply_omen(6)
+	var taxed := 1000 - Run.money
+	Run.take_inventory()
+	Run.add_item(&"copper", 3)
+	game._apply_omen(4)
+	var picked: int = Run.inventory.get(&"copper", 0)
+	player.fuel = 100.0
+	game._apply_omen(3)
+	var leaked := 100.0 - player.fuel
+	player.hull = 20.0
+	player.fuel = 10.0
+	game._apply_omen(10)
+	var blessed := is_equal_approx(player.fuel, player.max_fuel()) and is_equal_approx(player.hull, 20.0 + DiceShamanScreen.BLESS_HULL)
+	var cash_before_omen := Run.money
+	Run.money = 500
+	game._apply_omen(7)
+	var nothing := Run.money == 500 and is_equal_approx(player.fuel, player.max_fuel())
+	Run.money = cash_before_omen
+	_check(is_equal_approx(cursed_hull, 1.0) and is_equal_approx(cursed_full, player.max_hull() * DiceShamanScreen.CURSE_HULL) and taxed == 100 and picked == 1
+			and is_equal_approx(leaked, 25.0) and blessed and nothing and not player.is_dead,
+			"omens 2 / 3 / 4 / 6 / 7 / 10: cursed hull (never the last point), leaky tank, pickpocket, tax, nothing, blessing")
+	var owned_before_jackpot := artifacts.owned.size()
+	game._apply_omen(12)
+	await _frames(3)
+	var jackpot := artifacts.owned.back() as ArtifactData
+	_check(artifacts.owned.size() == owned_before_jackpot + 1 or artifacts.available().is_empty(), "omen 12: a relic")
+	if artifacts.owned.size() > owned_before_jackpot:
+		player.stats.remove_source(jackpot.source())
+		artifacts.owned.erase(jackpot)
+	game._artifact_screen.close()
+	get_tree().paused = false
+	Run.take_inventory()
+	player.hull = player.max_hull()
+	player.fuel = player.max_fuel()
+	await _frames(3)
 	Run.money = 7
 	player.hull = 10.0
 	var short_repair := RepairScreen.quote(player, 100, Run.money)
@@ -1320,8 +1461,11 @@ func _ready() -> void:
 	Run.take_inventory()
 	var cash_before_tip := Run.money
 	game._check_shop(Vector2i(0, -1000))
+	player.stats.add_modifier(&"drill_power", DiceShamanScreen.DRILL_POWER, 0.0, DiceShamanScreen.SOURCE)
+	var omen_drill := player.stats.get_value(&"drill_power")
 	game._check_shop(tip_shop.position)
 	await _frames(3)
+	_check(is_equal_approx(player.stats.get_value(&"drill_power"), omen_drill - DiceShamanScreen.DRILL_POWER), "the shaman's omens end at the next shop")
 	var tip_paid := Run.money - cash_before_tip
 	player.stats.remove_source(&"test_tip")
 	_check(tip_shop != NO_RECT and tip_paid == roundi(Artifacts.TIP_PER_SHOP) * shop.shops_visited() and shop.shops_visited() >= 2,

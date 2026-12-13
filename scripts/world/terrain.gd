@@ -80,9 +80,9 @@ const EYE_CHANCE := 0.1
 ## Two eyes, or two NPCs of the same kind, never stand closer than this many
 ## cells (the one in the losing chunk isn't placed, see _features_of).
 const FEATURE_MIN_GAP := 16.0
-## Kinds spaced as one (a lucky wheel and a gambler never stand close
+## Kinds spaced as one (a lucky wheel, a gambler and a dice shaman never stand close
 ## together either); any other kind is its own group.
-const FEATURE_GROUPS := {&"wheel": &"games", &"gambler": &"games"}
+const FEATURE_GROUPS := {&"wheel": &"games", &"gambler": &"games", &"shaman": &"games"}
 
 
 ## The spacing group of a feature kind (FEATURE_GROUPS, else the kind).
@@ -107,14 +107,22 @@ const STATION_MIN_ROW := 8
 ## Repair shops (a mechanic patches the hull for cash), once you can get hurt.
 const REPAIR_CHANCE := 0.08
 const REPAIR_MIN_ROW := 15
+## Blacksmiths (smelt ores into bars), once ores turn up; they stay.
+const SMITH_CHANCE := 0.08
+const SMITH_MIN_ROW := 15
+## Dice Shamans (one roll of two dice: a good or bad omen), one-offs.
+const SHAMAN_CHANCE := 0.08
+const SHAMAN_MIN_ROW := 20
 ## Every NPC kind with a camp: npc_cell / npc_cave / npc_at take one.
-const NPC_KINDS: Array[StringName] = [&"miner", &"wheel", &"gambler", &"station", &"repair"]
+const NPC_KINDS: Array[StringName] = [&"miner", &"wheel", &"gambler", &"station", &"repair", &"smith", &"shaman"]
 const NPC_RULES := {
 	&"miner": [MINER_CHANCE, MINER_MIN_ROW],
 	&"wheel": [WHEEL_CHANCE, WHEEL_MIN_ROW],
 	&"gambler": [GAMBLER_CHANCE, GAMBLER_MIN_ROW],
 	&"station": [STATION_CHANCE, STATION_MIN_ROW],
 	&"repair": [REPAIR_CHANCE, REPAIR_MIN_ROW],
+	&"smith": [SMITH_CHANCE, SMITH_MIN_ROW],
+	&"shaman": [SHAMAN_CHANCE, SHAMAN_MIN_ROW],
 }
 ## Shops: a crazy seller in one tile (the shop "rect", 1 x 1) of a small cave
 ## on a clear column (so digging down a clear column passes through them),
