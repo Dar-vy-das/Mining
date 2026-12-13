@@ -34,6 +34,7 @@ var chainsaw := false  # Chainsaw Wheels
 var pile_driver := false  # Pile Driver: a ram plate between the wheels
 var rotor_saw := false  # Rotor Saw: saw discs on the rotor tips
 var carbide_tip := false  # Bedrock Breaker: a glowing violet tip on the drill
+var hammer_ready := false  # Rebound Hammer: the next hit is the strong one (the tip glows)
 var driving := false   # rolling along the floor
 var _wheel_turn := 0.0
 var flying := false
@@ -178,6 +179,10 @@ func _draw_drill() -> void:
 		draw_line(base_a.lerp(tip, t), base_b.lerp(tip, t), DRILL.darkened(0.45), 2.0)
 	if carbide_tip:
 		_draw_carbide_tip(base_a, base_b, tip)
+	if hammer_ready:
+		var pulse := 0.6 + 0.4 * sin(_time * 18.0)
+		draw_circle(tip, 9.0 + 4.0 * pulse, Color(1, 0.5, 0.1, 0.35 * pulse))
+		draw_circle(tip, 4.0, Color(1, 0.85, 0.4, pulse))
 
 
 ## Bedrock Breaker: the last third of the cone is glowing violet carbide,

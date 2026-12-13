@@ -13,3 +13,4 @@ rarity = 2
 stat = &"bedrock_drill"
 add = 1.0
 mult = 0.0
+requires = &"long_drill"

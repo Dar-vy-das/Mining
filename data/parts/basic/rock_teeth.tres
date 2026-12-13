@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"rock_teeth"
+display_name = "Rock Teeth"
+description = "+4 drill power on stone and granite per level."
+order = 33
+color = Color(0.7, 0.7, 0.75, 1)
+
+stat = &"dig_rock"
+add = 4.0
+mult = 0.0
+levels = 5
+requires = &"long_drill"

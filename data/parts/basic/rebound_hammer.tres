@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"rebound_hammer"
+display_name = "Rebound Hammer"
+description = "A spring-loaded hammer on the drill: every 4th hit deals +50% damage (the tip glows before it)."
+order = 29
+color = Color(0.3, 1, 0.95, 1)
+rarity = 1
+stat = &"rebound_hammer"
+add = 1.0
+mult = 0.0
+levels = 1
+requires = &"long_drill"

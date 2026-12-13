@@ -343,8 +343,13 @@ func _on_block_dug(payload: Dictionary) -> void:
 
 
 ## A dropped ore / crystal was picked up into the inventory.
+## Gold Burner: every gold collected also restores fuel_per_gold fuel.
 func _on_drop_collected(item: StringName, at: Vector2) -> void:
 	Run.add_item(item)
+	var burn := _player.stats.get_value(&"fuel_per_gold")
+	if item == &"gold" and burn > 0.0 and _player.uses_fuel:
+		_player.add_fuel(burn)
+		Fx.float_text(self, at + Vector2(0, -32), "+%d FUEL" % int(burn), Color(1, 0.6, 0.2), 24)
 	Fx.float_text(self, at, "+1 " + Items.display_name(item), _readable(Items.color(item)), 28)
 
 

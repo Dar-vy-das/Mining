@@ -18,6 +18,9 @@ var _worm: Worm
 @onready var _money_label: Label = %MoneyLabel
 @onready var _relics: HFlowContainer = %Relics
 var _cargo_label := Label.new()
+## Path-part counters (Player.buffs), under the artifact shelf.
+var _buffs := HFlowContainer.new()
+var _buff_text := ""
 var _tick_meter := Control.new()
 ## 1 right after the worm took a turn, fading to 0.
 var _tick_flash := 0.0
@@ -39,6 +42,9 @@ func _ready() -> void:
 	_tick_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tick_meter.draw.connect(_draw_ticks)
 	_worm_label.get_parent().add_child(_tick_meter)
+	_buffs.add_theme_constant_override(&"h_separation", 10)
+	_buffs.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_relics.add_sibling(_buffs)
 
 
 ## Worm.TICKS_PER_TURN pips, right-aligned: the ticks spent toward the
@@ -113,6 +119,7 @@ func _process(delta: float) -> void:
 	_worm_label.text = "WORM\n%d m" % gap
 	_tick_flash = maxf(0.0, _tick_flash - delta * 3.0)
 	_tick_meter.queue_redraw()
+	_update_buffs()
 	if gap < WORM_WARNING_CELLS:
 		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 90.0)
 		_worm_label.modulate = Color(1, 0.25 + 0.3 * pulse, 0.2)
@@ -136,6 +143,38 @@ func _on_fuel_changed(fuel: float, max_fuel: float) -> void:
 
 func _on_money_changed(money: int) -> void:
 	_money_label.text = "$%d" % money
+
+
+## Rebuilds the counter tags when a counter changed: one framed label each.
+func _update_buffs() -> void:
+	var list := _player.buffs()
+	var text := str(list)
+	if text == _buff_text:
+		return
+	_buff_text = text
+	for child in _buffs.get_children():
+		child.queue_free()
+	for buff in list:
+		var tag := PanelContainer.new()
+		var box := StyleBoxFlat.new()
+		box.bg_color = Color(W.OIL, 0.85)
+		box.border_color = buff.color
+		box.set_border_width_all(2)
+		box.set_content_margin_all(6)
+		tag.add_theme_stylebox_override(&"panel", box)
+		var label := W.title(Label.new(), 22, buff.color)
+		label.text = buff.text
+		label.name = String(buff.id)
+		tag.add_child(label)
+		_buffs.add_child(tag)
+
+
+## The counter tags' texts now (tests).
+func buff_texts() -> Array[String]:
+	var texts: Array[String] = []
+	for buff in _player.buffs():
+		texts.append(buff.text)
+	return texts
 
 
 ## Number of artifact icons on the shelf.

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/shop/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"fault_line"
+display_name = "Fault Line"
+description = "A seismic hammer behind the drill: every block it breaks shatters the touching blocks of the same kind (damage equal to the broken block's health; it doesn't chain)."
+order = 28
+color = Color(1, 0.72, 0.15, 1)
+rarity = 2
+stat = &"fault_line"
+add = 1.0
+mult = 0.0
+levels = 1
+requires = &"long_drill"

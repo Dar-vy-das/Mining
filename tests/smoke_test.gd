@@ -780,10 +780,16 @@ func _ready() -> void:
 	var rares := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_rare())
 	var legendaries := basic_parts.filter(func(u: UpgradeData) -> bool: return u.is_legendary())
 	var common_ids := commons.map(func(u: UpgradeData) -> StringName: return u.id)
-	_check(common_ids == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup", &"shock_absorbers", &"magnet", &"cargo_rack", &"gold_sniffer"], "Basic's common parts: %s" % str(common_ids))
+	_check(common_ids == [&"drill_power", &"hull", &"fuel_tank", &"fuel_pickup", &"shock_absorbers", &"magnet", &"cargo_rack", &"gold_sniffer", &"ore_bit", &"rock_teeth", &"gold_burner"], "Basic's common parts: %s" % str(common_ids))
+	var drill_path := basic_parts.filter(func(u: UpgradeData) -> bool: return u.requires == &"long_drill")
+	var drill_rarities := [0, 0, 0]
+	for u: UpgradeData in drill_path:
+		drill_rarities[u.rarity] += 1
+	_check(drill_rarities == [3, 3, 3] and drill_path.all(func(u: UpgradeData) -> bool: return u.is_rare() or u.max_level() == 5),
+			"the drilling path (needs Long Drill): 3 legendary, 3 rare and 3 common parts (5 levels each)")
 	var legendary_ids := legendaries.map(func(u: UpgradeData) -> StringName: return u.id)
-	_check(rares.filter(func(u: UpgradeData) -> bool: return not u.is_legendary()).map(func(u: UpgradeData) -> StringName: return u.id) == [&"pogo_springs", &"chainsaw_wheels", &"shop_compass", &"gold_sieve", &"pile_driver"] and rares.size() == 15 and legendary_ids == [&"long_drill", &"wide_drill", &"ejector_seat", &"flamethrower_drill", &"turbo_drill", &"helicopter_wings", &"roof_drill", &"relic_dowser", &"bedrock_breaker", &"rotor_saw"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1 or u.id in [&"gold_sieve", &"pile_driver"]),
-			"Basic has 5 rare and 10 legendary parts, one-off but the Gold Sieve and Pile Driver (Long and Wide Drill legendary)")
+	_check(rares.filter(func(u: UpgradeData) -> bool: return not u.is_legendary()).map(func(u: UpgradeData) -> StringName: return u.id) == [&"pogo_springs", &"chainsaw_wheels", &"shop_compass", &"gold_sieve", &"pile_driver", &"rebound_hammer", &"deep_bore", &"gold_rush"] and rares.size() == 19 and legendary_ids == [&"long_drill", &"wide_drill", &"ejector_seat", &"flamethrower_drill", &"turbo_drill", &"helicopter_wings", &"roof_drill", &"relic_dowser", &"bedrock_breaker", &"rotor_saw", &"fault_line"] and rares.all(func(u: UpgradeData) -> bool: return u.max_level() == 1 or u.id in [&"gold_sieve", &"pile_driver"]),
+			"Basic has 8 rare and 11 legendary parts, one-off but the Gold Sieve and Pile Driver (Long and Wide Drill legendary)")
 	var pile: UpgradeData = rares.filter(func(u: UpgradeData) -> bool: return u.id == &"pile_driver")[0]
 	_check(pile.max_level() == 5 and pile.stat == &"stomp", "Pile Driver: rare, 5 levels, damages the ground on landing")
 	var gold_sniffer: UpgradeData = commons.filter(func(u: UpgradeData) -> bool: return u.id == &"gold_sniffer")[0]
@@ -902,7 +908,10 @@ func _ready() -> void:
 	Run.add_money(100000)
 	var down := terrain.cell_at(player.global_position) + Vector2i.DOWN
 	_check(player.drill_cells(down, Vector2i.DOWN) == [down], "the plain drill hits one block")
+	var path_locked := not shop._can_fit(shop.find(&"wide_drill")) and not shop._can_fit(shop.find(&"ore_bit")) and not shop._can_fit(shop.find(&"fault_line"))
 	_check(shop.buy(shop.find(&"long_drill")) and not shop.buy(shop.find(&"long_drill")), "rare parts are one-offs")
+	_check(path_locked and shop._can_fit(shop.find(&"wide_drill")) and shop._can_fit(shop.find(&"ore_bit")) and shop._can_fit(shop.find(&"fault_line")),
+			"the drilling path's parts only turn up once Long Drill is fitted")
 	_check(player.drill_cells(down, Vector2i.DOWN) == [down, down + Vector2i.DOWN], "Long Drill: every hit also drills the block behind")
 	shop.buy(shop.find(&"wide_drill"))
 	_check(player.drill_cells(down, Vector2i.DOWN).size() == 6 and player.drill_cells(down + Vector2i.RIGHT, Vector2i.RIGHT).has(down + Vector2i(2, 1)), "Wide Drill: also the blocks on each side (3 wide)")
@@ -1019,6 +1028,101 @@ func _ready() -> void:
 			"... but the bedrock under a seller or miner never breaks")
 	_check(bedrock_hard and bedrock_soft and bedrock_holds and not terrain.has_block(bedrock_cell),
 			"Bedrock Breaker: bedrock can't be dug without it, with it it breaks after %d damage" % Terrain.BEDROCK_DRILL_HEALTH)
+	# Drilling path: Ore Bit, Rock Teeth, Gold Burner, Fault Line, Rebound
+	# Hammer, Deep Bore, Gold Rush.
+	var path_here := terrain.cell_at(player.global_position)
+	var probe_ore := path_here + Vector2i(6, 4)
+	terrain.set_block(probe_ore, Terrain.Block.GOLD)
+	var gold_hit := player.drill_damage(probe_ore)
+	shop.buy(shop.find(&"ore_bit"))
+	var ore_bit_ok := is_equal_approx(player.drill_damage(probe_ore), gold_hit + 0.4)
+	terrain.set_block(probe_ore, Terrain.Block.DIRT)
+	var dirt_hit := player.drill_damage(probe_ore)
+	terrain.set_block(probe_ore, Terrain.Block.STONE)
+	var stone_hit := player.drill_damage(probe_ore)
+	shop.buy(shop.find(&"rock_teeth"))
+	var rock_teeth_ok := is_equal_approx(player.drill_damage(probe_ore), stone_hit + 0.4)
+	terrain.set_block(probe_ore, Terrain.Block.DIRT)
+	_check(ore_bit_ok and rock_teeth_ok and is_equal_approx(player.drill_damage(probe_ore), dirt_hit),
+			"Ore Bit: +4 power on ores and crystals; Rock Teeth: +4 on rock; neither on dirt")
+	terrain.set_block(probe_ore, -1)
+	shop.buy(shop.find(&"gold_burner"))
+	player.fuel = 50.0
+	game._on_drop_collected(&"gold", player.global_position)
+	var after_gold := player.fuel
+	game._on_drop_collected(&"coal", player.global_position)
+	_check(is_equal_approx(after_gold, 51.0) and is_equal_approx(player.fuel, 51.0), "Gold Burner: every gold collected restores +1 fuel (not other ores)")
+	Run.take_inventory()
+	player.fuel = player.max_fuel()
+	# Fault Line: a broken dirt block shatters the touching dirt, without chaining.
+	shop.buy(shop.find(&"fault_line"))
+	var fault_cell := path_here + Vector2i.DOWN
+	var fault_hits := player.drill_cells(fault_cell, Vector2i.DOWN)
+	var saved_blocks := {}
+	for dy in range(0, 4):
+		for dx in range(-4, 5):
+			var cell := fault_cell + Vector2i(dx, dy)
+			saved_blocks[cell] = terrain.get_block(cell)
+			terrain.set_block(cell, Terrain.Block.STONE)
+	for cell in fault_hits:
+		terrain.set_block(cell, Terrain.Block.DIRT)
+	var side_dirt := fault_cell + Vector2i(2, 0)
+	var far_dirt := fault_cell + Vector2i(3, 0)
+	terrain.set_block(side_dirt, Terrain.Block.DIRT)
+	terrain.set_block(far_dirt, Terrain.Block.DIRT)
+	var stone_beside := fault_cell + Vector2i(-2, 0)
+	player.hammer_count = 0
+	player.stats.add_modifier(&"drill_power", 100.0, 0.0, &"test_power")  # one hit breaks dirt
+	player._hit(fault_cell)
+	player.stats.remove_source(&"test_power")
+	_check(fault_hits.all(func(cell: Vector2i) -> bool: return not terrain.has_block(cell)) and not terrain.has_block(side_dirt)
+			and terrain.get_block(far_dirt) == Terrain.Block.DIRT and terrain.damage_at(far_dirt) == 0.0
+			and terrain.get_block(stone_beside) == Terrain.Block.STONE and terrain.damage_at(stone_beside) == 0.0,
+			"Fault Line: the touching dirt shatters, other blocks don't, and it doesn't chain")
+	# Rebound Hammer: every 4th hit +50%, shown on the HUD.
+	shop.buy(shop.find(&"rebound_hammer"))
+	for cell in fault_hits:
+		terrain.set_block(cell, Terrain.Block.OBSIDIAN)
+	var obsidian_hit := player.drill_damage(fault_cell)
+	player.hammer_count = 0
+	for i in 3:
+		player._hit(fault_cell)
+	var ready_shown: bool = player.hammer_ready() and hud.buff_texts().any(func(t: String) -> bool: return t.begins_with("HAMMER"))
+	player._hit(fault_cell)
+	var hammered := terrain.damage_at(fault_cell)
+	_check(ready_shown and player.hammer_count == 0 and (is_equal_approx(hammered, obsidian_hit * 4.5) or (obsidian_hit * 4.5 >= 36.0 and not terrain.has_block(fault_cell))),
+			"Rebound Hammer: the 4th hit deals +50%% (%.1f of %.1f), and the HUD shows when it's coming" % [hammered, obsidian_hit * 4.5])
+	# Deep Bore: stacks per block broken digging down; Gold Rush: 3 hits +10 after gold.
+	shop.buy(shop.find(&"deep_bore"))
+	shop.buy(shop.find(&"gold_rush"))
+	for cell in fault_hits:
+		terrain.set_block(cell, Terrain.Block.DIRT)
+	player.bore_stacks = 0
+	player.stats.add_modifier(&"drill_power", 100.0, 0.0, &"test_power")
+	player._hit(fault_cell)
+	var one_stack := player.bore_stacks == 1 and is_equal_approx(player.bonus_power(), Player.BORE_STACK_POWER)
+	player.bore_stacks = Player.BORE_MAX_STACKS
+	terrain.set_block(fault_cell, Terrain.Block.DIRT)
+	player._hit(fault_cell)
+	var capped: bool = player.bore_stacks == Player.BORE_MAX_STACKS and hud.buff_texts().has("BORE x%d" % Player.BORE_MAX_STACKS)
+	var bore_side := path_here + Vector2i.RIGHT
+	var bore_side_was := terrain.get_block(bore_side)
+	terrain.set_block(bore_side, Terrain.Block.OBSIDIAN)
+	player._hit(bore_side)
+	_check(one_stack and capped and player.bore_stacks == 0, "Deep Bore: +2 power per block broken digging down (10 stacks at most), cleared by drilling sideways")
+	terrain.set_block(fault_cell, Terrain.Block.GOLD)
+	terrain.damage_block(fault_cell, terrain.health(fault_cell) - 0.5)
+	player.rush_hits = 0
+	player._hit(fault_cell)
+	var rushed := player.rush_hits == Player.RUSH_HITS and is_equal_approx(player.bonus_power(), Player.RUSH_POWER + player.bore_stacks * Player.BORE_STACK_POWER)
+	player._hit(bore_side)
+	_check(rushed and player.rush_hits == Player.RUSH_HITS - 1 and hud.buff_texts().has("GOLD RUSH 2"), "Gold Rush: gold ore gives the next 3 hits +10 power")
+	player.rush_hits = 0
+	player.stats.remove_source(&"test_power")
+	terrain.set_block(bore_side, bore_side_was)
+	for cell: Vector2i in saved_blocks:
+		terrain.set_block(cell, saved_blocks[cell])
+	await _frames(5)
 	# Chainsaw Wheels: driving cuts the floor under the wheels.
 	var floor_row := terrain.cell_at(player.global_position).y + 1
 	var floor_x := terrain.cell_at(player.global_position).x

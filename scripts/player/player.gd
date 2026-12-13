@@ -37,6 +37,16 @@ const POGO_BOUNCE := 0.4
 const POGO_MAX_SPEED := 600.0
 ## Seconds between drill hits. Each hit deals drill_damage() and costs fuel_per_hit.
 const DRILL_TICK := 0.1
+## Rebound Hammer: every REBOUND_EVERY-th drill hit deals REBOUND_BONUS more.
+const REBOUND_EVERY := 4
+const REBOUND_BONUS := 0.5
+## Deep Bore: each block broken digging straight down adds a stack of
+## BORE_STACK_POWER drill power, up to BORE_MAX_STACKS.
+const BORE_STACK_POWER := 2.0
+const BORE_MAX_STACKS := 10
+## Gold Rush: breaking gold ore gives the next RUSH_HITS drill hits RUSH_POWER more.
+const RUSH_HITS := 3
+const RUSH_POWER := 10.0
 
 @export var acceleration := 2400.0
 @export var gravity := 2400.0
@@ -55,6 +65,7 @@ var stats := StatBlock.new({
 	&"dig_rock": 0.0,
 	&"dig_crystal": 0.0,
 	&"dig_ore": 0.0,
+	&"dig_valuable": 0.0,  # extra drill power on ores and crystals (Ore Bit part)
 	&"fuel_saving": 0.0,   # fuel per second saved on idle/drive/dig use
 	&"fall_damage": 1.0,   # fall damage multiplier
 	&"drill_reach": 0.0,   # extra blocks drilled behind the target (Long Drill part)
@@ -64,6 +75,11 @@ var stats := StatBlock.new({
 	&"rotor_saw": 0.0,     # 1+: while flying, blocks beside and above take drill damage, free (Rotor Saw part)
 	&"fly_side_dig": 0.0,  # 1+: while flying, drill sideways into walls (Gyro Bore relic)
 	&"roof_drill": 0.0,    # 1+: holding fly_up under a ceiling drills it (Roof Drill part)
+	&"fault_line": 0.0,    # 1+: a drilled-out block shatters touching blocks of its kind (Fault Line part)
+	&"rebound_hammer": 0.0, # 1+: every REBOUND_EVERY-th drill hit deals more (Rebound Hammer part)
+	&"deep_bore": 0.0,     # 1+: digging straight down stacks drill power (Deep Bore part)
+	&"gold_rush": 0.0,     # 1+: breaking gold ore powers up the next drill hits (Gold Rush part)
+	&"fuel_per_gold": 0.0, # fuel restored for every gold collected (Gold Burner part)
 	&"cargo": 20.0,        # ores / crystals the inventory holds (Cargo Rack part)
 	&"gem_double": 0.0,    # chance a mined crystal drops a second gem (Idol Scale relic)
 	# double_<item>: chance a mined <item> drops one more (above 1: more than one);
@@ -113,6 +129,13 @@ var _is_digging := false
 var _dig_cell := NO_TARGET
 var _drill_timer := 0.0
 var _fall_start_y := 0.0
+## Rebound Hammer: drill hits since the last strong one (0 .. REBOUND_EVERY - 1).
+var hammer_count := 0
+## Deep Bore: stacks built in the column bore_column.
+var bore_stacks := 0
+var _bore_column := 0
+## Gold Rush: powered drill hits left.
+var rush_hits := 0
 
 @onready var _visual: CarVisual = $Visual
 @onready var _half_size: Vector2 = ($CollisionShape2D.shape as RectangleShape2D).size / 2.0
@@ -273,6 +296,8 @@ func _physics_process(delta: float) -> void:
 	elif not was_on_floor:
 		_on_landed(impact_speed)
 
+	if bore_stacks > 0 and (_flying or _current_cell().x != _bore_column):
+		bore_stacks = 0
 	_saw_floor(delta)
 	_rotor_saw(delta)
 	_use_fuel(delta, dir)
@@ -292,6 +317,7 @@ func _physics_process(delta: float) -> void:
 	_visual.pile_driver = stats.get_value(&"stomp") > 0.0
 	_visual.carbide_tip = stats.get_value(&"bedrock_drill") > 0.0
 	_visual.rotor_saw = stats.get_value(&"rotor_saw") > 0.0
+	_visual.hammer_ready = hammer_ready()
 	terrain.bedrock_health = Terrain.BEDROCK_DRILL_HEALTH if _visual.carbide_tip else 0
 	_visual.driving = is_on_floor() and absf(velocity.x) > 20.0
 	_visual.flying = _flying
@@ -399,18 +425,86 @@ func _dig(cell: Vector2i, delta: float) -> void:
 
 ## One drill hit: costs fuel and deals drill_damage() to the block. Damage
 ## stays on the block (Terrain.damage_at) if the drill moves away.
+## Path parts: Rebound Hammer makes every REBOUND_EVERY-th hit stronger,
+## Deep Bore and Gold Rush add drill power (bonus_power), and Fault Line
+## shatters the touching blocks of the same kind as each block it breaks.
 func _hit(cell: Vector2i) -> void:
 	_spend_fuel(stats.get_value(&"fuel_per_hit"))
 	if is_dead:
 		return
 	drilled.emit()
 	var direction := cell - _current_cell()
-	if terrain.health(cell) - terrain.damage_at(cell) <= drill_damage(cell) + 0.001:
+	var power_scale := 1.0
+	if stats.get_value(&"rebound_hammer") > 0.0:
+		hammer_count += 1
+		if hammer_count >= REBOUND_EVERY:
+			hammer_count = 0
+			power_scale += REBOUND_BONUS
+	var bonus := bonus_power()
+	if rush_hits > 0:
+		rush_hits -= 1
+	if terrain.health(cell) - terrain.damage_at(cell) <= drill_damage(cell, bonus) * power_scale + 0.001:
 		_is_digging = false
 		_dig_cell = NO_TARGET
+	var fault := stats.get_value(&"fault_line") > 0.0
+	var struck_gold := false
 	for target in drill_cells(cell, direction):
-		if target == cell or terrain.is_diggable(target):
-			terrain.damage_block(target, drill_damage(target), &"drill", direction)
+		if target != cell and not terrain.is_diggable(target):
+			continue
+		var block := terrain.get_block(target)
+		var block_health := terrain.health(target)
+		if not terrain.damage_block(target, drill_damage(target, bonus) * power_scale, &"drill", direction):
+			continue
+		struck_gold = struck_gold or block == Terrain.Block.GOLD
+		if fault:
+			_fault_line(target, block, block_health)
+	# Deep Bore: the target is gone (drilled, or shattered by Fault Line).
+	if direction != Vector2i.DOWN:
+		bore_stacks = 0
+	elif stats.get_value(&"deep_bore") > 0.0 and not terrain.has_block(cell):
+		bore_stacks = mini(bore_stacks + 1, BORE_MAX_STACKS)
+		_bore_column = cell.x
+	if struck_gold and stats.get_value(&"gold_rush") > 0.0:
+		rush_hits = RUSH_HITS
+
+
+## Fault Line: each block touching `cell` of the same kind takes damage equal
+## to the broken block's health (so it shatters too). It doesn't chain.
+func _fault_line(cell: Vector2i, block: int, block_health: int) -> void:
+	for step: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		var next := cell + step
+		if terrain.get_block(next) == block and terrain.is_diggable(next):
+			terrain.damage_block(next, float(block_health), &"drill", step)
+
+
+## Extra drill power on the next drill hit: Deep Bore stacks and Gold Rush.
+func bonus_power() -> float:
+	var power := bore_stacks * BORE_STACK_POWER
+	if rush_hits > 0:
+		power += RUSH_POWER
+	return power
+
+
+## Rebound Hammer: the next drill hit is the strong one.
+func hammer_ready() -> bool:
+	return stats.get_value(&"rebound_hammer") > 0.0 and hammer_count == REBOUND_EVERY - 1
+
+
+## Running path-part counters for the HUD (beside the artifacts): each
+## {"id", "text", "color"}; only the parts fitted (and, for buffs, active).
+func buffs() -> Array[Dictionary]:
+	var list: Array[Dictionary] = []
+	if stats.get_value(&"rebound_hammer") > 0.0:
+		var pips := ""
+		for i in REBOUND_EVERY:
+			pips += "●" if i < hammer_count else "○"
+		list.append({"id": &"rebound_hammer", "text": "HAMMER " + pips,
+				"color": Color(1, 0.55, 0.2) if hammer_ready() else Color(0.85, 0.8, 0.7)})
+	if bore_stacks > 0:
+		list.append({"id": &"deep_bore", "text": "BORE x%d" % bore_stacks, "color": Color(0.5, 0.85, 1)})
+	if rush_hits > 0:
+		list.append({"id": &"gold_rush", "text": "GOLD RUSH %d" % rush_hits, "color": Color(1, 0.82, 0.2)})
+	return list
 
 
 ## Chainsaw Wheels: while driving along the floor, every DRILL_TICK the
@@ -476,12 +570,15 @@ func drill_cells(cell: Vector2i, direction: Vector2i) -> Array[Vector2i]:
 	return cells
 
 
-## Damage per drill hit on the block at cell: (drill power + material bonus) / 10.
-func drill_damage(cell: Vector2i) -> float:
+## Damage per drill hit on the block at cell: (drill power + material bonus
+## + bonus_power) / 10.
+func drill_damage(cell: Vector2i, bonus_power := 0.0) -> float:
 	var material := terrain.material_of(cell)
-	var power := stats.get_value(&"drill_power")
+	var power := stats.get_value(&"drill_power") + bonus_power
 	if material:
 		power += stats.get_value(StringName("dig_" + material))
+		if material == &"ore" or material == &"crystal":
+			power += stats.get_value(&"dig_valuable")
 		# Ores and gems also get the bonus of the rock / soil they sit in.
 		var host: StringName = Terrain.BLOCK_DATA[terrain.get_block(cell)].get("host", &"")
 		if host:
