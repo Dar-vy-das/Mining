@@ -62,7 +62,7 @@ func _ready() -> void:
 	var machines := MachineData.load_all()
 	_check(not machines.is_empty() and machines[0].id == &"basic", "machines loaded, Basic first (%d)" % machines.size())
 	_check(player.machine != null and player.machine.id == &"basic", "run uses the selected machine (Basic)")
-	_check(player.uses_fuel and is_equal_approx(player.max_fuel(), 300.0) and player.fuel > 290.0, "Basic runs on fuel with a 300 tank")
+	_check(player.uses_fuel and is_equal_approx(player.max_fuel(), 500.0) and player.fuel > 490.0, "Basic runs on fuel with a 500 tank")
 	_check(is_equal_approx(player.stats.get_value(&"value_gold"), 1.0) and is_equal_approx(player.stats.get_value(&"double_gold"), 0.5), "Basic: gold sells at its normal price, but drops twice 50% of the time")
 
 	# --- Movement & digging ---
