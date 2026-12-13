@@ -80,7 +80,7 @@ var _repair_screen: RepairScreen
 ## Camera zoom without the All-Seeing Eye (cheats change it).
 var _base_zoom := 1.0
 var _on_eye := false
-## The fall going on has paid its one move (reset on landing).
+## The fall going on has paid its first row (a full move; reset on landing).
 var _fall_paid := false
 ## All-Seeing Eye relic: the camera pan to the next eye (null: none running).
 var _eye_pan: Tween
@@ -208,8 +208,10 @@ func _physics_process(delta: float) -> void:
 		if not falling:
 			spend_ticks(cells * Ticks.MOVE)
 		elif not _fall_paid:
-			_fall_paid = true  # a fall costs one move, however long (Ticks.MOVE)
-			spend_ticks(Ticks.MOVE)
+			_fall_paid = true  # a fall's first row is a full move (digging down drops 1 row a block)
+			spend_ticks(Ticks.MOVE + (cells - 1) * Ticks.FALL_ROW)
+		else:
+			spend_ticks(cells * Ticks.FALL_ROW)  # every further row: half a move
 	_terrain.prune_above(mini(cell.y, _worm.head.y) - ceili(KEEP_BEHIND * view_scale))
 	# The worm eats the drops its head passes over.
 	var head_half := (Worm.HEAD_RADIUS + 0.5) * Terrain.BLOCK_SIZE
