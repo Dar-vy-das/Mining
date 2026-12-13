@@ -31,6 +31,18 @@ func _accent() -> Color:
 	return W.FIRE
 
 
+func _shouts() -> Array[String]:
+	return ["GAS! GAS! GAS!", "FILL 'ER UP!!", "CASH ONLY!!", "BEST JUICE DOWN HERE!"]
+
+
+func _draw_flair(npc: Vector2i, feet: Vector2, roof: float, t: float) -> void:
+	CampFx.beacon(self, Vector2(feet.x - 34, roof + 14), W.FIRE if is_open(npc) else W.FIRE.darkened(0.6), t)
+
+
+func _shown() -> bool:
+	return enabled
+
+
 func _draw_camp(npc: Vector2i, cave: Array[Vector2i]) -> void:
 	if not enabled:
 		return

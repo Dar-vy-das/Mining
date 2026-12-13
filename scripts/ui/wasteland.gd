@@ -120,7 +120,9 @@ static func hazard_stripes(item: CanvasItem, rect: Rect2, width := 18.0, offset 
 		for p: Vector2 in [Vector2(x, rect.end.y), Vector2(x + width, rect.end.y),
 				Vector2(x + width + rect.size.y, rect.position.y), Vector2(x + rect.size.y, rect.position.y)]:
 			points.append(Vector2(clampf(p.x, rect.position.x, rect.end.x), p.y))
-		if points[1].x > points[0].x or points[2].x > points[3].x:
+		# Clamped at the edges a stripe can shrink to a sliver: skip those (no
+		# triangulation for them).
+		if points[1].x - points[0].x + points[2].x - points[3].x > 0.5:
 			item.draw_colored_polygon(points, HAZARD)
 		x += width * 2.0
 

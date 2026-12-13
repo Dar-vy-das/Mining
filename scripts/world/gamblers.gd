@@ -25,6 +25,15 @@ func _accent() -> Color:
 	return VISOR
 
 
+func _shouts() -> Array[String]:
+	return ["PSST! HEY, YOU!", "FIND THE NUGGET!", "EASY MONEY!", "DOUBLE OR NOTHING!"]
+
+
+func _draw_flair(npc: Vector2i, feet: Vector2, _roof: float, t: float) -> void:
+	if is_open(npc):
+		CampFx.cash(self, feet + Vector2(0, -20), t)
+
+
 func _draw_camp(npc: Vector2i, cave: Array[Vector2i]) -> void:
 	var b := float(Terrain.BLOCK_SIZE)
 	var center := to_local(_terrain.cell_center(npc))

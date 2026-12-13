@@ -14,6 +14,7 @@ const W := preload("res://scripts/ui/wasteland.gd")
 const MOLE := Color(0.33, 0.25, 0.24)
 const MOLE_NOSE := Color(0.95, 0.55, 0.6)
 const SIGN_TEXT := "CRAZY SHOP"
+const SHOUTS: Array[String] = ["CRAZY DEALS!!", "EVERYTHING MUST GO!", "SELL ME YOUR ROCKS!", "NO REFUNDS! EVER!"]
 
 var _terrain: Terrain
 var _time := 0.0
@@ -79,6 +80,8 @@ func _draw_shop(rect: Rect2i) -> void:
 	var t := _time + float(anchor.x * 7 + anchor.y * 13) * 0.37
 	var cave := _terrain.shop_cave(rect)
 	var columns := Terrain.cave_columns(cave)
+	CampFx.glow(self, Vector2(center.x, floor_y - 40), W.NEON, t, 110.0)
+	CampFx.motes(self, Vector2(center.x, floor_y - 40), W.BLAZE, t)
 	# Props: shuffled per shop, one per column (the seller's column has none).
 	var props: Array = Prop.values()
 	var rng := RandomNumberGenerator.new()
@@ -110,6 +113,9 @@ func _draw_shop(rect: Rect2i) -> void:
 	draw_rect(Rect2(counter.position - Vector2(3, 4), Vector2(counter.size.x + 6, 6)), W.SCRAP.lightened(0.15))
 	for i in 3:
 		draw_circle(Vector2(counter.position.x + 8 + i * 6, counter.position.y - 6 - (i % 2) * 4), 4, W.BLAZE)
+	CampFx.disco(self, Vector2(center.x - 50, roof), b * 1.3, t)
+	CampFx.arrow(self, Vector2(center.x, floor_y - 74), W.NEON, t)
+	CampFx.shout(self, Vector2(center.x + 54, floor_y - 66), SHOUTS, t, W.NEON)
 
 
 func _draw_prop(prop: int, base: Vector2, height: int, t: float) -> void:

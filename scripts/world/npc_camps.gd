@@ -95,12 +95,51 @@ func _draw() -> void:
 			if not _terrain.is_chunk_generated(chunk):
 				continue
 			var npc := _terrain.npc_cell(chunk, kind)
-			if npc != Terrain.NO_CELL and not _gone.has(npc):
-				_draw_camp(npc, _terrain.npc_cave(chunk, kind))
+			if npc != Terrain.NO_CELL and not _gone.has(npc) and _shown():
+				var at := to_local(_terrain.cell_center(npc)) + Vector2(0, b / 2.0)
+				var t := _time + float(npc.x * 13 + npc.y * 7) * 0.53
+				CampFx.glow(self, at + Vector2(0, -40), _accent(), t)
+				CampFx.motes(self, at + Vector2(0, -40), _accent(), t)
+				var cave := _terrain.npc_cave(chunk, kind)
+				_draw_camp(npc, cave)
+				_draw_flair(npc, at, _roof_y(npc, cave), t)
+				if is_open(npc):
+					CampFx.arrow(self, at + Vector2(0, -_head_height() - 6.0), _accent(), t)
+				CampFx.shout(self, at + Vector2(0, -_head_height() - (34.0 if is_open(npc) else 8.0)), _shouts(), t, _accent())
 
 
 func _draw_camp(_npc: Vector2i, _cave: Array[Vector2i]) -> void:
 	pass
+
+
+## The camp's signature effect (CampFx), drawn over it: `floor` is the
+## NPC's feet, `roof` the local y of the cave roof above him.
+func _draw_flair(_npc: Vector2i, _floor: Vector2, _roof: float, _t: float) -> void:
+	pass
+
+
+## Local y of the cave roof over the NPC's column.
+func _roof_y(npc: Vector2i, cave: Array[Vector2i]) -> float:
+	var top := npc.y
+	for c in cave:
+		if c.x == npc.x:
+			top = mini(top, c.y)
+	return to_local(_terrain.cell_center(Vector2i(npc.x, top))).y - Terrain.BLOCK_SIZE / 2.0
+
+
+## Lines the NPC shouts now and then (CampFx.shout).
+func _shouts() -> Array[String]:
+	return []
+
+
+## Height over the floor of the top of the NPC's head (arrow and bubble sit above).
+func _head_height() -> float:
+	return 80.0
+
+
+## Whether camps of this kind are drawn at all.
+func _shown() -> bool:
+	return true
 
 
 ## The camp's prop list shuffled for this camp (`first` always nearest the NPC).

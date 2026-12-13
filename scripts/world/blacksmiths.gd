@@ -27,6 +27,14 @@ func _accent() -> Color:
 	return W.FIRE
 
 
+func _shouts() -> Array[String]:
+	return ["ORE IN! BARS OUT!", "HOT! HOT! HOT!", "SMELT IT, GENIUS!", "BARS STACK!"]
+
+
+func _draw_flair(_npc: Vector2i, feet: Vector2, roof: float, t: float) -> void:
+	CampFx.embers(self, feet + Vector2(-31, -40), t, 12, feet.y - roof - 50.0)
+
+
 func _draw_camp(npc: Vector2i, cave: Array[Vector2i]) -> void:
 	var b := float(Terrain.BLOCK_SIZE)
 	var center := to_local(_terrain.cell_center(npc))

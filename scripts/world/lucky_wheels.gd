@@ -29,6 +29,15 @@ func _accent() -> Color:
 	return W.HAZARD
 
 
+func _shouts() -> Array[String]:
+	return ["SPIN IT! SPIN IT!", "EVERYBODY WINS!*", "ROUND AND ROUND!", "JACKPOT TODAY!"]
+
+
+func _draw_flair(npc: Vector2i, feet: Vector2, _roof: float, t: float) -> void:
+	if is_open(npc):
+		CampFx.confetti(self, feet + Vector2(0, -90), t)
+
+
 func _draw_camp(npc: Vector2i, cave: Array[Vector2i]) -> void:
 	var b := float(Terrain.BLOCK_SIZE)
 	var center := to_local(_terrain.cell_center(npc))

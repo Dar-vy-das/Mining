@@ -26,6 +26,14 @@ func _accent() -> Color:
 	return MAGIC
 
 
+func _shouts() -> Array[String]:
+	return ["ROLL THE BONES!", "THE SPIRITS HUNGER!", "SEVEN IS SEVEN!", "FATE AWAITS!"]
+
+
+func _draw_flair(_npc: Vector2i, feet: Vector2, _roof: float, t: float) -> void:
+	CampFx.runes(self, feet + Vector2(-8, -40), DiceShamans.MAGIC, t)
+
+
 func _draw_camp(npc: Vector2i, cave: Array[Vector2i]) -> void:
 	var b := float(Terrain.BLOCK_SIZE)
 	var center := to_local(_terrain.cell_center(npc))

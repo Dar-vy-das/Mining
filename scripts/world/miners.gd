@@ -33,6 +33,14 @@ func _accent() -> Color:
 	return HAT
 
 
+func _shouts() -> Array[String]:
+	return ["FREE STUFF! TAKE ONE!", "BACK IN MY DAY...", "MIND THE WORM, KID!", "GIFTS! GIFTS!"]
+
+
+func _draw_flair(_npc: Vector2i, feet: Vector2, roof: float, t: float) -> void:
+	CampFx.canary(self, Vector2(feet.x + 10, roof + 30), t)
+
+
 func _draw_camp(miner: Vector2i, cave: Array[Vector2i]) -> void:
 	var b := float(Terrain.BLOCK_SIZE)
 	var center := to_local(_terrain.cell_center(miner))

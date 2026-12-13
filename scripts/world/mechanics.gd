@@ -26,6 +26,15 @@ func _accent() -> Color:
 	return W.NEON_CYAN
 
 
+func _shouts() -> Array[String]:
+	return ["I FIX ANYTHING!", "DENTS? I LOVE DENTS!", "CLANG! CLANG!", "DUCT TAPE TIME!"]
+
+
+func _draw_flair(_npc: Vector2i, feet: Vector2, roof: float, t: float) -> void:
+	CampFx.beacon(self, Vector2(feet.x + 36, roof + 14), W.HAZARD, t * 0.8)
+	CampFx.steam(self, Vector2(feet.x - 40, roof + 20), t)
+
+
 func _draw_camp(npc: Vector2i, cave: Array[Vector2i]) -> void:
 	var b := float(Terrain.BLOCK_SIZE)
 	var center := to_local(_terrain.cell_center(npc))
