@@ -79,8 +79,8 @@ var _mechanics: Mechanics
 var _repair_screen: RepairScreen
 var _smiths: Blacksmiths
 var _smith_screen: SmithScreen
-var _shamans: DiceShamans
-var _shaman_screen: DiceShamanScreen
+var _vaults: VaultRats
+var _vault_screen: VaultScreen
 ## Camera zoom without the All-Seeing Eye (cheats change it).
 var _base_zoom := 1.0
 var _on_eye := false
@@ -126,10 +126,10 @@ func _ready() -> void:
 	_smiths.name = "Blacksmiths"
 	_mechanics.add_sibling(_smiths)
 	_smiths.setup(_terrain)
-	_shamans = DiceShamans.new()
-	_shamans.name = "DiceShamans"
-	_smiths.add_sibling(_shamans)
-	_shamans.setup(_terrain)
+	_vaults = VaultRats.new()
+	_vaults.name = "VaultRats"
+	_smiths.add_sibling(_vaults)
+	_vaults.setup(_terrain)
 	_wheel_screen = LuckyWheelScreen.new()
 	_wheel_screen.name = "LuckyWheelScreen"
 	_miner_screen.add_sibling(_wheel_screen)
@@ -150,10 +150,10 @@ func _ready() -> void:
 	_smith_screen.name = "SmithScreen"
 	_repair_screen.add_sibling(_smith_screen)
 	_smith_screen.finished.connect(_on_smelted)
-	_shaman_screen = DiceShamanScreen.new()
-	_shaman_screen.name = "DiceShamanScreen"
-	_smith_screen.add_sibling(_shaman_screen)
-	_shaman_screen.finished.connect(_on_dice_rolled)
+	_vault_screen = VaultScreen.new()
+	_vault_screen.name = "VaultScreen"
+	_smith_screen.add_sibling(_vault_screen)
+	_vault_screen.finished.connect(_on_vault_cracked)
 	_totems.setup(_terrain, _player)
 	var darkness := Darkness.new()
 	darkness.name = "Darkness"
@@ -275,7 +275,6 @@ func _check_shop(cell: Vector2i) -> void:
 		_in_shop = _terrain.shops[shop]
 		var first_visit := not _shop.visited(hash(_in_shop))
 		_shop.open(hash(_in_shop))
-		_player.stats.remove_source(DiceShamanScreen.SOURCE)  # the shaman's omens last until a shop
 		var kit := _player.stats.get_value(&"shop_repair")
 		if first_visit and kit > 0.0 and _player.hull < _player.max_hull():  # Emergency Kit
 			_player.heal(kit)
@@ -293,16 +292,16 @@ func _camps(kind: StringName) -> NpcCamps:
 		&"station": return _stations
 		&"repair": return _mechanics
 		&"smith": return _smiths
-		&"shaman": return _shamans
+		&"vault": return _vaults
 	return _miners
 
 
 ## Opens an NPC's screen once the car has landed in its tile (the old
 ## miner's gift, the lucky wheel's spin, the gambler's game, the gas
 ## station's pump, the mechanic's repair). The miner, the wheel and the
-## gambler (and the dice shaman) are one-offs: stepping out after using
+## gambler (and the vault rat) are one-offs: stepping out after using
 ## them sends them away (walking away from the gambler without a bet, or the
-## shaman without a roll, leaves him there). Gas stations, repair shops and
+## vault rat before opening a door, leaves him there). Gas stations, repair shops and
 ## blacksmiths stay: they open again on every visit.
 func _check_camps(cell: Vector2i) -> void:
 	for kind: StringName in Terrain.NPC_KINDS:
@@ -325,31 +324,32 @@ func _check_camps(cell: Vector2i) -> void:
 			&"wheel":
 				_open_wheel(npc.y + 1, hash([Run.seed, npc, &"wheel", camps.uses(npc)]))
 			&"gambler":
-				_gambler_screen.open(Run.money, npc.y + 1, hash([Run.seed, npc, &"gambler", camps.uses(npc)]), _player.stats.get_value(&"gambler_xray") > 0.0)
+				_gambler_screen.open(Run.money, npc.y + 1, hash([Run.seed, npc, &"gambler", camps.uses(npc)]), _player.stats.get_value(&"gambler_xray") > 0.0, _games_mult())
 			&"station":
 				_station_screen.open(_player, npc.y + 1, hash([Run.seed, npc]))
 			&"repair":
 				_repair_screen.open(_player, npc.y + 1, hash([Run.seed, npc, &"repair"]))
 			&"smith":
 				_smith_screen.open(_player, hash([Run.seed, npc, &"smith"]))
-			&"shaman":
-				_shaman_screen.open(hash([Run.seed, npc, &"shaman", camps.uses(npc)]))
+			&"vault":
+				_vault_screen.open(npc.y + 1, hash([Run.seed, npc, &"vault"]), _vault_mult())
 
 
 func _open_wheel(depth: int, spin_seed: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = spin_seed
 	var prizes := LuckyWheelScreen.prizes(rng, depth)
-	if _player.stats.get_value(&"wheel_raffle") > 0.0:  # Raffle Ticket
+	var mult := (Artifacts.RAFFLE_MULT if _player.stats.get_value(&"wheel_raffle") > 0.0 else 1) * _games_mult()
+	if mult > 1:  # Raffle Ticket, Encore Horn
 		for prize in prizes:
-			prize.count *= Artifacts.RAFFLE_MULT
+			prize.count *= mult
 	_wheel_screen.open(prizes, spin_seed, _player.stats.get_value(&"wheel_rigged") > 0.0)
 
 
 ## The wheel's prize pops out of the wheel as pickups (cargo room applies).
 func _on_wheel_finished(item: StringName, count: int) -> void:
 	var wheel: Vector2i = _npc_visit.get(&"wheel", Terrain.NO_CELL)
-	_wheels.mark_used(wheel, _npc_uses())
+	_wheels.mark_used(wheel)
 	var at := _terrain.cell_center(wheel) + Vector2(0, -90) if wheel != Terrain.NO_CELL else _player.global_position + Vector2(0, -60)
 	for i in count:
 		_drops.spawn(item, at)
@@ -381,85 +381,41 @@ func _on_smelted(bars: int) -> void:
 		Fx.float_text(self, _player.global_position + Vector2(0, -70), "+%d BAR%s" % [bars, "" if bars == 1 else "S"], Color(1.0, 0.8, 0.25), 34)
 
 
-## The dice shaman's roll: its omen (DiceShamanScreen.EFFECTS) happens now.
-## Walking away without a roll (0) leaves him there.
-func _on_dice_rolled(total: int) -> void:
-	if total <= 0:
+## The vault's prize (VaultScreen): the matched item pops out of the vault
+## as pickups (cargo room applies). Walking away before a door (0) leaves him.
+func _on_vault_cracked(item: StringName, count: int) -> void:
+	if count <= 0:
 		return
-	_shamans.mark_used(_npc_visit.get(&"shaman", Terrain.NO_CELL), _npc_uses())
-	_apply_omen(total)
+	var vault: Vector2i = _npc_visit.get(&"vault", Terrain.NO_CELL)
+	_vaults.mark_used(vault)
+	var at := _terrain.cell_center(vault) + Vector2(0, -90) if vault != Terrain.NO_CELL else _player.global_position + Vector2(0, -60)
+	for i in count:
+		_drops.spawn(item, at)
+	Fx.burst(self, at, 80.0, Items.color(item), 0.5)
+	Fx.float_text(self, at + Vector2(0, -30), "CRACKED! %d × %s" % [count, Items.display_name(item)], _readable(Items.color(item)), 32)
 
 
-## Applies the omen of a dice total (DiceShamanScreen.EFFECTS, tuned by its
-## constants): 2-6 hurt, 7 nothing, 8-12 help; drill power, double drops
-## and gold fever last until the next shop (modifier source DiceShamanScreen.SOURCE).
-func _apply_omen(total: int) -> void:
-	var stats := _player.stats
-	var at := _player.global_position + Vector2(0, -70)
-	var effect: Array = DiceShamanScreen.EFFECTS[total]
-	Fx.float_text(self, at - Vector2(0, 40), "%d · %s" % [total, effect[0]], [DiceShamanScreen.BAD, Color(0.95, 0.78, 0.5), DiceShamanScreen.GOOD][DiceShamanScreen.mood(total) + 1], 34)
-	match total:
-		2:
-			_omen_hurt(_player.max_hull() * DiceShamanScreen.CURSE_HULL)
-		3:
-			if _player.uses_fuel:
-				var leak := _player.fuel * DiceShamanScreen.LEAK_FUEL
-				_player.fuel -= leak
-				_player.fuel_changed.emit(_player.fuel, _player.max_fuel())
-				Fx.float_text(self, at, "-%d FUEL" % roundi(leak), W_BLOOD, 30)
-			else:
-				_omen_hurt(_player.max_hull() * DiceShamanScreen.LEAK_HULL)
-		4:
-			var rng := RandomNumberGenerator.new()
-			rng.seed = hash([Run.seed, &"pickpocket", Run.ticks])
-			for i in DiceShamanScreen.PICKPOCKET_ITEMS:
-				var pile: Array[StringName] = []
-				for item: StringName in Run.inventory:
-					for n in Run.inventory[item]:
-						pile.append(item)
-				if pile.is_empty():
-					break
-				var gone := pile[rng.randi_range(0, pile.size() - 1)]
-				Run.remove_item(gone)
-				Fx.float_text(self, at + Vector2(0, i * 34), "-1 " + Items.display_name(gone), W_BLOOD, 28)
-		5:
-			stats.add_modifier(&"drill_power", -DiceShamanScreen.DRILL_POWER, 0.0, DiceShamanScreen.SOURCE)
-		6:
-			var tax := floori(Run.money * DiceShamanScreen.TAX)
-			if tax > 0:
-				Run.spend_money(tax)
-				Fx.float_text(self, at, "-$%d" % tax, W_BLOOD, 30)
-		8:
-			stats.add_modifier(&"drill_power", DiceShamanScreen.DRILL_POWER, 0.0, DiceShamanScreen.SOURCE)
-		9:
-			stats.add_modifier(&"double_all", DiceShamanScreen.DOUBLE_CHANCE, 0.0, DiceShamanScreen.SOURCE)
-		10:
-			_player.add_fuel(_player.max_fuel())
-			_player.heal(DiceShamanScreen.BLESS_HULL)
-			Fx.float_text(self, at, "+%d HULL" % roundi(DiceShamanScreen.BLESS_HULL), Color(0.4, 1, 0.95), 30)
-		11:
-			stats.add_modifier(&"midas_chance", DiceShamanScreen.FEVER_CHANCE, 0.0, DiceShamanScreen.SOURCE)
-		12:
-			_collect_artifact(_artifacts.roll(), at + Vector2(0, -90))
+## Vault prize multiplier: x2 with the Safecracker's Stethoscope relic.
+func _vault_mult() -> int:
+	return 2 if _player.stats.get_value(&"vault_double") > 0.0 else 1
 
 
-## Omen damage: never takes the last hull point.
-func _omen_hurt(amount: float) -> void:
-	var hurt := minf(amount, _player.hull - 1.0)
-	if hurt > 0.0:
-		_player.take_damage(hurt, "Cursed by the dice")
-		Fx.float_text(self, _player.global_position + Vector2(0, -70), "-%d HULL" % roundi(hurt), W_BLOOD, 30)
+## Lucky wheel and gambler payout multiplier: x2 with the Encore Horn relic.
+func _games_mult() -> int:
+	return 2 if _player.stats.get_value(&"games_double") > 0.0 else 1
 
 
-## The gambler's game: the stake is lost, or paid back PAYOUT times.
+## The gambler's game: the stake is lost, or won back PAYOUT times (the
+## winnings doubled by the Encore Horn).
 func _on_gamble_finished(stake: int, won: bool) -> void:
 	if stake <= 0:
 		return  # walked away: he stays
-	_gamblers.mark_used(_npc_visit.get(&"gambler", Terrain.NO_CELL), _npc_uses())
+	_gamblers.mark_used(_npc_visit.get(&"gambler", Terrain.NO_CELL))
 	var at := _player.global_position + Vector2(0, -70)
 	if won:
-		Run.add_money(stake * (GamblerScreen.PAYOUT - 1))
-		Fx.float_text(self, at, "+$%d" % (stake * (GamblerScreen.PAYOUT - 1)), Color(0.5, 1, 0.55), 36)
+		var winnings := stake * (GamblerScreen.PAYOUT - 1) * _games_mult()
+		Run.add_money(winnings)
+		Fx.float_text(self, at, "+$%d" % winnings, Color(0.5, 1, 0.55), 36)
 	else:
 		Run.spend_money(stake)
 		Fx.float_text(self, at, "-$%d" % stake, W_BLOOD, 36)
@@ -476,7 +432,7 @@ func _open_gift(depth: int, gift_seed: int) -> void:
 
 func _on_gift_chosen(data: ArtifactData) -> void:
 	if not _miner_screen.is_open():  # the visit's last pick (Twin Gift takes two)
-		_miners.mark_used(_npc_visit.get(&"miner", Terrain.NO_CELL), _npc_uses())
+		_miners.mark_used(_npc_visit.get(&"miner", Terrain.NO_CELL))
 	_artifacts.grant_gift(data)
 	var at := _player.global_position + Vector2(0, -60)
 	var color := W_NEON if data.is_foil() else data.rarity_color()
@@ -536,7 +492,6 @@ func _on_block_dug(payload: Dictionary) -> void:
 		if data.has("gem"):
 			Fx.burst(self, at, 40.0, data.gem)
 			chance += stats.get_value(&"gem_double")
-		chance += stats.get_value(&"double_all")  # Dice Shaman
 		chance = maxf(0.0, chance)
 		var count := 1 + floori(chance) + (1 if randf() < fposmod(chance, 1.0) else 0)
 		for i in count:
@@ -579,11 +534,6 @@ func _collect_artifact(found: ArtifactData, at: Vector2) -> void:
 		_artifact_screen.enqueue(extra)
 
 
-## Uses the miner, the wheel and the gambler may give before leaving (Encore Horn: 2).
-func _npc_uses() -> int:
-	return 1 + int(_player.stats.get_value(&"npc_encore"))
-
-
 ## Lightens dark item colours (coal) so their name reads on dark tunnels.
 func _readable(color: Color) -> Color:
 	return color.lightened(0.5) if color.get_luminance() < 0.35 else color
@@ -600,7 +550,7 @@ func _on_run_ended(reason: String) -> void:
 	_station_screen.close()
 	_repair_screen.close()
 	_smith_screen.close()
-	_shaman_screen.close()
+	_vault_screen.close()
 	get_tree().paused = true
 	Profile.record_run(Run.max_depth)
 	_game_over.show_result(reason, _artifacts.owned, ArtifactManager.for_machine(_player).size())
@@ -675,10 +625,10 @@ func _add_cheats() -> void:
 		_npc_visit[&"smith"] = Terrain.NO_CELL
 		Dev.close()
 		_smith_screen.open(_player, randi()))
-	Dev.add_cheat(self, "Dice shaman", func() -> void:
-		_npc_visit[&"shaman"] = Terrain.NO_CELL
+	Dev.add_cheat(self, "Vault crack", func() -> void:
+		_npc_visit[&"vault"] = Terrain.NO_CELL
 		Dev.close()
-		_shaman_screen.open(randi()))
+		_vault_screen.open(maxi(Run.depth, 1), randi(), _vault_mult()))
 	Dev.add_cheat(self, "Gambler", func() -> void:
 		_npc_visit[&"gambler"] = Terrain.NO_CELL
 		Dev.close()

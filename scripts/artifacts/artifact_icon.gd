@@ -142,6 +142,7 @@ func _draw_artifact() -> void:
 		F.CARBURETOR: _carburetor(c)
 		F.ENCORE_HORN: _encore_horn(c)
 		F.ECHO_IDOL: _echo_idol(c)
+		F.STETHOSCOPE: _stethoscope(c)
 
 
 ## A block of packed earth with the relic stuck in it at an angle, mostly
@@ -1565,3 +1566,36 @@ func _idol_body(at: Vector2, color: Color, outline: bool) -> void:
 		draw_line(at + Vector2(-10, 12), at + Vector2(10, 12), color.darkened(0.3), 2)
 		_poly([at + Vector2(-6, -6), at + Vector2(6, -6), at + Vector2(0, 2)], color.darkened(0.35))
 		_rust(at + Vector2(10, 24), 6, 2)
+
+
+## A battered stethoscope pressed to a rusty safe dial that keeps turning;
+## a click ring pulses out when it lands on the number.
+func _stethoscope(c: Color) -> void:
+	# The safe door and its dial.
+	_poly([Vector2(-6, -40), Vector2(44, -40), Vector2(44, 38), Vector2(-6, 38)], Color(0.35, 0.33, 0.32))
+	_rust(Vector2(30, 26), 8, 3)
+	var dial := Vector2(19, -2)
+	draw_circle(dial, 20, OUTLINE)
+	draw_circle(dial, 17, STEEL)
+	var turn := floorf(_time * 2.0) * 0.6 + smoothstep(0.0, 0.3, fposmod(_time * 2.0, 1.0)) * 0.6
+	for k in 12:
+		var a := TAU * k / 12.0 + turn
+		draw_line(dial + Vector2.from_angle(a) * 12.0, dial + Vector2.from_angle(a) * 16.0, OUTLINE, 2)
+	draw_circle(dial, 6, STEEL.darkened(0.35))
+	draw_line(dial, dial + Vector2.from_angle(turn - PI / 2.0) * 11.0, W.BLOOD, 3)
+	var click := fposmod(_time * 2.0, 1.0)
+	draw_arc(dial, 20.0 + click * 16.0, 0, TAU, 24, Color(c, 0.6 * (1.0 - click)), 2)
+	# Tubes: from the chest piece on the safe, round to the ear tips.
+	var chest := Vector2(-2, 10)
+	var tube := PackedVector2Array([chest, Vector2(-22, 16), Vector2(-38, 0), Vector2(-36, -24), Vector2(-26, -36)])
+	draw_polyline(tube, OUTLINE, 8)
+	draw_polyline(tube, c.darkened(0.45), 4)
+	var tube2 := PackedVector2Array([Vector2(-36, -24), Vector2(-46, -36)])
+	draw_polyline(tube2, OUTLINE, 8)
+	draw_polyline(tube2, c.darkened(0.45), 4)
+	for tip: Vector2 in [Vector2(-26, -36), Vector2(-46, -36)]:
+		draw_circle(tip, 4.5, OUTLINE)
+		draw_circle(tip, 3, c)
+	draw_circle(chest, 10, OUTLINE)
+	draw_circle(chest, 8, c)
+	draw_circle(chest + Vector2(-2, -2), 3, c.lightened(0.5))

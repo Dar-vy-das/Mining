@@ -242,6 +242,11 @@ func _ready() -> void:
 		artifacts_ok = artifacts_ok and not terrain.is_clear_column(trail[i].x) and trail[i].y >= Terrain.ARTIFACT_MIN_ROW
 		columns_used[trail[i].x] = true
 	_check(artifacts_ok, "artifacts never sit in clear columns or near the top")
+	var relic_gap_ok := true
+	for i in trail.size():
+		for j in range(i + 1, trail.size()):
+			relic_gap_ok = relic_gap_ok and Vector2(trail[i] - trail[j]).length() >= Terrain.ARTIFACT_MIN_GAP
+	_check(relic_gap_ok, "no two relic blocks closer than %d cells" % Terrain.ARTIFACT_MIN_GAP)
 	_check(trail.size() >= 45 and trail.size() <= 100, "artifacts about every 10 m in 48 columns (%d in 720 m)" % trail.size())
 	_check(columns_used.size() > trail.size() / 3, "artifacts are scattered at random columns (%d columns)" % columns_used.size())
 	var ore_total := 0
@@ -265,8 +270,8 @@ func _ready() -> void:
 	var all_artifacts := ArtifactManager.for_machine(player)
 	var shared := Artifacts.all().filter(func(data: ArtifactData) -> bool: return data.machine == &"")
 	var basic_only := Artifacts.all().filter(func(data: ArtifactData) -> bool: return data.machine == &"basic")
-	_check(Artifacts.all().size() == 39 and shared.size() == 30 and basic_only.size() == 9 and all_artifacts.size() == 39,
-			"relics: 30 for every machine + 9 Basic-only (Basic can find %d)" % all_artifacts.size())
+	_check(Artifacts.all().size() == 40 and shared.size() == 31 and basic_only.size() == 9 and all_artifacts.size() == 40,
+			"relics: 31 for every machine + 9 Basic-only (Basic can find %d)" % all_artifacts.size())
 	_check(shared.all(func(data: ArtifactData) -> bool: return data.item == &"" and not String(data.stat).trim_prefix("value_").trim_prefix("base_").trim_prefix("double_") in Items.DATA),
 			"no shared relic boosts a single ore or crystal (those are the Miner's and the machine's own)")
 	var ids := {}
@@ -280,13 +285,13 @@ func _ready() -> void:
 	_check(ids.size() == Artifacts.all().size() and forms.size() == Artifacts.all().size(), "every artifact is unique and has its own look")
 	var tiers_ok := true
 	for rarity in ArtifactData.Rarity.values():
-		tiers_ok = tiers_ok and per_rarity.get("_%d" % rarity) == 10 and per_rarity.get("basic_%d" % rarity) == 3
-	_check(tiers_ok, "10 common, 10 rare and 10 legendary shared relics; 3 / 3 / 3 Basic ones")
+		tiers_ok = tiers_ok and per_rarity.get("_%d" % rarity) == (11 if rarity == ArtifactData.Rarity.RARE else 10) and per_rarity.get("basic_%d" % rarity) == 3
+	_check(tiers_ok, "10 common, 11 rare and 10 legendary shared relics; 3 / 3 / 3 Basic ones")
 	var by_tier := {
 		ArtifactData.Rarity.COMMON: [&"gravedigger_shovel", &"rock_crusher", &"canary_cage", &"emergency_kit", &"miners_lamp", &"cutters_loupe",
 				&"welding_torch", &"scrap_satchel", &"crash_helmet", &"raffle_ticket", &"lucky_dice", &"gold_pan", &"coal_stoker"],
 		ArtifactData.Rarity.RARE: [&"junk_totem", &"crystal_jar", &"idol_scale", &"five_year_warranty", &"miners_bell", &"hagglers_horn",
-				&"cargo_compactor", &"loyalty_card", &"restock_token", &"tip_jar", &"gas_card", &"twin_nugget_charm", &"gold_hopper"],
+				&"cargo_compactor", &"loyalty_card", &"restock_token", &"tip_jar", &"safecrackers_stethoscope", &"gas_card", &"twin_nugget_charm", &"gold_hopper"],
 		ArtifactData.Rarity.LEGENDARY: [&"molten_blower", &"mother_lode_map", &"rigged_wheel", &"xray_goggles", &"old_miners_pick",
 				&"all_seeing_eye", &"phoenix_feather", &"twin_gift", &"encore_horn", &"echo_idol", &"gold_reserve", &"midas_touch", &"alchemists_carburetor"],
 	}
@@ -300,7 +305,7 @@ func _ready() -> void:
 	player.machine = relic_machine
 	var other_pool := artifacts.available()
 	player.machine = machine_saved
-	_check(other_pool.size() > 0 and other_pool.all(func(data: ArtifactData) -> bool: return data.machine == &"") and ArtifactManager.for_machine(player).size() == 39,
+	_check(other_pool.size() > 0 and other_pool.all(func(data: ArtifactData) -> bool: return data.machine == &"") and ArtifactManager.for_machine(player).size() == 40,
 			"another machine never finds Basic's relics (Gas Card, Lucky Dice, ...)")
 	var echo_idol := Artifacts.find(&"echo_idol")
 	Artifacts.all().erase(echo_idol)  # back before its own check
@@ -422,7 +427,7 @@ func _ready() -> void:
 			[&"gold_reserve", -Artifacts.RESERVE_FUEL], [&"fuel_per_coal", -Artifacts.STOKER_FUEL], [&"relic_repair", -Artifacts.TORCH_REPAIR],
 			[&"cargo", -Artifacts.SATCHEL_CARGO], [&"gold_cargo_free", -1.0], [&"double_gold", -Artifacts.TWIN_NUGGET_CHANCE],
 			[&"shop_tip", -Artifacts.TIP_PER_SHOP], [&"shop_restock", -1.0], [&"wheel_raffle", -1.0], [&"wheel_rigged", -1.0],
-			[&"miner_foil_all", -1.0], [&"miner_picks_extra", -1.0], [&"eye_sight", -1.0], [&"relic_compass", -1.0], [&"npc_encore", -1.0]]:
+			[&"miner_foil_all", -1.0], [&"miner_picks_extra", -1.0], [&"eye_sight", -1.0], [&"relic_compass", -1.0], [&"games_double", -1.0], [&"vault_double", -1.0]]:
 		player.stats.add_modifier(pair[0], pair[1], 0.0, &"test_neutral")
 	player.stats.add_modifier(&"fall_damage", 0.0, Artifacts.HELMET_SAVE, &"test_neutral")
 	player.stats.add_modifier(&"value_gold", 0.0, -Artifacts.GOLD_PAN_MULT, &"test_neutral")
@@ -827,17 +832,18 @@ func _ready() -> void:
 	for data in artifacts.gifts():
 		player.stats.remove_source(data.source())
 		artifacts.owned.erase(data)
-	# Encore Horn: the miner, wheel and gambler serve twice before leaving.
-	var encore_cell := Vector2i(-9999, 9999)
-	var encore_wheels: LuckyWheels = game.get_node("Wheels")
-	encore_wheels.mark_used(encore_cell, 1 + int(Artifacts.find(&"encore_horn").add))
-	var encore_after_one := encore_wheels.is_open(encore_cell)
-	encore_wheels.mark_used(encore_cell, 1 + int(Artifacts.find(&"encore_horn").add))
-	player.stats.add_modifier(&"npc_encore", 1.0, 0.0, &"test_encore")
-	var encore_uses: int = game._npc_uses()
+	# Encore Horn: the lucky wheel and the gambler pay double (no second go).
+	player.stats.add_modifier(&"games_double", 1.0, 0.0, &"test_encore")
+	var encore_mult: int = game._games_mult()
+	var encore_gambler: GamblerScreen = game.get_node("GamblerScreen")
+	encore_gambler.open(1000, 40, 9, false, encore_mult)
+	var encore_win := encore_gambler.win_total()
+	encore_gambler.close()
+	get_tree().paused = false
 	player.stats.remove_source(&"test_encore")
-	_check(encore_after_one and encore_wheels.is_used(encore_cell) and encore_wheels.uses(encore_cell) == 2 and encore_uses == 2 and game._npc_uses() == 1,
-			"Encore Horn: the miner, wheel and gambler serve twice before they leave (once without it)")
+	var stake_40 := GamblerScreen.stake_at(40)
+	_check(encore_mult == 2 and game._games_mult() == 1 and encore_win == stake_40 + stake_40 * (GamblerScreen.PAYOUT - 1) * 2,
+			"Encore Horn: the lucky wheel and the gambler pay double")
 	# Gold Pan and Twin Nugget Charm (Basic): gold +50%, +25% double gold.
 	var pan_before := Items.value_of(&"gold", player.stats)
 	var double_before := player.stats.get_value(&"double_gold")
@@ -920,7 +926,7 @@ func _ready() -> void:
 		player.stats.remove_source(data.source())
 		artifacts.owned.erase(data)
 	# --- Lucky wheel and gambler: camps like the miner's ---
-	var npc_found := {&"wheel": [], &"gambler": [], &"station": [], &"repair": [], &"smith": [], &"shaman": []}
+	var npc_found := {&"wheel": [], &"gambler": [], &"station": [], &"repair": [], &"smith": [], &"vault": []}
 	var npcs_ok := true
 	for cy in range(0, 45):
 		for cx: int in strip_chunks:
@@ -959,7 +965,7 @@ func _ready() -> void:
 		for i in list.size():
 			for j in range(i + 1, list.size()):
 				gap_ok = gap_ok and Vector2(list[i] - list[j]).length() >= Terrain.FEATURE_MIN_GAP
-	_check(gap_ok and spaced_count > 50, "no two eyes, NPCs of the same kind, or games (wheel, gambler, shaman), closer than %d cells (%d checked)" % [Terrain.FEATURE_MIN_GAP, spaced_count])
+	_check(gap_ok and spaced_count > 50, "no two eyes, NPCs of the same kind, or games (wheel, gambler, vault), closer than %d cells (%d checked)" % [Terrain.FEATURE_MIN_GAP, spaced_count])
 	var shop_gap_ok := true
 	var shop_columns_used := {}
 	for band in 40:
@@ -1185,100 +1191,69 @@ func _ready() -> void:
 	_check(bar_line.size() == 1 and bar_line[0].money == 2 * bar_value, "the shop buys bars at their price ($%d for 2)" % (2 * bar_value))
 	player.global_position = terrain.cell_center(smith_aside)
 	await _frames(20)
-	# Dice shaman: one roll of 2d6, an omen by its total; a one-off.
-	var shaman_screen: DiceShamanScreen = game.get_node("DiceShamanScreen")
-	var shamans: DiceShamans = game.get_node("DiceShamans")
-	_check(npc_found[&"shaman"].size() >= 2 and Terrain.feature_group(&"shaman") == Terrain.feature_group(&"wheel"),
-			"dice shamans turn up (%d in the strip), spaced with the games" % npc_found[&"shaman"].size())
-	var omens_ok := DiceShamanScreen.EFFECTS.size() == 11 and DiceShamanScreen.mood(7) == 0 and DiceShamanScreen.mood(2) == -1 and DiceShamanScreen.mood(12) == 1
-	for sum in range(2, 13):
-		omens_ok = omens_ok and DiceShamanScreen.EFFECTS.has(sum)
-	for face in range(1, 7):
-		omens_ok = omens_ok and DiceShamanScreen.pips(face).size() == face
-	_check(omens_ok, "the shaman has an omen for every total 2-12 (7 nothing, below hurts, above helps)")
-	var shaman: Vector2i = npc_found[&"shaman"][0]
-	var shaman_cave := terrain.npc_cave(Terrain.chunk_of(shaman), &"shaman")
-	var shaman_aside := Vector2i(shaman.x + 1 if Terrain.cave_columns(shaman_cave).has(shaman.x + 1) else shaman.x - 1, shaman.y)
-	var expected_dice := DiceShamanScreen.roll(hash([Run.seed, shaman, &"shaman", 0]))
-	player.global_position = terrain.cell_center(shaman)
+	# Vault rat: Vault Crack, open doors till three match, win that item; a one-off.
+	var vault_screen: VaultScreen = game.get_node("VaultScreen")
+	var vaults: VaultRats = game.get_node("VaultRats")
+	_check(npc_found[&"vault"].size() >= 2 and Terrain.feature_group(&"vault") == Terrain.feature_group(&"wheel"),
+			"vault rats turn up (%d in the strip), spaced with the games" % npc_found[&"vault"].size())
+	var deal_rng := RandomNumberGenerator.new()
+	var deals_ok := true
+	for deal_depth: int in [20, 60, 200, 400]:
+		deal_rng.seed = deal_depth
+		var dealt := VaultScreen.deal(deal_rng, deal_depth)
+		var dealt_types: Array = dealt.types
+		var dealt_doors: Array = dealt.doors
+		deals_ok = deals_ok and dealt_types.size() == 3 and dealt_doors.size() == VaultScreen.COLS * VaultScreen.ROWS
+		for id: StringName in dealt_types:
+			deals_ok = deals_ok and dealt_doors.count(id) == VaultScreen.PER_TYPE and Items.min_depth(id) <= deal_depth
+		deals_ok = deals_ok and Items.DATA[dealt_types[0]].value <= Items.DATA[dealt_types[2]].value
+	_check(deals_ok and VaultScreen.COLS * VaultScreen.ROWS == 12, "vault doors: 4x3, 4 each of 3 items found by that depth")
+	var vault: Vector2i = npc_found[&"vault"][0]
+	var vault_cave := terrain.npc_cave(Terrain.chunk_of(vault), &"vault")
+	var vault_aside := Vector2i(vault.x + 1 if Terrain.cave_columns(vault_cave).has(vault.x + 1) else vault.x - 1, vault.y)
+	Run.take_inventory()
+	drops._drops.clear()
+	player.global_position = terrain.cell_center(vault)
 	player.velocity = Vector2.ZERO
 	await _frames(30)
-	var shaman_open := shaman_screen.is_open() and get_tree().paused
-	await get_tree().create_timer(DiceShamanScreen.INPUT_DELAY + 0.1, true).timeout
-	shaman_screen.leave()
+	var vault_open := vault_screen.is_open() and get_tree().paused
+	await get_tree().create_timer(VaultScreen.INPUT_DELAY + 0.1, true).timeout
+	vault_screen.leave()
 	await _frames(5)
-	var shaman_waits := not shaman_screen.is_open() and shamans.is_open(shaman)
-	player.global_position = terrain.cell_center(shaman_aside)
+	var vault_waits := not vault_screen.is_open() and vaults.is_open(vault)
+	player.global_position = terrain.cell_center(vault_aside)
 	await _frames(20)
-	Run.money = 1000
-	player.hull = player.max_hull()
-	player.global_position = terrain.cell_center(shaman)
+	player.global_position = terrain.cell_center(vault)
 	await _frames(30)
-	await get_tree().create_timer(DiceShamanScreen.INPUT_DELAY + 0.1, true).timeout
-	shaman_screen.press()
-	var tumbling := not shaman_screen.is_rolled()
-	await get_tree().create_timer(DiceShamanScreen.ROLL_TIME + 0.2, true).timeout
-	var shaman_total := shaman_screen.total()
-	shaman_screen.press()
+	await get_tree().create_timer(VaultScreen.INPUT_DELAY + 0.1, true).timeout
+	# Open doors left to right until three match.
+	var picks := 0
+	for door in vault_screen.doors.size():
+		if vault_screen.won != &"":
+			break
+		vault_screen.pick(door)
+		picks += 1
+	var vault_item := vault_screen.won
+	var vault_prize := vault_screen.prize_of(vault_item)
+	var cheapest_pays_most := vault_screen.prize_of(vault_screen.types[0]) == VaultScreen.PRIZES[0] and VaultScreen.PRIZES[0] > VaultScreen.PRIZES[2]
+	vault_screen.pick(0)  # no more doors once won
+	vault_screen.collect()
 	await _frames(5)
-	player.stats.remove_source(DiceShamanScreen.SOURCE)
-	_check(shaman_open and shaman_waits and tumbling and shaman_total == expected_dice[0] + expected_dice[1] and shamans.is_used(shaman) and not shaman_screen.is_open(),
-			"landing at the shaman rolls his dice (%d); walking away before rolling leaves him" % shaman_total)
-	player.global_position = terrain.cell_center(shaman_aside)
+	_check(vault_open and vault_waits and vault_item != &"" and vault_screen.found(vault_item) == VaultScreen.MATCH and picks <= 7 and cheapest_pays_most
+			and drops.count() == vault_prize and vaults.is_used(vault) and not vault_screen.is_open() and not get_tree().paused,
+			"landing at the vault rat opens Vault Crack: three of %s after %d doors pays %d of it; walking away before a door leaves him" % [vault_item, picks, vault_prize])
+	drops._drops.clear()
+	player.global_position = terrain.cell_center(vault_aside)
 	await _frames(20)
-	_check(shamans.is_gone(shaman), "after the roll the shaman leaves")
-	# The omens themselves.
-	var drill_base := player.stats.get_value(&"drill_power")
-	game._apply_omen(8)
-	var sharp := player.stats.get_value(&"drill_power") - drill_base
-	player.stats.remove_source(DiceShamanScreen.SOURCE)
-	game._apply_omen(5)
-	var blunt := player.stats.get_value(&"drill_power") - drill_base
-	player.stats.remove_source(DiceShamanScreen.SOURCE)
-	var midas_base := player.stats.get_value(&"midas_chance")
-	game._apply_omen(9)
-	game._apply_omen(11)
-	var lucky := is_equal_approx(player.stats.get_value(&"double_all"), DiceShamanScreen.DOUBLE_CHANCE) \
-			and is_equal_approx(player.stats.get_value(&"midas_chance") - midas_base, DiceShamanScreen.FEVER_CHANCE)
-	player.stats.remove_source(DiceShamanScreen.SOURCE)
-	_check(is_equal_approx(sharp, DiceShamanScreen.DRILL_POWER) and is_equal_approx(blunt, -DiceShamanScreen.DRILL_POWER) and lucky,
-			"omens 5 / 8 / 9 / 11: -3 / +3 drill power, +30%% double drops, gold fever")
-	player.hull = 5.0
-	game._apply_omen(2)
-	var cursed_hull := player.hull
-	player.hull = player.max_hull()
-	game._apply_omen(2)
-	var cursed_full := player.max_hull() - player.hull
-	Run.money = 1000
-	game._apply_omen(6)
-	var taxed := 1000 - Run.money
-	Run.take_inventory()
-	Run.add_item(&"copper", 3)
-	game._apply_omen(4)
-	var picked: int = Run.inventory.get(&"copper", 0)
-	player.fuel = 100.0
-	game._apply_omen(3)
-	var leaked := 100.0 - player.fuel
-	player.hull = 20.0
-	player.fuel = 10.0
-	game._apply_omen(10)
-	var blessed := is_equal_approx(player.fuel, player.max_fuel()) and is_equal_approx(player.hull, 20.0 + DiceShamanScreen.BLESS_HULL)
-	var cash_before_omen := Run.money
-	Run.money = 500
-	game._apply_omen(7)
-	var nothing := Run.money == 500 and is_equal_approx(player.fuel, player.max_fuel())
-	Run.money = cash_before_omen
-	_check(is_equal_approx(cursed_hull, 1.0) and is_equal_approx(cursed_full, player.max_hull() * DiceShamanScreen.CURSE_HULL) and taxed == 100 and picked == 1
-			and is_equal_approx(leaked, 25.0) and blessed and nothing and not player.is_dead,
-			"omens 2 / 3 / 4 / 6 / 7 / 10: cursed hull (never the last point), leaky tank, pickpocket, tax, nothing, blessing")
-	var owned_before_jackpot := artifacts.owned.size()
-	game._apply_omen(12)
-	await _frames(3)
-	var jackpot := artifacts.owned.back() as ArtifactData
-	_check(artifacts.owned.size() == owned_before_jackpot + 1 or artifacts.available().is_empty(), "omen 12: a relic")
-	if artifacts.owned.size() > owned_before_jackpot:
-		player.stats.remove_source(jackpot.source())
-		artifacts.owned.erase(jackpot)
+	_check(vaults.is_gone(vault), "after the crack the vault rat leaves")
+	vault_screen.open(60, 3, 2)
+	var doubled := vault_screen.prize_of(vault_screen.types[0]) == VaultScreen.PRIZES[0] * 2
+	vault_screen.close()
+	player.stats.add_modifier(&"vault_double", 1.0, 0.0, &"test_vault")
+	var stethoscope: bool = game._vault_mult() == 2
+	player.stats.remove_source(&"test_vault")
+	_check(doubled and stethoscope and game._vault_mult() == 1, "Safecracker's Stethoscope: the vault crack pays double")
+	get_tree().paused = false
 	game._artifact_screen.close()
 	get_tree().paused = false
 	Run.take_inventory()
@@ -1494,11 +1469,8 @@ func _ready() -> void:
 	Run.take_inventory()
 	var cash_before_tip := Run.money
 	game._check_shop(Vector2i(0, -1000))
-	player.stats.add_modifier(&"drill_power", DiceShamanScreen.DRILL_POWER, 0.0, DiceShamanScreen.SOURCE)
-	var omen_drill := player.stats.get_value(&"drill_power")
 	game._check_shop(tip_shop.position)
 	await _frames(3)
-	_check(is_equal_approx(player.stats.get_value(&"drill_power"), omen_drill - DiceShamanScreen.DRILL_POWER), "the shaman's omens end at the next shop")
 	var tip_paid := Run.money - cash_before_tip
 	player.stats.remove_source(&"test_tip")
 	_check(tip_shop != NO_RECT and tip_paid == roundi(Artifacts.TIP_PER_SHOP) * shop.shops_visited() and shop.shops_visited() >= 2,

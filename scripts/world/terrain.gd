@@ -45,13 +45,14 @@ enum Block {
 }
 
 const BLOCK_SIZE := 80
-## Looks per block type (tint, speckles, a pebble / root / crack / vein /
-## junk / fossil detail; ores and gems in their own layouts: scattered,
-## a vein, one big chunk, a seam, spires, a geode...), so the ground doesn't
-## tile visibly.
+## Looks per block type, all close to the plain look: a hair lighter or
+## darker, the speckles in other places, now and then a small faint detail
+## (a pebble, a root, a hairline crack, a pale vein); ores and gems sit in
+## the same layout nudged a few pixels. So the ground doesn't tile visibly
+## without looking busy.
 const TILE_VARIANTS := 8
 ## The blocks that fill most of the ground get more looks.
-const COMMON_TILE_VARIANTS := 12
+const COMMON_TILE_VARIANTS := 24
 const COMMON_TILES: Array[int] = [Block.DIRT, Block.CLAY, Block.STONE, Block.GRANITE, Block.BASALT]
 ## "No cell" marker (e.g. a chunk without an artifact).
 const NO_CELL := Vector2i(1 << 30, 1 << 30)
@@ -63,6 +64,9 @@ const ARTIFACT_FIRST_ROW := 4
 const ARTIFACT_CHANCE := 0.5
 ## No random artifacts above this row (the first one sits alone up there).
 const ARTIFACT_MIN_ROW := 8
+## Two relic blocks never sit closer than this many cells: of two that
+## would, the one whose chunk loses the tie-break (_feature_rank) isn't placed.
+const ARTIFACT_MIN_GAP := 10.0
 ## Clear columns: every CLEAR_COLUMN_SPACING columns (one is the spawn
 ## column) a column has no caves or bedrock, so you can always dig straight
 ## down there. Sellers stand on them. (Fuel only comes from gas stations:
@@ -82,9 +86,9 @@ const EYE_CHANCE := 0.1
 ## Two eyes, or two NPCs of the same kind, never stand closer than this many
 ## cells (the one in the losing chunk isn't placed, see _features_of).
 const FEATURE_MIN_GAP := 16.0
-## Kinds spaced as one (a lucky wheel, a gambler and a dice shaman never stand close
+## Kinds spaced as one (a lucky wheel, a gambler and a vault rat never stand close
 ## together either); any other kind is its own group.
-const FEATURE_GROUPS := {&"wheel": &"games", &"gambler": &"games", &"shaman": &"games"}
+const FEATURE_GROUPS := {&"wheel": &"games", &"gambler": &"games", &"vault": &"games"}
 
 
 ## The spacing group of a feature kind (FEATURE_GROUPS, else the kind).
@@ -112,11 +116,12 @@ const REPAIR_MIN_ROW := 15
 ## Blacksmiths (smelt ores into bars), once ores turn up; they stay.
 const SMITH_CHANCE := 0.08
 const SMITH_MIN_ROW := 15
-## Dice Shamans (one roll of two dice: a good or bad omen), one-offs.
-const SHAMAN_CHANCE := 0.08
-const SHAMAN_MIN_ROW := 20
+## Vault rats (Vault Crack: open safe doors until three match, win that
+## ore), one-offs, spaced with the other games.
+const VAULT_CHANCE := 0.1
+const VAULT_MIN_ROW := 20
 ## Every NPC kind with a camp: npc_cell / npc_cave / npc_at take one.
-const NPC_KINDS: Array[StringName] = [&"miner", &"wheel", &"gambler", &"station", &"repair", &"smith", &"shaman"]
+const NPC_KINDS: Array[StringName] = [&"miner", &"wheel", &"gambler", &"station", &"repair", &"smith", &"vault"]
 const NPC_RULES := {
 	&"miner": [MINER_CHANCE, MINER_MIN_ROW],
 	&"wheel": [WHEEL_CHANCE, WHEEL_MIN_ROW],
@@ -124,7 +129,7 @@ const NPC_RULES := {
 	&"station": [STATION_CHANCE, STATION_MIN_ROW],
 	&"repair": [REPAIR_CHANCE, REPAIR_MIN_ROW],
 	&"smith": [SMITH_CHANCE, SMITH_MIN_ROW],
-	&"shaman": [SHAMAN_CHANCE, SHAMAN_MIN_ROW],
+	&"vault": [VAULT_CHANCE, VAULT_MIN_ROW],
 }
 ## Shops: a crazy seller in one tile (the shop "rect", 1 x 1) of a small cave
 ## on a clear column (so digging down a clear column passes through them),
@@ -205,6 +210,7 @@ var _seed := 0
 var _chunks: Dictionary = {}  # Vector2i chunk -> true, for generated (not pruned) chunks
 var _features: Dictionary = {}  # Vector2i chunk -> {eye, eye_cave, <npc kind>, <npc kind>_cave} (_features_of)
 var _raw_feature_cache: Dictionary = {}  # the same before spacing (_raw_features)
+var _artifact_cache: Dictionary = {}  # chunk -> its relic block after spacing (_artifact_in)
 var _shop_caves: Dictionary = {}  # shop Rect2i -> Array[Vector2i] cave cells
 var _pruned_to := 0     # first row not pruned yet (a chunk boundary); nothing above it generates
 var _bottom_row := 0    # first row below every generated chunk
@@ -239,6 +245,7 @@ func setup(world_seed: int) -> void:
 	_chunks.clear()
 	_features.clear()
 	_raw_feature_cache.clear()
+	_artifact_cache.clear()
 	_shop_caves.clear()
 	_pruned_to = -ceiling_rows
 	_bottom_row = -ceiling_rows
@@ -810,6 +817,26 @@ func artifact_cell(chunk: Vector2i) -> Vector2i:
 ## the spawn; elsewhere a chunk has one with ARTIFACT_CHANCE, never in a fuel
 ## column or a shop cave (or its floor).
 func _artifact_in(chunk: Vector2i) -> Vector2i:
+	if _artifact_cache.has(chunk):
+		return _artifact_cache[chunk]
+	var cell := _raw_artifact(chunk)
+	if cell != NO_CELL and cell != Vector2i(spawn_cell().x, ARTIFACT_FIRST_ROW):
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				var other := chunk + Vector2i(dx, dy)
+				if other == chunk:
+					continue
+				var theirs := _raw_artifact(other)
+				if theirs == NO_CELL or Vector2(theirs - cell).length() >= ARTIFACT_MIN_GAP:
+					continue
+				if theirs == Vector2i(spawn_cell().x, ARTIFACT_FIRST_ROW) or _feature_rank(other) < _feature_rank(chunk):
+					cell = NO_CELL
+	_artifact_cache[chunk] = cell
+	return cell
+
+
+## A chunk's relic block before spacing (see _artifact_in).
+func _raw_artifact(chunk: Vector2i) -> Vector2i:
 	var first := Vector2i(spawn_cell().x, ARTIFACT_FIRST_ROW)
 	if chunk_of(first) == chunk:
 		return first
@@ -1025,181 +1052,66 @@ func _draw_tile(image: Image, block: int, variant: int, rng: RandomNumberGenerat
 	var base: Color = data.color
 	if block == Block.GRASS:
 		base = BLOCK_DATA[Block.DIRT].color
-	base = [base, base.lightened(0.04), base.darkened(0.05), base.lightened(0.02),
-			base.lightened(0.06), base.darkened(0.03), base.lightened(0.01), base.darkened(0.07),
-			base.darkened(0.02), base.lightened(0.05), base.darkened(0.06), base.lightened(0.03)][variant]
+	# A hair lighter or darker per variant (0: the plain look).
+	var shift := 0.0 if variant == 0 else (posmod(variant * 5, 7) - 3) * 0.012
+	base = base.lightened(shift) if shift > 0.0 else base.darkened(-shift)
 	fill.call(0, 0, BLOCK_SIZE, BLOCK_SIZE, base.darkened(0.35))
 	fill.call(3, 3, BLOCK_SIZE - 6, BLOCK_SIZE - 6, base)
 	for i in 14:
 		var p := Vector2i(rng.randi_range(8, BLOCK_SIZE - 14), rng.randi_range(8, BLOCK_SIZE - 14))
 		fill.call(p.x, p.y, 6, 6, base.darkened(0.15) if i % 2 == 0 else base.lightened(0.12))
 	var plain := not (data.has("artifact") or block in [Block.FUEL, Block.BEDROCK, Block.EYE])
-	if plain and variant > 0:
+	# Every third look gets one small, faint detail.
+	if plain and variant > 0 and variant % 3 == 0:
 		var rock: bool = data.material != &"soil"
-		match variant:
-			1 when not rock:  # pebbles
-				for q: Vector2i in [Vector2i(14, 58), Vector2i(22, 62), Vector2i(17, 66)]:
-					fill.call(q.x, q.y, 7, 5, Color(0.5, 0.48, 0.45))
-					fill.call(q.x + 1, q.y, 3, 2, Color(0.65, 0.63, 0.6))
-			2 when not rock:  # a thin root
+		var at := Vector2i(12 + posmod(variant * 23, 44), 12 + posmod(variant * 37, 44))
+		match posmod(floori(variant / 3.0), 4):
+			0 when not rock:  # a pebble
+				fill.call(at.x, at.y, 7, 5, base.lerp(Color(0.5, 0.48, 0.45), 0.5))
+				fill.call(at.x + 1, at.y, 3, 2, base.lerp(Color(0.65, 0.63, 0.6), 0.5))
+			1 when not rock:  # a thin root
+				for k in 4:
+					fill.call(at.x + k * 4, at.y + k * 3, 4, 2, base.darkened(0.2))
+			2 when not rock:  # a darker clump
+				fill.call(at.x, at.y, 12, 8, base.darkened(0.07))
+			0:  # a hairline crack
+				for k in 5:
+					fill.call(at.x + 16 - k * 4, at.y + k * 4, 2, 4, base.darkened(0.25))
+			1:  # a pale vein
 				for k in 6:
-					fill.call(48 + k * 4, 12 + k * 3 + (k % 2) * 2, 5, 3, base.darkened(0.4))
-			1:  # a hairline crack
-				for k in 7:
-					fill.call(52 - k * 4, 14 + k * 4 + (k % 3), 3, 4, base.darkened(0.45))
-			2:  # a pale mineral vein
-				for k in 9:
-					fill.call(10 + k * 6, 60 - k * 2 - (k % 2) * 2, 6, 3, base.lightened(0.22))
-			# Extra looks of the common blocks (COMMON_TILES).
-			4 when not rock:  # a small bone
-				fill.call(46, 54, 16, 4, Color(0.86, 0.82, 0.7))
-				for e: Vector2i in [Vector2i(44, 52), Vector2i(44, 56), Vector2i(60, 52), Vector2i(60, 56)]:
-					fill.call(e.x, e.y, 4, 4, Color(0.86, 0.82, 0.7))
-			5 when not rock:  # a darker clump
-				fill.call(14, 16, 18, 12, base.darkened(0.12))
-				fill.call(18, 12, 10, 20, base.darkened(0.12))
-				fill.call(20, 16, 4, 4, base.lightened(0.1))
-			6 when not rock:  # a worm hole
-				fill.call(50, 46, 12, 12, base.darkened(0.3))
-				fill.call(53, 49, 6, 6, base.darkened(0.55))
-			7 when not rock:  # pebbles and a root
-				fill.call(56, 14, 7, 5, Color(0.5, 0.48, 0.45))
-				for k in 5:
-					fill.call(10 + k * 4, 48 + k * 3, 5, 3, base.darkened(0.4))
-			4:  # two cracks from a corner
-				for k in 5:
-					fill.call(8 + k * 4, 8 + k * 3, 3, 3, base.darkened(0.45))
-					fill.call(8 + k * 2, 10 + k * 5, 3, 3, base.darkened(0.45))
-			5:  # a pale chipped patch
-				fill.call(44, 44, 20, 14, base.lightened(0.12))
-				fill.call(48, 40, 10, 6, base.lightened(0.12))
-				fill.call(50, 48, 4, 4, base.darkened(0.2))
-			3 when not rock:  # a buried rusty can and a bolt
-				fill.call(46, 40, 16, 22, Color(0.42, 0.2, 0.08))
-				fill.call(48, 42, 12, 18, Color(0.6, 0.3, 0.1))
-				fill.call(48, 48, 12, 3, Color(0.3, 0.14, 0.06))
-				fill.call(16, 18, 8, 8, Color(0.35, 0.33, 0.32))
-				fill.call(18, 20, 4, 4, Color(0.55, 0.53, 0.5))
-			3:  # rusted rebar through the rock
-				for k in 9:
-					fill.call(6 + k * 8, 50 - k * 4, 8, 5, Color(0.45, 0.2, 0.08))
-					fill.call(8 + k * 8, 50 - k * 4, 3, 2, Color(0.7, 0.36, 0.14))
-			6:  # a dark stain
-				fill.call(16, 40, 22, 18, base.darkened(0.1))
-				fill.call(20, 36, 12, 26, base.darkened(0.1))
-			7:  # a vein crossed by a crack
-				for k in 8:
-					fill.call(12 + k * 7, 26 + (k % 2) * 2, 7, 3, base.lightened(0.2))
-				for k in 5:
-					fill.call(40 + k * 2, 14 + k * 5, 3, 4, base.darkened(0.45))
-			8 when not rock:  # a green glass bottle, neck up
-				fill.call(18, 30, 14, 26, Color(0.12, 0.3, 0.14))
-				fill.call(20, 32, 10, 22, Color(0.25, 0.55, 0.3))
-				fill.call(22, 22, 6, 9, Color(0.25, 0.55, 0.3))
-				fill.call(21, 20, 8, 3, Color(0.45, 0.3, 0.15))
-				fill.call(22, 34, 3, 14, Color(0.6, 0.85, 0.6))
-			9 when not rock:  # spent brass shell casings
-				for q: Vector2i in [Vector2i(44, 20), Vector2i(54, 26), Vector2i(48, 34)]:
-					fill.call(q.x, q.y, 6, 14, Color(0.5, 0.38, 0.1))
-					fill.call(q.x + 1, q.y + 1, 4, 12, Color(0.85, 0.65, 0.2))
-					fill.call(q.x + 1, q.y + 12, 4, 2, Color(0.55, 0.4, 0.12))
-			10 when not rock:  # a rusty cog
-				for k in 8:
-					var a := TAU * k / 8.0
-					fill.call(52 + roundi(cos(a) * 11.0) - 2, 52 + roundi(sin(a) * 11.0) - 2, 5, 5, Color(0.45, 0.2, 0.08))
-				fill.call(44, 44, 16, 16, Color(0.55, 0.26, 0.1))
-				fill.call(48, 48, 8, 8, base.darkened(0.35))
-			11 when not rock:  # a snail-shell fossil
-				fill.call(16, 16, 18, 18, base.lightened(0.18))
-				fill.call(19, 19, 12, 12, base.darkened(0.15))
-				fill.call(22, 22, 8, 8, base.lightened(0.18))
-				fill.call(24, 24, 3, 3, base.darkened(0.25))
-			8:  # an ammonite fossil: a ridged spiral
-				for k in 10:
-					var a := k * 0.9
-					var r := 3.0 + k * 1.4
-					fill.call(48 + roundi(cos(a) * r) - 2, 46 + roundi(sin(a) * r) - 2, 5, 5, base.lightened(0.25 - k * 0.01))
-				fill.call(47, 45, 3, 3, base.darkened(0.3))
-			9:  # glittering quartz flecks
-				for q: Vector2i in [Vector2i(14, 20), Vector2i(30, 52), Vector2i(58, 18), Vector2i(62, 60), Vector2i(40, 34), Vector2i(20, 64)]:
-					fill.call(q.x, q.y, 3, 3, Color(0.92, 0.92, 0.95))
-					fill.call(q.x + 1, q.y - 2, 1, 7, Color(1, 1, 1, 0.8))
-			10:  # a wide split, the dark gap with a lit edge
-				for k in 10:
-					fill.call(4 + k * 7, 66 - k * 6, 8, 5, base.darkened(0.55))
-					fill.call(4 + k * 7, 64 - k * 6, 8, 2, base.lightened(0.18))
-			11:  # a bolted scrap plate rusting in the rock
-				fill.call(36, 14, 32, 22, Color(0.35, 0.16, 0.07))
-				fill.call(38, 16, 28, 18, Color(0.52, 0.25, 0.1))
-				for q: Vector2i in [Vector2i(40, 18), Vector2i(61, 18), Vector2i(40, 29), Vector2i(61, 29)]:
-					fill.call(q.x, q.y, 3, 3, Color(0.7, 0.7, 0.72))
+					fill.call(at.x + k * 5, at.y + 8 - k * 2, 5, 2, base.lightened(0.1))
+			2:  # a chipped patch
+				fill.call(at.x, at.y, 12, 8, base.lightened(0.06))
+			_:  # a tiny dark stain
+				fill.call(at.x, at.y, 10, 10, base.darkened(0.06))
+	# Ores and gems: the same layout in every look, nudged a few pixels.
+	var nudge := func(x: int, y: int) -> Vector2i:
+		if variant == 0:
+			return Vector2i(x, y)
+		return Vector2i(x + posmod(variant * 7 + x, 7) - 3, y + posmod(variant * 5 + y, 7) - 3)
 	if data.has("gem"):
 		var gem: Color = data.gem
-		gem = [gem, gem, gem.lightened(0.08), gem.darkened(0.06), gem, gem.lightened(0.05), gem.darkened(0.04), gem][variant % 8]
-		# A crystal spire: a tall shard from `x, y` (its foot), `h` tall,
-		# `w` half-wide, tapering to a point, with a light face.
-		var shard := func(x: int, y: int, h: int, w: int) -> void:
-			for dy in h:
-				var half := w if dy < h * 0.6 else roundi(w * (h - dy) / (h * 0.4))
-				fill.call(x - half - 1, y - dy, half * 2 + 3, 1, gem.darkened(0.45))
-				fill.call(x - half, y - dy, half * 2 + 1, 1, gem if dy % 9 != 4 else gem.lightened(0.15))
-				fill.call(x - half, y - dy, maxi(1, half), 1, gem.lightened(0.25))
-		match variant:
-			4:  # spires growing from the bottom left
-				shard.call(18, 70, 40, 6)
-				shard.call(32, 72, 30, 5)
-				shard.call(8, 66, 22, 4)
-				fill.call(16, 34, 2, 4, Color.WHITE)
-			5:  # one big gem
-				diamond.call(40, 40, 22, gem.darkened(0.4))
-				diamond.call(40, 40, 18, gem)
-				diamond.call(36, 34, 8, gem.lightened(0.3))
-				fill.call(32, 30, 4, 4, Color.WHITE)
-			6:  # a geode: a dark hollow lined with gems
-				diamond.call(40, 42, 24, base.darkened(0.5))
-				diamond.call(40, 42, 17, Color(0.08, 0.06, 0.06))
-				for k in 8:
-					var a := TAU * k / 8.0
-					diamond.call(40 + roundi(cos(a) * 13.0), 42 + roundi(sin(a) * 13.0), 5, gem)
-				fill.call(37, 39, 6, 6, gem.lightened(0.3))
-			7:  # a spray of tiny sparkles round a small spire
-				shard.call(54, 64, 26, 4)
-				for q: Vector2i in [Vector2i(16, 18), Vector2i(26, 44), Vector2i(14, 62), Vector2i(40, 22), Vector2i(64, 20), Vector2i(36, 58)]:
-					diamond.call(q.x, q.y, 4, gem)
-					fill.call(q.x, q.y - 1, 1, 1, Color.WHITE)
-			_:
-				var spots: Array = [[28, 30, 14, 9], [52, 50, 11, 7], [30, 60, 7, 0]] if variant < 2 else [[50, 26, 12, 8], [24, 46, 13, 8], [54, 62, 6, 0]]
-				for spot: Array in spots:
-					if spot[3] > 0:
-						diamond.call(spot[0], spot[1], spot[2], gem.darkened(0.3))
-						diamond.call(spot[0], spot[1], spot[3], gem)
-					else:
-						diamond.call(spot[0], spot[1], spot[2], gem)
-				fill.call(spots[0][0] - 4, spots[0][1] - 5, 3, 3, Color.WHITE)
+		gem = gem.lightened(shift) if shift > 0.0 else gem.darkened(-shift)
+		var spots: Array = [[28, 30, 14, 9], [52, 50, 11, 7], [30, 60, 7, 0]]
+		for spot: Array in spots:
+			var c: Vector2i = nudge.call(spot[0], spot[1])
+			if spot[3] > 0:
+				diamond.call(c.x, c.y, spot[2], gem.darkened(0.3))
+				diamond.call(c.x, c.y, spot[3], gem)
+			else:
+				diamond.call(c.x, c.y, spot[2], gem)
+		var shine: Vector2i = nudge.call(spots[0][0], spots[0][1])
+		fill.call(shine.x - 4, shine.y - 5, 3, 3, Color.WHITE)
 	if data.has("ore"):
 		var ore: Color = data.ore
-		ore = [ore, ore, ore.lightened(0.06), ore.darkened(0.06), ore, ore.lightened(0.04), ore.darkened(0.04), ore][variant % 8]
+		ore = ore.lightened(shift) if shift > 0.0 else ore.darkened(-shift)
 		var nuggets: Array[Rect2i] = [Rect2i(14, 14, 16, 12), Rect2i(46, 18, 14, 14), Rect2i(22, 44, 18, 14),
 				Rect2i(52, 50, 12, 12), Rect2i(34, 30, 10, 8)]
-		match variant:
-			2, 3:  # scattered the other way
-				nuggets = [Rect2i(40, 12, 14, 12), Rect2i(12, 30, 16, 14), Rect2i(44, 40, 18, 14),
-						Rect2i(20, 56, 12, 10), Rect2i(54, 24, 10, 8)]
-			4:  # a diagonal vein of nuggets
-				nuggets = [Rect2i(8, 56, 12, 10), Rect2i(20, 46, 14, 10), Rect2i(32, 36, 14, 12),
-						Rect2i(46, 26, 12, 10), Rect2i(58, 14, 12, 10), Rect2i(26, 60, 6, 5), Rect2i(54, 40, 6, 5)]
-			5:  # one big chunk and a few specks
-				nuggets = [Rect2i(24, 24, 30, 26), Rect2i(12, 60, 7, 6), Rect2i(58, 14, 7, 6), Rect2i(60, 58, 8, 7)]
-			6:  # a flat seam across the block
-				nuggets = [Rect2i(6, 34, 18, 8), Rect2i(26, 36, 14, 9), Rect2i(42, 32, 16, 9), Rect2i(60, 35, 14, 8),
-						Rect2i(30, 14, 8, 6), Rect2i(48, 60, 8, 6)]
-			7:  # a ring of nuggets round a bare middle
-				nuggets = [Rect2i(30, 10, 14, 10), Rect2i(54, 24, 12, 12), Rect2i(52, 52, 14, 12),
-						Rect2i(24, 58, 14, 10), Rect2i(10, 30, 12, 14)]
 		for n in nuggets:
-			fill.call(n.position.x - 2, n.position.y - 2, n.size.x + 4, n.size.y + 4, ore.darkened(0.45))
-			fill.call(n.position.x, n.position.y, n.size.x, n.size.y, ore)
-			fill.call(n.position.x + (n.size.x - 6 if flip else 2), n.position.y + 2, 4, 3, ore.lightened(0.4))
+			var at: Vector2i = nudge.call(n.position.x, n.position.y)
+			fill.call(at.x - 2, at.y - 2, n.size.x + 4, n.size.y + 4, ore.darkened(0.45))
+			fill.call(at.x, at.y, n.size.x, n.size.y, ore)
+			fill.call(at.x + (n.size.x - 6 if flip else 2), at.y + 2, 4, 3, ore.lightened(0.4))
 	match block:
 		Block.GRASS:
 			var green: Color = BLOCK_DATA[Block.GRASS].color

@@ -65,6 +65,8 @@ var _pick_row: HBoxContainer
 var _bet_button: Button
 ## The stake this gambler names (stake_at his depth).
 var _offer := 0
+## Winnings multiplier (Encore Horn: 2).
+var _mult := 1
 var _leave_button: Button
 
 
@@ -81,8 +83,9 @@ static func stake_at(depth: int) -> int:
 
 
 ## `xray` (X-Ray Goggles relic): the nugget shows through its can.
-func open(money: int, depth: int, game_seed: int, xray := false) -> void:
+func open(money: int, depth: int, game_seed: int, xray := false, mult := 1) -> void:
 	_money = money
+	_mult = mult
 	_offer = stake_at(depth)
 	_xray = xray
 	_rng.seed = game_seed
@@ -98,7 +101,7 @@ func open(money: int, depth: int, game_seed: int, xray := false) -> void:
 	_level_label.add_theme_color_override(&"font_color", _level.color)
 	_cash_label.text = "YOUR CASH  $%d" % money
 	_status.text = ("ONE GAME, ONE STAKE: $%d" % _offer) if can_bet() else ("\"$%d to play, friend. Come back richer.\"" % _offer)
-	_bet_button.text = "BET $%d  ·  WIN $%d" % [_offer, _offer * PAYOUT]
+	_bet_button.text = "BET $%d  ·  WIN $%d" % [_offer, win_total()]
 	_bet_button.disabled = true
 	_stake_row.visible = true
 	_pick_row.visible = false
@@ -127,6 +130,11 @@ static func shuffle_time(i: int) -> float:
 ## The stake he names (stake_at his depth).
 func offer() -> int:
 	return _offer
+
+
+## What a win hands back: the stake plus the winnings (x _mult).
+func win_total() -> int:
+	return _offer + _offer * (PAYOUT - 1) * _mult
 
 
 ## Whether you have the cash for his stake.
@@ -161,7 +169,7 @@ func bet(instant := false) -> void:
 		_swaps.append([a, b])
 	_stake_row.visible = false
 	_leave_button.visible = false
-	_cash_label.text = "STAKE  $%d  ·  WIN  $%d" % [_stake, _stake * PAYOUT]
+	_cash_label.text = "STAKE  $%d  ·  WIN  $%d" % [_stake, win_total()]
 	_status.text = "WATCH THE NUGGET..."
 	phase = Phase.SHOW
 	_t = 0.0
@@ -182,7 +190,7 @@ func pick(slot: int) -> void:
 	phase = Phase.RESULT
 	_t = 0.0
 	_pick_row.visible = false
-	_status.text = ("YOU WIN  $%d!" % (_stake * PAYOUT)) if _won else ("LOST  $%d" % _stake)
+	_status.text = ("YOU WIN  $%d!" % win_total()) if _won else ("LOST  $%d" % _stake)
 	_status.add_theme_color_override(&"font_color", Color(0.5, 1, 0.55) if _won else W.BLOOD.lightened(0.2))
 	_leave_button.text = "LEAVE"
 	_leave_button.visible = true

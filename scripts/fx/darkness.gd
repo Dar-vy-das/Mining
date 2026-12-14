@@ -11,9 +11,9 @@ extends Node2D
 ## top: a faint grain, ash drifting down and embers rising through the light.
 
 const MAX_LIGHTS := 32
-const DARK_SURFACE := 0.4
-const DARK_DEEP := 0.85
-const DARK_DEPTH := 50.0
+const DARK_SURFACE := 0.08
+const DARK_DEEP := 0.3
+const DARK_DEPTH := 100.0
 ## The car's lantern: radius (px) of its glow.
 const CAR_LIGHT := 300.0
 const W := preload("res://scripts/ui/wasteland.gd")
