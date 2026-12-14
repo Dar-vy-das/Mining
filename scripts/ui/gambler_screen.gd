@@ -1,8 +1,10 @@
 class_name GamblerScreen
 extends CanvasLayer
-## The gambler's shell game, once per gambler: pauses the game; you stake a
-## share of your cash (STAKES: 10%, 25%, 50% or all of it), he shows a gold
-## nugget under one of three rusty cans, shuffles them and you pick a can.
+## The gambler's shell game, once per gambler: pauses the game; he names one
+## flat stake that grows with depth (stake_at: STAKE_BASE + STAKE_PER_METRE a
+## metre, in steps of STAKE_STEP; not a share of your cash, so he's no money
+## machine), you bet it (if you have it), he shows a gold nugget under one of
+## three rusty cans, shuffles them and you pick a can.
 ## Every game played with a gambler this run makes the next one harder
 ## (LEVELS: Easy, Normal, Hard, Very Hard, Impossible): more swaps, faster. Right: you win PAYOUT x the stake (stake back + twice it);
 ## wrong: the stake is gone. Fair odds (1 in 3 for x3). Walking away without
@@ -15,7 +17,9 @@ enum Phase { STAKE, SHOW, SHUFFLE, PICK, RESULT }
 
 const INPUT_DELAY := 0.4
 const W := preload("res://scripts/ui/wasteland.gd")
-const STAKES: Array[float] = [0.1, 0.25, 0.5, 1.0]
+const STAKE_BASE := 20.0
+const STAKE_PER_METRE := 2.0
+const STAKE_STEP := 5
 const PAYOUT := 3
 ## Difficulty by games played this run (the 5th and later: the last):
 ## swaps, seconds per swap, seconds the nugget is shown.
@@ -58,7 +62,9 @@ var _cash_label: Label
 var _status: Label
 var _stake_row: HBoxContainer
 var _pick_row: HBoxContainer
-var _stake_buttons: Array[Button] = []
+var _bet_button: Button
+## The stake this gambler names (stake_at his depth).
+var _offer := 0
 var _leave_button: Button
 
 
@@ -69,9 +75,15 @@ func _ready() -> void:
 	_build()
 
 
+## The flat stake a gambler at `depth` metres names.
+static func stake_at(depth: int) -> int:
+	return maxi(STAKE_STEP, roundi((STAKE_BASE + maxi(depth, 0) * STAKE_PER_METRE) / STAKE_STEP) * STAKE_STEP)
+
+
 ## `xray` (X-Ray Goggles relic): the nugget shows through its can.
-func open(money: int, game_seed: int, xray := false) -> void:
+func open(money: int, depth: int, game_seed: int, xray := false) -> void:
 	_money = money
+	_offer = stake_at(depth)
 	_xray = xray
 	_rng.seed = game_seed
 	_stake = 0
@@ -85,23 +97,17 @@ func open(money: int, game_seed: int, xray := false) -> void:
 	_level_label.text = "DIFFICULTY  %d/%d  ·  %s" % [level() + 1, LEVELS.size(), _level.name]
 	_level_label.add_theme_color_override(&"font_color", _level.color)
 	_cash_label.text = "YOUR CASH  $%d" % money
-	_status.text = "PICK YOUR STAKE" if money > 0 else "\"No cash, no game, friend.\""
-	for i in STAKES.size():
-		var amount := stake_for(i)
-		if i == STAKES.size() - 1:
-			_stake_buttons[i].text = "ALL IN\n$%d" % amount
-		else:
-			_stake_buttons[i].text = "%d%%\n$%d" % [roundi(STAKES[i] * 100.0), amount]
-		_stake_buttons[i].disabled = true
-	_stake_row.visible = money > 0
+	_status.text = ("ONE GAME, ONE STAKE: $%d" % _offer) if can_bet() else ("\"$%d to play, friend. Come back richer.\"" % _offer)
+	_bet_button.text = "BET $%d  ·  WIN $%d" % [_offer, _offer * PAYOUT]
+	_bet_button.disabled = true
+	_stake_row.visible = true
 	_pick_row.visible = false
 	_leave_button.text = "WALK AWAY"
 	_leave_button.visible = true
 	visible = true
 	get_tree().paused = true
 	await get_tree().create_timer(INPUT_DELAY, true).timeout
-	for i in STAKES.size():
-		_stake_buttons[i].disabled = stake_for(i) < 1
+	_bet_button.disabled = not can_bet()
 
 
 func is_open() -> bool:
@@ -118,9 +124,14 @@ static func shuffle_time(i: int) -> float:
 	return LEVELS[i].show_time + LEVELS[i].swaps * LEVELS[i].swap_time
 
 
-## Cash staked by STAKES[i] of what you have.
-func stake_for(i: int) -> int:
-	return _money if i == STAKES.size() - 1 else floori(_money * STAKES[i])
+## The stake he names (stake_at his depth).
+func offer() -> int:
+	return _offer
+
+
+## Whether you have the cash for his stake.
+func can_bet() -> bool:
+	return _money >= _offer
 
 
 ## The slot the nugget is under now.
@@ -136,12 +147,12 @@ func won() -> bool:
 	return _won
 
 
-## Stakes STAKES[i] of your cash; he shows the nugget and shuffles
-## (`instant`: straight to picking, tests).
-func bet(i: int, instant := false) -> void:
-	if not visible or phase != Phase.STAKE or stake_for(i) < 1:
+## Bets his stake; he shows the nugget and shuffles (`instant`: straight
+## to picking, tests).
+func bet(instant := false) -> void:
+	if not visible or phase != Phase.STAKE or not can_bet():
 		return
-	_stake = stake_for(i)
+	_stake = _offer
 	games_played += 1
 	_swaps.clear()
 	for k in int(_level.swaps):
@@ -346,13 +357,11 @@ func _build() -> void:
 	_stake_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_stake_row.add_theme_constant_override(&"separation", 12)
 	box.add_child(_stake_row)
-	for i in STAKES.size():
-		var button := Button.new()
-		button.custom_minimum_size = Vector2(146, 100)
-		W.button(button, W.BLOOD if i == STAKES.size() - 1 else Color(0.2, 0.5, 0.3), 26)
-		button.pressed.connect(func() -> void: bet(i))
-		_stake_row.add_child(button)
-		_stake_buttons.append(button)
+	_bet_button = Button.new()
+	_bet_button.custom_minimum_size = Vector2(480, 100)
+	W.button(_bet_button, Color(0.2, 0.5, 0.3), 34)
+	_bet_button.pressed.connect(func() -> void: bet())
+	_stake_row.add_child(_bet_button)
 
 	_leave_button = Button.new()
 	_leave_button.custom_minimum_size = Vector2(320, 90)

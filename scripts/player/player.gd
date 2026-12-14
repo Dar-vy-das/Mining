@@ -7,7 +7,7 @@ extends CharacterBody2D
 
 ## Pogo Stomp hopped the car back up after a long fall.
 signal bounced
-## One drill hit (it spends Ticks.DRILL_HIT).
+## One drill hit, or a Spiked Wheels cut spinning on the spot (it spends Ticks.DRILL_HIT).
 signal drilled
 signal hull_changed(hull: float, max_hull: float)
 signal fuel_changed(fuel: float, max_fuel: float)
@@ -73,6 +73,15 @@ const ODOMETER_CELLS := 15
 const TRAILER_CARGO := 10.0
 const TRAILER_FUEL := 50.0
 const TRAILER_WHEEL_POWER := 5.0
+## Spiked Wheels: every wheel cut deals wheel_saw x WHEEL_SAW_MULT x dig
+## damage; rolling onto a new cell bites its floor for WHEEL_BITE x that;
+## spinning on the spot (a direction held, the car not moving: in a 1-wide
+## shaft, against a wall) keeps cutting, each cut a drill hit's tick.
+const WHEEL_SAW_MULT := 1.5
+const WHEEL_BITE := 3.0
+## An empty tank stalls the car: it stops dead (input ignored, nothing
+## animates) and after STALL_TIME seconds stalled the run ends.
+const STALL_TIME := 5.0
 
 @export var acceleration := 2400.0
 @export var gravity := 2400.0
@@ -214,6 +223,8 @@ var _bridging := false
 var carburetor_burned := 0.0
 ## Phoenix Feather: it has burned up (brought the car back once).
 var phoenix_used := false
+## Seconds stalled on an empty tank (see STALL_TIME).
+var stall_time := 0.0
 
 @onready var _visual: CarVisual = $Visual
 @onready var _half_size: Vector2 = ($CollisionShape2D.shape as RectangleShape2D).size / 2.0
@@ -313,7 +324,14 @@ func add_fuel(amount: float) -> void:
 	if is_dead or not uses_fuel:
 		return
 	fuel = minf(fuel + amount, max_fuel())
+	if fuel > 0.0:
+		stall_time = 0.0
 	fuel_changed.emit(fuel, max_fuel())
+
+
+## The tank ran dry: the car stands dead until fuel comes back or STALL_TIME runs out.
+func is_stalled() -> bool:
+	return uses_fuel and not infinite_fuel and fuel <= 0.0
 
 
 ## Ends the car. A crash or an empty tank (`revivable`; not the worm) may
@@ -338,6 +356,7 @@ func _phoenix_revives() -> bool:
 	phoenix_used = true
 	hull = max_hull()
 	fuel = max_fuel()
+	stall_time = 0.0
 	hull_changed.emit(hull, max_hull())
 	fuel_changed.emit(fuel, max_fuel())
 	revived.emit()
@@ -347,10 +366,19 @@ func _phoenix_revives() -> bool:
 func _physics_process(delta: float) -> void:
 	if is_dead or terrain == null:
 		return
-	var dir := int(signf(Input.get_axis(&"move_left", &"move_right")))
-	var dig_down := Input.is_action_pressed(&"dig_down")
+	var stalled := is_stalled()
+	_visual.stalled = stalled
+	if stalled:
+		stall_time += delta
+		if stall_time >= STALL_TIME:
+			die("Out of fuel")
+			return
+	else:
+		stall_time = 0.0
+	var dir := 0 if stalled else int(signf(Input.get_axis(&"move_left", &"move_right")))
+	var dig_down := not stalled and Input.is_action_pressed(&"dig_down")
 	var fly_speed := stats.get_value(&"fly_speed")
-	var up := Input.is_action_pressed(&"fly_up") and not dig_down
+	var up := not stalled and Input.is_action_pressed(&"fly_up") and not dig_down
 	_flying = fly_speed > 0.0 and up
 	if dir != 0:
 		facing = dir
@@ -367,6 +395,8 @@ func _physics_process(delta: float) -> void:
 	if digging_down or (dig_down and is_on_floor()):
 		velocity.x = _pull_to_column_center(move_speed)
 	elif _is_digging:
+		velocity.x = 0.0
+	elif stalled:
 		velocity.x = 0.0
 	else:
 		velocity.x = move_toward(velocity.x, dir * move_speed, acceleration * delta)
@@ -392,7 +422,7 @@ func _physics_process(delta: float) -> void:
 	if bore_stacks > 0 and (_flying or _current_cell().x != _bore_column):
 		bore_stacks = 0
 	_track_driving(dir)
-	_saw_floor(delta)
+	_saw_floor(delta, dir)
 	_rotor_saw(delta)
 	_use_fuel(delta, dir)
 	_visual.facing = facing
@@ -411,7 +441,7 @@ func _physics_process(delta: float) -> void:
 	_visual.rotor_saw = stats.get_value(&"rotor_saw") > 0.0
 	_visual.hammer_ready = hammer_ready()
 	terrain.bedrock_health = Terrain.BEDROCK_DRILL_HEALTH if _visual.carbide_tip else 0
-	_visual.driving = is_grounded() and absf(velocity.x) > 20.0
+	_visual.driving = is_grounded() and (absf(velocity.x) > 20.0 or (dir != 0 and _visual.chainsaw))
 	_visual.flying = _flying
 
 
@@ -524,6 +554,7 @@ func _track_driving(dir: int) -> void:
 			run_cells = run_cells + 1 if step == _run_dir else 1
 			_run_dir = step
 			_count_odometer()
+			_wheel_bite()
 		else:
 			run_cells = 0
 		_last_column = column
@@ -603,10 +634,10 @@ func _spend_fuel(amount: float) -> void:
 		Run.remove_item(&"gold")
 		fuel += reserve
 		reserve_burned.emit(reserve)
-	fuel_changed.emit(maxf(fuel, 0.0), max_fuel())
 	if fuel <= 0.0:
 		fuel = 0.0
-		die("Out of fuel")
+		_stop_digging()  # the car stalls (see STALL_TIME)
+	fuel_changed.emit(fuel, max_fuel())
 
 
 func _current_cell() -> Vector2i:
@@ -761,18 +792,29 @@ func buffs() -> Array[Dictionary]:
 	return list
 
 
-## Spiked Wheels: while driving along the floor, every DRILL_TICK the
-## blocks under the wheels take wheel_saw x drill damage (no fuel), so the
-## car cuts into the floor as it goes.
-func _saw_floor(delta: float) -> void:
+## Spiked Wheels: while on the floor with a direction held, every
+## DRILL_TICK the blocks under the wheels take a cut (no fuel), so the car
+## cuts into the floor as it goes. Rolling along, the cuts are free (driving
+## pays its ticks); spinning on the spot, each cut costs a drill hit's tick.
+func _saw_floor(delta: float, dir: int) -> void:
 	var share := stats.get_value(&"wheel_saw")
-	if share <= 0.0 or not is_grounded() or _is_digging or absf(velocity.x) < 20.0:
+	var rolling := absf(velocity.x) >= 20.0
+	if share <= 0.0 or not is_grounded() or _flying or (dir == 0 and not rolling):
 		_saw_timer = 0.0
 		return
 	_saw_timer += delta
 	while _saw_timer >= DRILL_TICK:
 		_saw_timer -= DRILL_TICK
+		if not rolling:
+			drilled.emit()
 		_cut_floor(share)
+
+
+## Spiked Wheels: rolling onto a new cell, the wheels bite its floor (WHEEL_BITE cuts at once).
+func _wheel_bite() -> void:
+	var share := stats.get_value(&"wheel_saw")
+	if share > 0.0 and not _flying:
+		_cut_floor(share * WHEEL_BITE)
 
 
 ## One wheel cut: wheel_cells take share x dig damage (+ wheel_power and
@@ -788,7 +830,7 @@ func _cut_floor(share: float) -> void:
 		if not terrain.is_diggable(cell):
 			continue
 		var block := terrain.get_block(cell)
-		if terrain.damage_block(cell, drill_damage(cell, power) * share, &"drill", Vector2i.DOWN):
+		if terrain.damage_block(cell, drill_damage(cell, power) * share * WHEEL_SAW_MULT, &"drill", Vector2i.DOWN):
 			struck_gold = struck_gold or block == Terrain.Block.GOLD
 	if struck_gold and stats.get_value(&"gold_grinder") > 0.0:
 		grinder_cuts = GRINDER_CUTS

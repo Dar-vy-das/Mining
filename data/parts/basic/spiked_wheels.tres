@@ -6,7 +6,7 @@
 script = ExtResource("1_upgrade")
 id = &"spiked_wheels"
 display_name = "Spiked Wheels"
-description = "Spiked saw-toothed tyres: driving along the floor cuts the blocks under the wheels (dig damage, no fuel). Opens the driving path."
+description = "Spiked saw-toothed tyres: driving cuts the floor under the wheels for 1.5x dig damage (no fuel), every new cell rolled onto takes a 3x bite, and holding a direction spins them on the spot to saw straight down. Opens the driving path."
 order = 14
 color = Color(1, 0.72, 0.15, 1)
 rarity = 2

@@ -24,6 +24,10 @@ func _init() -> void:
 	kind = &"miner"
 
 
+func _junk() -> Array:
+	return [CampJunk.Floor.FLAG, CampJunk.Floor.ROCKET, CampJunk.Floor.WRECK]
+
+
 ## Whether the miner at `cell` is there with a gift.
 func has_gift(cell: Vector2i) -> bool:
 	return is_open(cell)

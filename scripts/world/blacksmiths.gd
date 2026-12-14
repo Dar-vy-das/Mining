@@ -23,6 +23,10 @@ func _init() -> void:
 	kind = &"smith"
 
 
+func _junk() -> Array:
+	return [CampJunk.Floor.FLAME_TOTEM, CampJunk.Floor.SKULL_PILE, CampJunk.Floor.FLAG]
+
+
 func _accent() -> Color:
 	return W.FIRE
 

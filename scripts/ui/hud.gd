@@ -1,8 +1,10 @@
 extends CanvasLayer
-## In-game HUD: depth, money, cargo (inventory / hold size, red when full),
-## hull, fuel, distance to the worm, the worm's tick meter (pips filling with
+## In-game HUD: depth, money, cargo (a hopper filling with what's carried
+## and load / hold, red when full; tap it to see the load), hull, fuel, distance to the worm, the worm's tick meter (pips filling with
 ## the ticks you spend toward its next turn; they flash when it moves) and a
-## shelf of the artifacts found this run (in the order found).
+## shelf of the artifacts found this run (in the order found; tap one to see
+## what it does). Popups (HudPopup) pause the game. An empty tank shows
+## OUT OF FUEL with the seconds left before the run ends.
 ## Wasteland styled, over a dusty, scorched vignette.
 
 const WORM_WARNING_CELLS := 4
@@ -19,7 +21,9 @@ var _worm: Worm
 @onready var _worm_label: Label = %WormLabel
 @onready var _money_label: Label = %MoneyLabel
 @onready var _relics: HFlowContainer = %Relics
-var _cargo_label := Label.new()
+var _cargo := CargoGauge.new()
+var _popup := HudPopup.new()
+var _stall_label := Label.new()
 ## Path-part counters (Player.buffs), under the artifact shelf.
 var _buffs := HFlowContainer.new()
 var _buff_text := ""
@@ -33,7 +37,17 @@ func _ready() -> void:
 	_add_vignette()
 	W.title(_depth_label, 48, W.SAND)
 	W.title(_money_label, 34, Color(0.6, 1, 0.45))
-	_money_label.get_parent().add_child(W.title(_cargo_label, 30, W.SAND))
+	_money_label.get_parent().add_child(_cargo)
+	_cargo.pressed.connect(open_cargo)
+	add_child(_popup)
+	W.title(_stall_label, 54, W.BLOOD.lightened(0.3))
+	_stall_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stall_label.set_anchors_preset(Control.PRESET_CENTER)
+	_stall_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_stall_label.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_stall_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stall_label.visible = false
+	add_child(_stall_label)
 	W.title(_worm_label, 34, W.SAND)
 	for bar: StatBar in [_hull_bar, _fuel_bar]:
 		bar.background_color = Color(W.OIL, 0.8)
@@ -141,10 +155,14 @@ func _process(delta: float) -> void:
 	if _player == null:
 		return
 	_depth_label.text = "%d m" % Run.depth
-	var hold := int(_player.stats.get_value(&"cargo"))
-	var load := _player.cargo_load()
-	_cargo_label.text = "CARGO %d/%d" % [load, hold] if load < hold else "CARGO FULL"
-	_cargo_label.modulate = Color(1, 0.35, 0.25) if load >= hold else Color.WHITE
+	_cargo.hold = int(_player.stats.get_value(&"cargo"))
+	_cargo.carried = _player.cargo_load()
+	_cargo.items = Run.inventory
+	_stall_label.visible = _player.is_stalled() and not _player.is_dead
+	if _stall_label.visible:
+		var left := ceili(Player.STALL_TIME - _player.stall_time)
+		_stall_label.text = "OUT OF FUEL\nENGINE DEAD... %d" % left
+		_stall_label.modulate.a = 0.6 + 0.4 * sin(Time.get_ticks_msec() / 150.0)
 	var gap := _worm.gap_to(_worm_target())
 	_worm_label.text = "WORM\n%d m" % gap
 	_tick_flash = maxf(0.0, _tick_flash - delta * 3.0)
@@ -214,10 +232,30 @@ func relic_count() -> int:
 	return _relics.get_child_count()
 
 
+## Opens the cargo card (HudPopup.show_cargo).
+func open_cargo() -> void:
+	_popup.show_cargo(_player)
+
+
+## Opens the card of the artifact at `index` on the shelf.
+func open_relic(index: int) -> void:
+	if index >= 0 and index < _relics.get_child_count():
+		_popup.show_relic((_relics.get_child(index) as ArtifactIcon).data)
+
+
+func popup() -> HudPopup:
+	return _popup
+
+
 func _add_relic(data: ArtifactData) -> void:
 	var icon := ArtifactIcon.new(data, 52.0)
 	icon.aura = false
 	icon.framed = true
+	icon.mouse_filter = Control.MOUSE_FILTER_STOP
+	icon.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	icon.gui_input.connect(func(event: InputEvent) -> void:
+		if (event is InputEventMouseButton and event.pressed) or (event is InputEventScreenTouch and event.pressed):
+			_popup.show_relic(icon.data))
 	_relics.add_child(icon)
 	# Pop in.
 	icon.pivot_offset = icon.custom_minimum_size / 2.0

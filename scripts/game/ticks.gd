@@ -9,8 +9,8 @@ extends RefCounted
 ## - DRILL_HIT for every drill hit (harder rock needs more hits, so it costs
 ##   more ticks; drill power saves ticks).
 ## Digging takes most of the ticks: a dirt row (3 hits + the 1-row drop) is
-## ~0.7 worm turns, stone (9 hits) ~1.3, granite (16) ~2.0; driving or
-## flying one cell 0.4, a 10-row fall 2.2.
+## 1 worm turn, stone (9 hits) ~1.9, granite (16) ~2.9; driving or flying
+## one cell ~0.6, a 10-row fall ~3.1.
 
 const MOVE := 4
 ## Every row of a fall after the first.

@@ -17,8 +17,9 @@ const HEAD_RADIUS := 2  # cells from the head's centre to its edge
 ## turn is a vertical one: 1 row along y and nothing along x.
 const X_STEP := 2
 const Y_EVERY := 2
-## Ticks spent by the player per worm turn.
-const TICKS_PER_TURN := 10
+## Ticks spent by the player per worm turn (7: about the pace it had when
+## a move cost 8 ticks and a turn 10, with digging still the dearest).
+const TICKS_PER_TURN := 7
 ## Body segments (past head cells) drawn behind the head.
 const BODY_LENGTH := 14
 ## How fast the drawn worm slides along its path, in cells per second.

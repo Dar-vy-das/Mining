@@ -27,6 +27,10 @@ func _init() -> void:
 	kind = &"station"
 
 
+func _junk() -> Array:
+	return [CampJunk.Floor.WRECK, CampJunk.Floor.FLAME_TOTEM, CampJunk.Floor.SPEAKERS]
+
+
 func _accent() -> Color:
 	return W.FIRE
 

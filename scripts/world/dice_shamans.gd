@@ -22,6 +22,10 @@ func _init() -> void:
 	kind = &"shaman"
 
 
+func _junk() -> Array:
+	return [CampJunk.Floor.SKULL_PILE, CampJunk.Floor.FLAG, CampJunk.Floor.TVS]
+
+
 func _accent() -> Color:
 	return MAGIC
 

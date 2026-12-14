@@ -21,6 +21,10 @@ func _init() -> void:
 	kind = &"gambler"
 
 
+func _junk() -> Array:
+	return [CampJunk.Floor.SPEAKERS, CampJunk.Floor.TVS, CampJunk.Floor.ROCKET]
+
+
 func _accent() -> Color:
 	return VISOR
 

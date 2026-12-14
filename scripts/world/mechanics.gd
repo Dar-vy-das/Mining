@@ -22,6 +22,10 @@ func _init() -> void:
 	kind = &"repair"
 
 
+func _junk() -> Array:
+	return [CampJunk.Floor.WRECK, CampJunk.Floor.TVS, CampJunk.Floor.FLAME_TOTEM]
+
+
 func _accent() -> Color:
 	return W.NEON_CYAN
 

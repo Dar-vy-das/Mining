@@ -325,7 +325,7 @@ func _check_camps(cell: Vector2i) -> void:
 			&"wheel":
 				_open_wheel(npc.y + 1, hash([Run.seed, npc, &"wheel", camps.uses(npc)]))
 			&"gambler":
-				_gambler_screen.open(Run.money, hash([Run.seed, npc, &"gambler", camps.uses(npc)]), _player.stats.get_value(&"gambler_xray") > 0.0)
+				_gambler_screen.open(Run.money, npc.y + 1, hash([Run.seed, npc, &"gambler", camps.uses(npc)]), _player.stats.get_value(&"gambler_xray") > 0.0)
 			&"station":
 				_station_screen.open(_player, npc.y + 1, hash([Run.seed, npc]))
 			&"repair":
@@ -591,6 +591,7 @@ func _readable(color: Color) -> Color:
 
 func _on_run_ended(reason: String) -> void:
 	Dev.print_line("Run ended at %d m: %s" % [Run.max_depth, reason])
+	_hud.popup().close()
 	_artifact_screen.close()
 	_shop.close()
 	_miner_screen.close()
@@ -681,7 +682,7 @@ func _add_cheats() -> void:
 	Dev.add_cheat(self, "Gambler", func() -> void:
 		_npc_visit[&"gambler"] = Terrain.NO_CELL
 		Dev.close()
-		_gambler_screen.open(Run.money, randi()))
+		_gambler_screen.open(Run.money, Run.depth, randi()))
 	Dev.add_cheat(self, "Teleport down 10 m", func() -> void: _teleport_down(10))
 	Dev.add_cheat(self, "Teleport down 50 m", func() -> void: _teleport_down(50))
 	Dev.add_cheat(self, "Die", func() -> void: _player.die("Self-destruct (cheat)", false))

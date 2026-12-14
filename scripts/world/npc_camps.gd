@@ -101,6 +101,7 @@ func _draw() -> void:
 				CampFx.glow(self, at + Vector2(0, -40), _accent(), t)
 				CampFx.motes(self, at + Vector2(0, -40), _accent(), t)
 				var cave := _terrain.npc_cave(chunk, kind)
+				CampFx.roof_junk(self, npc, cave, to_local(_terrain.cell_center(npc)), t, _accent())
 				_draw_camp(npc, cave)
 				_draw_flair(npc, at, _roof_y(npc, cave), t)
 				if is_open(npc):
@@ -142,8 +143,17 @@ func _shown() -> bool:
 	return true
 
 
-## The camp's prop list shuffled for this camp (`first` always nearest the NPC).
+## Shared floor junk this kind of camp mixes in with its own props
+## (CampJunk.Floor values).
+func _junk() -> Array:
+	return []
+
+
+## The camp's prop list with its junk mixed in (as -1 - CampJunk.Floor
+## value), shuffled for this camp (`first` always nearest the NPC).
 func _props_for(npc: Vector2i, props: Array, first := -1) -> Array:
+	for j: int in _junk():
+		props.append(-1 - j)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(npc)
 	for i in range(props.size() - 1, 0, -1):
@@ -158,7 +168,8 @@ func _props_for(npc: Vector2i, props: Array, first := -1) -> Array:
 
 
 ## Calls draw_prop(prop, base, height, t) for every cave column but the NPC's,
-## nearest first, cycling through `props`.
+## nearest first, cycling through `props` (shared junk, below 0, is drawn by
+## CampJunk).
 func _draw_props(npc: Vector2i, cave: Array[Vector2i], props: Array, t: float, draw_prop: Callable) -> void:
 	var b := float(Terrain.BLOCK_SIZE)
 	var center := to_local(_terrain.cell_center(npc))
@@ -170,5 +181,10 @@ func _draw_props(npc: Vector2i, cave: Array[Vector2i], props: Array, t: float, d
 		if x == npc.x:
 			continue
 		var height := cave.filter(func(c: Vector2i) -> bool: return c.x == x).size()
-		draw_prop.call(props[k % props.size()], Vector2(center.x + (x - npc.x) * b, floor_y), height, t + k * 1.3)
+		var prop: int = props[k % props.size()]
+		var base := Vector2(center.x + (x - npc.x) * b, floor_y)
+		if prop < 0:
+			CampJunk.ground(self, -1 - prop, base, height, t + k * 1.3, _accent())
+		else:
+			draw_prop.call(prop, base, height, t + k * 1.3)
 		k += 1

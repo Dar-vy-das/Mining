@@ -45,11 +45,13 @@ enum Block {
 }
 
 const BLOCK_SIZE := 80
-## Looks per block type (subtle: tint, speckles, a pebble / root / crack /
-## vein detail, mirrored ore and gems), so the ground doesn't tile visibly.
-const TILE_VARIANTS := 4
+## Looks per block type (tint, speckles, a pebble / root / crack / vein /
+## junk / fossil detail; ores and gems in their own layouts: scattered,
+## a vein, one big chunk, a seam, spires, a geode...), so the ground doesn't
+## tile visibly.
+const TILE_VARIANTS := 8
 ## The blocks that fill most of the ground get more looks.
-const COMMON_TILE_VARIANTS := 8
+const COMMON_TILE_VARIANTS := 12
 const COMMON_TILES: Array[int] = [Block.DIRT, Block.CLAY, Block.STONE, Block.GRANITE, Block.BASALT]
 ## "No cell" marker (e.g. a chunk without an artifact).
 const NO_CELL := Vector2i(1 << 30, 1 << 30)
@@ -101,9 +103,9 @@ const WHEEL_CHANCE := 0.14
 const WHEEL_MIN_ROW := 15
 const GAMBLER_CHANCE := 0.12
 const GAMBLER_MIN_ROW := 25
-## Gas stations (the only fuel): common, from near the top.
+## Gas stations (the only fuel): common, but none above the first shop.
 const STATION_CHANCE := 0.2
-const STATION_MIN_ROW := 8
+const STATION_MIN_ROW := 33  # SHOP_FIRST_ROW + SHOP_ROW + 1
 ## Repair shops (a mechanic patches the hull for cash), once you can get hurt.
 const REPAIR_CHANCE := 0.08
 const REPAIR_MIN_ROW := 15
@@ -1024,7 +1026,8 @@ func _draw_tile(image: Image, block: int, variant: int, rng: RandomNumberGenerat
 	if block == Block.GRASS:
 		base = BLOCK_DATA[Block.DIRT].color
 	base = [base, base.lightened(0.04), base.darkened(0.05), base.lightened(0.02),
-			base.lightened(0.06), base.darkened(0.03), base.lightened(0.01), base.darkened(0.07)][variant]
+			base.lightened(0.06), base.darkened(0.03), base.lightened(0.01), base.darkened(0.07),
+			base.darkened(0.02), base.lightened(0.05), base.darkened(0.06), base.lightened(0.03)][variant]
 	fill.call(0, 0, BLOCK_SIZE, BLOCK_SIZE, base.darkened(0.35))
 	fill.call(3, 3, BLOCK_SIZE - 6, BLOCK_SIZE - 6, base)
 	for i in 14:
@@ -1089,23 +1092,110 @@ func _draw_tile(image: Image, block: int, variant: int, rng: RandomNumberGenerat
 					fill.call(12 + k * 7, 26 + (k % 2) * 2, 7, 3, base.lightened(0.2))
 				for k in 5:
 					fill.call(40 + k * 2, 14 + k * 5, 3, 4, base.darkened(0.45))
+			8 when not rock:  # a green glass bottle, neck up
+				fill.call(18, 30, 14, 26, Color(0.12, 0.3, 0.14))
+				fill.call(20, 32, 10, 22, Color(0.25, 0.55, 0.3))
+				fill.call(22, 22, 6, 9, Color(0.25, 0.55, 0.3))
+				fill.call(21, 20, 8, 3, Color(0.45, 0.3, 0.15))
+				fill.call(22, 34, 3, 14, Color(0.6, 0.85, 0.6))
+			9 when not rock:  # spent brass shell casings
+				for q: Vector2i in [Vector2i(44, 20), Vector2i(54, 26), Vector2i(48, 34)]:
+					fill.call(q.x, q.y, 6, 14, Color(0.5, 0.38, 0.1))
+					fill.call(q.x + 1, q.y + 1, 4, 12, Color(0.85, 0.65, 0.2))
+					fill.call(q.x + 1, q.y + 12, 4, 2, Color(0.55, 0.4, 0.12))
+			10 when not rock:  # a rusty cog
+				for k in 8:
+					var a := TAU * k / 8.0
+					fill.call(52 + roundi(cos(a) * 11.0) - 2, 52 + roundi(sin(a) * 11.0) - 2, 5, 5, Color(0.45, 0.2, 0.08))
+				fill.call(44, 44, 16, 16, Color(0.55, 0.26, 0.1))
+				fill.call(48, 48, 8, 8, base.darkened(0.35))
+			11 when not rock:  # a snail-shell fossil
+				fill.call(16, 16, 18, 18, base.lightened(0.18))
+				fill.call(19, 19, 12, 12, base.darkened(0.15))
+				fill.call(22, 22, 8, 8, base.lightened(0.18))
+				fill.call(24, 24, 3, 3, base.darkened(0.25))
+			8:  # an ammonite fossil: a ridged spiral
+				for k in 10:
+					var a := k * 0.9
+					var r := 3.0 + k * 1.4
+					fill.call(48 + roundi(cos(a) * r) - 2, 46 + roundi(sin(a) * r) - 2, 5, 5, base.lightened(0.25 - k * 0.01))
+				fill.call(47, 45, 3, 3, base.darkened(0.3))
+			9:  # glittering quartz flecks
+				for q: Vector2i in [Vector2i(14, 20), Vector2i(30, 52), Vector2i(58, 18), Vector2i(62, 60), Vector2i(40, 34), Vector2i(20, 64)]:
+					fill.call(q.x, q.y, 3, 3, Color(0.92, 0.92, 0.95))
+					fill.call(q.x + 1, q.y - 2, 1, 7, Color(1, 1, 1, 0.8))
+			10:  # a wide split, the dark gap with a lit edge
+				for k in 10:
+					fill.call(4 + k * 7, 66 - k * 6, 8, 5, base.darkened(0.55))
+					fill.call(4 + k * 7, 64 - k * 6, 8, 2, base.lightened(0.18))
+			11:  # a bolted scrap plate rusting in the rock
+				fill.call(36, 14, 32, 22, Color(0.35, 0.16, 0.07))
+				fill.call(38, 16, 28, 18, Color(0.52, 0.25, 0.1))
+				for q: Vector2i in [Vector2i(40, 18), Vector2i(61, 18), Vector2i(40, 29), Vector2i(61, 29)]:
+					fill.call(q.x, q.y, 3, 3, Color(0.7, 0.7, 0.72))
 	if data.has("gem"):
 		var gem: Color = data.gem
-		var spots: Array = [[28, 30, 14, 9], [52, 50, 11, 7], [30, 60, 7, 0]] if variant < 2 else [[50, 26, 12, 8], [24, 46, 13, 8], [54, 62, 6, 0]]
-		for spot: Array in spots:
-			if spot[3] > 0:
-				diamond.call(spot[0], spot[1], spot[2], gem.darkened(0.3))
-				diamond.call(spot[0], spot[1], spot[3], gem)
-			else:
-				diamond.call(spot[0], spot[1], spot[2], gem)
-		fill.call(spots[0][0] - 4, spots[0][1] - 5, 3, 3, Color.WHITE)
+		gem = [gem, gem, gem.lightened(0.08), gem.darkened(0.06), gem, gem.lightened(0.05), gem.darkened(0.04), gem][variant % 8]
+		# A crystal spire: a tall shard from `x, y` (its foot), `h` tall,
+		# `w` half-wide, tapering to a point, with a light face.
+		var shard := func(x: int, y: int, h: int, w: int) -> void:
+			for dy in h:
+				var half := w if dy < h * 0.6 else roundi(w * (h - dy) / (h * 0.4))
+				fill.call(x - half - 1, y - dy, half * 2 + 3, 1, gem.darkened(0.45))
+				fill.call(x - half, y - dy, half * 2 + 1, 1, gem if dy % 9 != 4 else gem.lightened(0.15))
+				fill.call(x - half, y - dy, maxi(1, half), 1, gem.lightened(0.25))
+		match variant:
+			4:  # spires growing from the bottom left
+				shard.call(18, 70, 40, 6)
+				shard.call(32, 72, 30, 5)
+				shard.call(8, 66, 22, 4)
+				fill.call(16, 34, 2, 4, Color.WHITE)
+			5:  # one big gem
+				diamond.call(40, 40, 22, gem.darkened(0.4))
+				diamond.call(40, 40, 18, gem)
+				diamond.call(36, 34, 8, gem.lightened(0.3))
+				fill.call(32, 30, 4, 4, Color.WHITE)
+			6:  # a geode: a dark hollow lined with gems
+				diamond.call(40, 42, 24, base.darkened(0.5))
+				diamond.call(40, 42, 17, Color(0.08, 0.06, 0.06))
+				for k in 8:
+					var a := TAU * k / 8.0
+					diamond.call(40 + roundi(cos(a) * 13.0), 42 + roundi(sin(a) * 13.0), 5, gem)
+				fill.call(37, 39, 6, 6, gem.lightened(0.3))
+			7:  # a spray of tiny sparkles round a small spire
+				shard.call(54, 64, 26, 4)
+				for q: Vector2i in [Vector2i(16, 18), Vector2i(26, 44), Vector2i(14, 62), Vector2i(40, 22), Vector2i(64, 20), Vector2i(36, 58)]:
+					diamond.call(q.x, q.y, 4, gem)
+					fill.call(q.x, q.y - 1, 1, 1, Color.WHITE)
+			_:
+				var spots: Array = [[28, 30, 14, 9], [52, 50, 11, 7], [30, 60, 7, 0]] if variant < 2 else [[50, 26, 12, 8], [24, 46, 13, 8], [54, 62, 6, 0]]
+				for spot: Array in spots:
+					if spot[3] > 0:
+						diamond.call(spot[0], spot[1], spot[2], gem.darkened(0.3))
+						diamond.call(spot[0], spot[1], spot[3], gem)
+					else:
+						diamond.call(spot[0], spot[1], spot[2], gem)
+				fill.call(spots[0][0] - 4, spots[0][1] - 5, 3, 3, Color.WHITE)
 	if data.has("ore"):
 		var ore: Color = data.ore
+		ore = [ore, ore, ore.lightened(0.06), ore.darkened(0.06), ore, ore.lightened(0.04), ore.darkened(0.04), ore][variant % 8]
 		var nuggets: Array[Rect2i] = [Rect2i(14, 14, 16, 12), Rect2i(46, 18, 14, 14), Rect2i(22, 44, 18, 14),
 				Rect2i(52, 50, 12, 12), Rect2i(34, 30, 10, 8)]
-		if variant >= 2:
-			nuggets = [Rect2i(40, 12, 14, 12), Rect2i(12, 30, 16, 14), Rect2i(44, 40, 18, 14),
-					Rect2i(20, 56, 12, 10), Rect2i(54, 24, 10, 8)]
+		match variant:
+			2, 3:  # scattered the other way
+				nuggets = [Rect2i(40, 12, 14, 12), Rect2i(12, 30, 16, 14), Rect2i(44, 40, 18, 14),
+						Rect2i(20, 56, 12, 10), Rect2i(54, 24, 10, 8)]
+			4:  # a diagonal vein of nuggets
+				nuggets = [Rect2i(8, 56, 12, 10), Rect2i(20, 46, 14, 10), Rect2i(32, 36, 14, 12),
+						Rect2i(46, 26, 12, 10), Rect2i(58, 14, 12, 10), Rect2i(26, 60, 6, 5), Rect2i(54, 40, 6, 5)]
+			5:  # one big chunk and a few specks
+				nuggets = [Rect2i(24, 24, 30, 26), Rect2i(12, 60, 7, 6), Rect2i(58, 14, 7, 6), Rect2i(60, 58, 8, 7)]
+			6:  # a flat seam across the block
+				nuggets = [Rect2i(6, 34, 18, 8), Rect2i(26, 36, 14, 9), Rect2i(42, 32, 16, 9), Rect2i(60, 35, 14, 8),
+						Rect2i(30, 14, 8, 6), Rect2i(48, 60, 8, 6)]
+			7:  # a ring of nuggets round a bare middle
+				nuggets = [Rect2i(30, 10, 14, 10), Rect2i(54, 24, 12, 12), Rect2i(52, 52, 14, 12),
+						Rect2i(24, 58, 14, 10), Rect2i(10, 30, 12, 14)]
 		for n in nuggets:
 			fill.call(n.position.x - 2, n.position.y - 2, n.size.x + 4, n.size.y + 4, ore.darkened(0.45))
 			fill.call(n.position.x, n.position.y, n.size.x, n.size.y, ore)

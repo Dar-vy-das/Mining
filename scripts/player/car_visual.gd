@@ -36,6 +36,7 @@ var trailer := false  # Scrap Trailer: a towed cart behind
 var battering_ram := false  # Battering Ram: a spiked ram plate on the nose
 var hammer_ready := false  # Rebound Hammer: the next hit is the strong one (the tip glows)
 var driving := false   # rolling along the floor
+var stalled := false   # out of fuel: everything stands still, no fire or smoke
 var _wheel_turn := 0.0
 var flying := false
 var _rotor_angle := 0.0
@@ -45,6 +46,10 @@ var _time := 0.0
 
 
 func _process(delta: float) -> void:
+	if stalled:
+		position = Vector2.ZERO
+		queue_redraw()  # time stands still: the same frozen frame, no fire
+		return
 	_time += delta
 	if driving or drilling:
 		_wheel_turn = fmod(_wheel_turn + delta * (14.0 if chainsaw and driving else 4.0) * facing, TAU)
@@ -75,9 +80,12 @@ func _draw() -> void:
 		_draw_trailer()
 	# Exhaust stacks behind the cab, spitting fire (more while drilling) and
 	# black smoke, with a big backfire every BACKFIRE_EVERY seconds.
-	var backfire := maxf(0.0, 1.0 - fposmod(_time, BACKFIRE_EVERY) * 5.0)
+	var backfire := 0.0 if stalled else maxf(0.0, 1.0 - fposmod(_time, BACKFIRE_EVERY) * 5.0)
 	for i in 2:
 		var x := -26.0 + i * 7.0
+		if stalled:
+			draw_rect(Rect2(_p(x + 2.5, 0).x - 2.5, -40, 5, 22), W.CHROME.darkened(0.4))
+			continue
 		for k in 4:
 			var life := fposmod(_time * 1.3 + k * 0.25 + i * 0.12, 1.0)
 			var puff := _p(x + 2.5 - life * 26.0, -44.0 - life * 34.0)
@@ -88,7 +96,7 @@ func _draw() -> void:
 	if backfire > 0.6:
 		draw_circle(_p(-22, -62), 10.0 * backfire, Color(1.0, 0.85, 0.4, 0.5 * backfire))
 	# Dust kicked up behind the wheels while driving.
-	if driving and not flying:
+	if driving and not flying and not stalled:
 		for k in 6:
 			var life := fposmod(_time * 2.2 + k / 6.0, 1.0)
 			var puff := _p(-30.0 - life * 40.0, 24.0 - life * 18.0 + sin(k * 2.1) * 4.0)

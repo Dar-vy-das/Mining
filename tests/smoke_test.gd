@@ -354,6 +354,17 @@ func _ready() -> void:
 	artifact_screen.claim()
 	await _frames(2)
 	_check(not get_tree().paused and not artifact_screen.is_open(), "claiming closes the reveal and resumes")
+	# HUD cards: tap a relic or the cargo hopper for a card (game paused).
+	var popup: HudPopup = hud.popup()
+	hud.open_relic(0)
+	var relic_card: bool = popup.is_open() and get_tree().paused
+	popup.close()
+	Run.add_item(&"copper", 3)
+	hud.open_cargo()
+	var cargo_card: bool = popup.is_open() and get_tree().paused
+	popup.close()
+	Run.take_inventory()
+	_check(relic_card and cargo_card and not popup.is_open() and not get_tree().paused, "tapping a relic or the cargo opens its card (paused); closing resumes")
 	for i in 2:
 		terrain.set_block(probe, Terrain.Block.ARTIFACT)
 		terrain.remove_block(probe, &"skill")
@@ -734,6 +745,15 @@ func _ready() -> void:
 	_check(not player.is_dead and is_equal_approx(player.fuel, Artifacts.RESERVE_FUEL - 0.5) and Run.inventory.get(&"gold", 0) == 4,
 			"Gold Reserve: an empty tank burns a cargo gold for %d fuel instead of ending the run" % roundi(Artifacts.RESERVE_FUEL))
 	Run.take_inventory()
+	# An empty tank stalls the car (no explosion); fuel brings it back.
+	player.fuel = 0.5
+	player._spend_fuel(1.0)
+	await _frames(5)
+	var stalled_alive := player.is_stalled() and not player.is_dead and not Run.is_over and player.stall_time > 0.0
+	player.add_fuel(10.0)
+	await _frames(2)
+	_check(stalled_alive and not player.is_stalled() and player.stall_time == 0.0 and Player.STALL_TIME == 5.0,
+			"an empty tank stalls the car (no death yet: the run ends after 5 s stalled); fuel brings it back")
 	# Alchemist's Carburetor: a gold nugget for every 50 fuel burned.
 	var alchemy := [0]
 	player.carburetor_gold.connect(func(_at: Vector2) -> void: alchemy[0] += 1)
@@ -780,10 +800,10 @@ func _ready() -> void:
 	_check(rigged_ok, "Rigged Wheel: the wheel lands on its jackpot")
 	# X-Ray Goggles: the gambler's nugget shows through the cans.
 	var gambler_screen_x: GamblerScreen = game.get_node("GamblerScreen")
-	gambler_screen_x.open(100, 5, true)
+	gambler_screen_x.open(100, 30, 5, true)
 	var xray_on := gambler_screen_x._xray
 	gambler_screen_x.close()
-	gambler_screen_x.open(100, 5, false)
+	gambler_screen_x.open(100, 30, 5, false)
 	var xray_off := gambler_screen_x._xray
 	gambler_screen_x.close()
 	get_tree().paused = false
@@ -1001,8 +1021,10 @@ func _ready() -> void:
 	player.global_position = terrain.cell_center(gambler)
 	player.velocity = Vector2.ZERO
 	await _frames(30)
-	_check(gambler_screen.is_open() and get_tree().paused and gambler_screen.stake_for(1) == 250 and gambler_screen.stake_for(3) == 1000,
-			"landing at the gambler opens his game: stakes 10/25/50% or all in")
+	var gambler_offer := GamblerScreen.stake_at(gambler.y + 1)
+	_check(gambler_screen.is_open() and get_tree().paused and gambler_screen.offer() == gambler_offer and gambler_screen.can_bet()
+			and GamblerScreen.stake_at(25) == 70 and GamblerScreen.stake_at(100) == 220 and GamblerScreen.stake_at(300) == 620,
+			"landing at the gambler opens his game: one flat stake by depth ($%d here; $70 at 25 m, $220 at 100 m, $620 at 300 m)" % gambler_offer)
 	await get_tree().create_timer(GamblerScreen.INPUT_DELAY + 0.1, true).timeout
 	gambler_screen.leave()
 	await _frames(10)
@@ -1013,11 +1035,11 @@ func _ready() -> void:
 	await _frames(30)
 	_check(walked and not gamblers.is_gone(gambler) and gambler_screen.is_open(), "walking away without a bet keeps him there (opens again on coming back)")
 	await get_tree().create_timer(GamblerScreen.INPUT_DELAY + 0.1, true).timeout
-	gambler_screen.bet(1, true)
+	gambler_screen.bet(true)
 	gambler_screen.pick(gambler_screen.prize_slot())
 	gambler_screen.leave()
 	await _frames(5)
-	_check(Run.money == 1000 + 250 * (GamblerScreen.PAYOUT - 1) and gamblers.is_used(gambler), "finding the nugget pays the stake x%d ($250 -> $%d)" % [GamblerScreen.PAYOUT, Run.money])
+	_check(Run.money == 1000 + gambler_offer * (GamblerScreen.PAYOUT - 1) and gamblers.is_used(gambler), "finding the nugget pays the stake x%d ($%d -> $%d)" % [GamblerScreen.PAYOUT, gambler_offer, Run.money])
 	player.global_position = terrain.cell_center(gambler_aside)
 	await _frames(20)
 	_check(gamblers.is_gone(gambler), "after one game he's gone when you step out")
@@ -1027,14 +1049,25 @@ func _ready() -> void:
 	await _frames(30)
 	await get_tree().create_timer(GamblerScreen.INPUT_DELAY + 0.1, true).timeout
 	var cash_in := Run.money
+	var second_offer := gambler_screen.offer()
 	var second_level := gambler_screen.level()
-	gambler_screen.bet(3)
+	gambler_screen.bet()
 	await get_tree().create_timer(GamblerScreen.shuffle_time(second_level) + 0.3, true).timeout
 	var shuffled := gambler_screen.phase == GamblerScreen.Phase.PICK
 	gambler_screen.pick((gambler_screen.prize_slot() + 1) % 3)
 	gambler_screen.leave()
 	await _frames(5)
-	_check(shuffled and Run.money == 0 and cash_in > 0, "he shows the nugget and shuffles; a wrong can loses the stake (all in: $%d -> $0)" % cash_in)
+	_check(shuffled and Run.money == cash_in - second_offer and second_offer > 0, "he shows the nugget and shuffles; a wrong can loses the stake ($%d -> $%d)" % [cash_in, Run.money])
+	var broke_screen_money := Run.money
+	gambler_screen.open(GamblerScreen.stake_at(60) - 1, 60, 1)
+	await get_tree().create_timer(GamblerScreen.INPUT_DELAY + 0.1, true).timeout
+	var too_poor := not gambler_screen.can_bet()
+	gambler_screen.bet(true)
+	var no_game := gambler_screen.phase == GamblerScreen.Phase.STAKE
+	gambler_screen.leave()
+	get_tree().paused = false
+	await _frames(2)
+	_check(too_poor and no_game and Run.money == broke_screen_money, "short of his stake, there's no game")
 	var levels_ok := second_level == 1 and gambler_screen.level() == 2
 	for i in range(1, GamblerScreen.LEVELS.size()):
 		levels_ok = levels_ok and GamblerScreen.LEVELS[i].swaps > GamblerScreen.LEVELS[i - 1].swaps \
@@ -1738,6 +1771,26 @@ func _ready() -> void:
 	await _frames(12)
 	Input.action_release(&"move_right")
 	_check(plain_wheels and floor_cut.call(), "Spiked Wheels: driving cuts the blocks under the wheels (plain wheels don't)")
+	# Spinning on the spot: a direction held, the car not moving, still cuts (a drill hit's tick each).
+	reset_floor.call()
+	await _frames(3)
+	var spins := [0]
+	var count_spin := func() -> void: spins[0] += 1
+	player.drilled.connect(count_spin)
+	player.velocity = Vector2.ZERO
+	var spin_cell: Vector2i = player.wheel_cells()[0]
+	var spin_grounded := player.is_grounded()
+	player._saw_floor(Player.DRILL_TICK * 2.0 + 0.001, 1)
+	player.drilled.disconnect(count_spin)
+	_check(spin_grounded and spins[0] == 2 and (terrain.damage_at(spin_cell) > 0.0 or not terrain.has_block(spin_cell)),
+			"Spiked Wheels: holding a direction without moving spins the wheels on the spot, sawing the floor (1 tick a cut)")
+	reset_floor.call()
+	player._wheel_bite()
+	var bitten := terrain.damage_at(spin_cell)
+	reset_floor.call()
+	player._cut_floor(player.stats.get_value(&"wheel_saw"))
+	_check(is_equal_approx(bitten, terrain.damage_at(spin_cell) * Player.WHEEL_BITE), "Spiked Wheels: rolling onto a new cell bites its floor for %dx a cut" % roundi(Player.WHEEL_BITE))
+	reset_floor.call()
 	player.stats.remove_source(&"upgrade_spiked_wheels")
 	Input.action_press(&"move_left")
 	await _frames(12)

@@ -25,6 +25,10 @@ func _init() -> void:
 	kind = &"wheel"
 
 
+func _junk() -> Array:
+	return [CampJunk.Floor.SPEAKERS, CampJunk.Floor.ROCKET, CampJunk.Floor.FLAG]
+
+
 func _accent() -> Color:
 	return W.HAZARD
 

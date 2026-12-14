@@ -178,3 +178,21 @@ static func canary(item: CanvasItem, at: Vector2, t: float) -> void:
 	item.draw_line(p + Vector2(6 * facing, -2), p + Vector2(10 * facing, -2), W.FIRE, 2.0)
 	item.draw_circle(p + Vector2(5 * facing, -4), 0.9, Color.BLACK)
 	item.draw_line(p + Vector2(0, -1), p + Vector2(-1 * facing, -3 - flap), Color(0.95, 0.75, 0.15), 3.0)
+
+
+## Roof junk (CampJunk.roof) hanging over the cave columns of a camp whose
+## NPC stands at `npc` (`center`: his cell's local centre): one in most
+## columns at least 2 tall, picked per column.
+static func roof_junk(item: CanvasItem, npc: Vector2i, cave: Array[Vector2i], center: Vector2, t: float, accent: Color) -> void:
+	var b := float(Terrain.BLOCK_SIZE)
+	var tops := {}
+	for c in cave:
+		tops[c.x] = mini(tops.get(c.x, c.y), c.y)
+	for x: int in tops:
+		if x == npc.x or npc.y - tops[x] < 1:
+			continue
+		var roll := hash([npc, x, &"roof"])
+		if roll % 10 < 3:
+			continue
+		var top := Vector2(center.x + (x - npc.x) * b, center.y + (tops[x] - npc.y) * b - b / 2.0)
+		CampJunk.roof(item, (roll >> 4) % CampJunk.Roof.size(), top, t + x * 0.7, accent)

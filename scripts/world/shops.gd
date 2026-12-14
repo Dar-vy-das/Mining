@@ -5,7 +5,9 @@ extends Node2D
 ## under a flickering neon CRAZY SHOP sign hung from the cave roof. The rest
 ## of his small cave is his junkyard: a burning oil barrel, crates of parts,
 ## a spiked tyre, a skull on a pole, a gear swinging from the roof, a scrap
-## heap (Terrain.shop_cave; each shop picks its own props). Placeholder art
+## heap, and shared junk (CampJunk: a burning wreck, flickering TVs, a
+## rocket, a skull flag, a speaker stack), with more hanging from the roof
+## (Terrain.shop_cave; each shop picks its own props). Placeholder art
 ## drawn in code. A seller the worm eats (Terrain.shop_destroyed) goes in a
 ## burst of debris; one whose floor is dug out runs off in a puff of smoke
 ## (Terrain.shop_closed). Visiting doesn't end a shop: it opens every time.
@@ -68,8 +70,10 @@ func _draw() -> void:
 			_draw_shop(rect)
 
 
-## Props a shop can have, one per cave column besides the seller's.
+## Props a shop can have, one per cave column besides the seller's; shared
+## junk (CampJunk.Floor) mixes in too.
 enum Prop { BARREL, CRATES, TIRE, SKULL_POLE, GEAR, SCRAP_HEAP }
+const JUNK: Array[int] = [CampJunk.Floor.WRECK, CampJunk.Floor.TVS, CampJunk.Floor.ROCKET, CampJunk.Floor.FLAG, CampJunk.Floor.SPEAKERS]
 
 
 func _draw_shop(rect: Rect2i) -> void:
@@ -82,8 +86,11 @@ func _draw_shop(rect: Rect2i) -> void:
 	var columns := Terrain.cave_columns(cave)
 	CampFx.glow(self, Vector2(center.x, floor_y - 40), W.NEON, t, 110.0)
 	CampFx.motes(self, Vector2(center.x, floor_y - 40), W.BLAZE, t)
+	CampFx.roof_junk(self, anchor, cave, center, t, W.NEON)
 	# Props: shuffled per shop, one per column (the seller's column has none).
 	var props: Array = Prop.values()
+	for j in JUNK:
+		props.append(-1 - j)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(anchor)
 	for i in range(props.size() - 1, 0, -1):
@@ -97,7 +104,11 @@ func _draw_shop(rect: Rect2i) -> void:
 			continue
 		var height := cave.filter(func(c: Vector2i) -> bool: return c.x == x).size()
 		var base := Vector2(center.x + (x - anchor.x) * b, floor_y)
-		_draw_prop(props[k % props.size()], base, height, t + k)
+		var prop: int = props[k % props.size()]
+		if prop < 0:
+			CampJunk.ground(self, -1 - prop, base, height, t + k, W.NEON)
+		else:
+			_draw_prop(prop, base, height, t + k)
 		k += 1
 	# Neon sign hung from the roof above the seller.
 	var roof := floor_y - 3.0 * b
