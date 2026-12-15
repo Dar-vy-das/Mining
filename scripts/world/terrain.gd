@@ -86,9 +86,9 @@ const EYE_CHANCE := 0.1
 ## Two eyes, or two NPCs of the same kind, never stand closer than this many
 ## cells (the one in the losing chunk isn't placed, see _features_of).
 const FEATURE_MIN_GAP := 16.0
-## Kinds spaced as one (a lucky wheel, a gambler and a vault rat never stand close
+## Kinds spaced as one (lucky wheels, gamblers, grab rats and safecrackers never stand close
 ## together either); any other kind is its own group.
-const FEATURE_GROUPS := {&"wheel": &"games", &"gambler": &"games", &"vault": &"games"}
+const FEATURE_GROUPS := {&"wheel": &"games", &"gambler": &"games", &"grab": &"games", &"vault": &"games"}
 
 
 ## The spacing group of a feature kind (FEATURE_GROUPS, else the kind).
@@ -116,12 +116,16 @@ const REPAIR_MIN_ROW := 15
 ## Blacksmiths (smelt ores into bars), once ores turn up; they stay.
 const SMITH_CHANCE := 0.08
 const SMITH_MIN_ROW := 15
-## Vault rats (Vault Crack: open safe doors until three match, win that
+## Grab rats (Smash & Grab: open safe doors until three match, win that
 ## ore), one-offs, spaced with the other games.
+const GRAB_CHANCE := 0.1
+const GRAB_MIN_ROW := 20
+## Safecrackers (Vault Crack: guess the vault's code), one-offs, spaced
+## with the other games.
 const VAULT_CHANCE := 0.1
-const VAULT_MIN_ROW := 20
+const VAULT_MIN_ROW := 25
 ## Every NPC kind with a camp: npc_cell / npc_cave / npc_at take one.
-const NPC_KINDS: Array[StringName] = [&"miner", &"wheel", &"gambler", &"station", &"repair", &"smith", &"vault"]
+const NPC_KINDS: Array[StringName] = [&"miner", &"wheel", &"gambler", &"station", &"repair", &"smith", &"grab", &"vault"]
 const NPC_RULES := {
 	&"miner": [MINER_CHANCE, MINER_MIN_ROW],
 	&"wheel": [WHEEL_CHANCE, WHEEL_MIN_ROW],
@@ -129,6 +133,7 @@ const NPC_RULES := {
 	&"station": [STATION_CHANCE, STATION_MIN_ROW],
 	&"repair": [REPAIR_CHANCE, REPAIR_MIN_ROW],
 	&"smith": [SMITH_CHANCE, SMITH_MIN_ROW],
+	&"grab": [GRAB_CHANCE, GRAB_MIN_ROW],
 	&"vault": [VAULT_CHANCE, VAULT_MIN_ROW],
 }
 ## Shops: a crazy seller in one tile (the shop "rect", 1 x 1) of a small cave

@@ -161,6 +161,7 @@ var stats := StatBlock.new({
 	&"miner_picks_extra": 0.0, # more of the miner's gifts taken (Twin Gift relic)
 	&"games_double": 0.0,  # 1+: the lucky wheel and the gambler pay double (Encore Horn relic)
 	&"vault_double": 0.0,  # 1+: the vault crack pays double (Safecracker's Stethoscope relic)
+	&"grab_double": 0.0,  # 1+: Smash & Grab pays double (Bottomless Loot Sack relic)
 	&"echo_finds": 0.0,    # artifacts found after the Echo Idol that bring another (ArtifactManager.echo_left counts down)
 	&"relic_compass": 0.0, # 1+: an arrow points to the nearest relic block (Mother Lode Map relic)
 	&"eye_sight": 0.0,     # 1+: an eye totem shows the nearest other eye (All-Seeing Eye relic)

@@ -1,11 +1,11 @@
-class_name VaultRats
+class_name GrabRats
 extends NpcCamps
-## Draws every vault rat (Terrain.npc_cell &"vault"): a big goggled rat in a
-## striped jumper perched on a stack of rusty safes, a stethoscope round his
-## neck, spinning a safe dial; the top safe's door swings and glints with
+## Draws every grab rat (Terrain.npc_cell &"grab"): a big goggled rat in a
+## striped jumper perched on a stack of rusty safes, a crowbar in his
+## paw, prying at a safe; the top safe's door swings and glints with
 ## loot. Around him: a stack of safes, a crate of dynamite with fizzing
 ## fuses, loot sacks, crowbars in a barrel (each camp picks its own), plus
-## shared junk. One Vault Crack (VaultScreen) per rat; after it the safes
+## shared junk. One Smash & Grab (GrabScreen) per rat; after it the safes
 ## stand open and empty, and when you step out he is gone.
 
 const FUR := Color(0.48, 0.44, 0.42)
@@ -17,7 +17,7 @@ enum Prop { SAFE_STACK, DYNAMITE, LOOT_SACKS, CROWBARS }
 
 
 func _init() -> void:
-	kind = &"vault"
+	kind = &"grab"
 
 
 func _junk() -> Array:
@@ -29,7 +29,7 @@ func _accent() -> Color:
 
 
 func _shouts() -> Array[String]:
-	return ["CRACK THE VAULT!", "THREE OF A KIND!", "NO COPS DOWN HERE!", "ALL LOOT, NO RISK!"]
+	return ["SMASH & GRAB!", "THREE OF A KIND!", "NO COPS DOWN HERE!", "ALL LOOT, NO RISK!"]
 
 
 func _head_height() -> float:
@@ -84,7 +84,7 @@ func _draw_safe(rect: Rect2, t: float, swinging: bool, done: bool) -> void:
 
 
 ## The rat: hunched, goggles up on his head, striped jumper, a long tail
-## curling, one paw on a dial and a stethoscope round his neck.
+## curling, a crowbar in one paw.
 func _draw_rat(feet: Vector2, t: float) -> void:
 	var bob := sin(t * 3.0) * 1.5
 	var tail := PackedVector2Array()
@@ -114,12 +114,14 @@ func _draw_rat(feet: Vector2, t: float) -> void:
 	draw_circle(head + Vector2(-1, -7), 2.5, Color(0.4, 0.8, 1.0))
 	draw_circle(head + Vector2(5, -1), 2, Color.BLACK)
 	draw_circle(head + Vector2(5.5, -1.5), 0.7, Color.WHITE)
-	# Stethoscope round his neck, the chest piece on the safe.
-	draw_arc(body + Vector2(2, -10), 9.0, 0.2, PI - 0.2, 8, W.CHROME.darkened(0.3), 2.0)
+	# A red crowbar in his paw, prying at the top safe.
 	var paw := body + Vector2(16, -2 + sin(t * 4.0) * 2.0)
 	draw_line(body + Vector2(8, -2), paw, FUR.darkened(0.1), 4)
-	draw_line(body + Vector2(-6, 0), paw + Vector2(2, 6), W.CHROME.darkened(0.3), 1.5)
-	draw_circle(paw + Vector2(2, 6), 3, W.CHROME)
+	var pry := sin(t * 4.0) * 0.25
+	var bar_end := paw + Vector2.from_angle(-0.9 + pry) * 26.0
+	draw_line(paw + Vector2.from_angle(-0.9 + pry) * -6.0, bar_end, W.BLOOD.darkened(0.1), 3.5)
+	draw_arc(bar_end + Vector2(3, 0), 4.0, PI, TAU, 5, W.BLOOD.darkened(0.1), 3.0)
+	draw_line(body + Vector2(-13, -4), body + Vector2(13, -4), Color(0.75, 0.72, 0.68), 2.0)
 
 
 func _draw_prop(prop: int, base: Vector2, height: int, t: float) -> void:

@@ -167,6 +167,8 @@ static func all() -> Array[ArtifactData]:
 			R.RARE, F.TIP_JAR, Color(0.5, 1.0, 0.55), &"shop_tip", TIP_PER_SHOP)
 	_relic(&"safecrackers_stethoscope", "Safecracker's Stethoscope", "The vault crack pays double.",
 			R.RARE, F.STETHOSCOPE, Color(0.85, 0.9, 0.95), &"vault_double", 1.0)
+	_relic(&"bottomless_sack", "Bottomless Loot Sack", "Smash & Grab pays double.",
+			R.RARE, F.LOOT_SACK, Color(1.0, 0.82, 0.25), &"grab_double", 1.0)
 	# Shared legendary.
 	_relic(&"molten_blower", "Molten Blower", "All ores and crystals sell for +50%.",
 			R.LEGENDARY, F.BLOWER, Color(1.0, 0.45, 0.1), &"value_all", 0.0, ALL_MULT)

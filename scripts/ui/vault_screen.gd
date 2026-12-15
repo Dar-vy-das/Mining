@@ -1,51 +1,71 @@
 class_name VaultScreen
 extends CanvasLayer
-## Vault Crack, the vault rat's game, once per rat: pauses the game and shows
-## a wall of COLS x ROWS rusty safe doors. Behind them: PER_TYPE each of
-## three items found by that depth (ores and crystals, deal). Tap doors open
-## one by one until MATCH of one item show: you win that item, PRIZES[rank]
-## of it by how dear it is (the cheapest pays most), times `mult` (the
-## Safecracker's Stethoscope relic: 2). It always pays out: at worst the
-## 7th door. Walking away before the first door leaves him there.
-## `finished` hands (item, count) to the game (count 0: walked away).
+## Vault Crack, the safecracker's game, once per safecracker: guess the
+## vault's code, like Mastermind (or Wordle with digits). The code is
+## CODE_LEN different digits from 1 to DIGITS (from the camp's seed). Tap
+## digits on the keypad and TRY IT: every digit of the guess lights up
+## green (right digit, right spot), amber (in the code, another spot) or
+## dark (not in the code), and the keypad keeps what you've learned.
+## Crack it within TRIES guesses to win the loot behind the door: one of the
+## three dearest items found by that depth (prize_item), PAYS[guess] of it
+## (the fewer guesses, the more), times `mult` (the Safecracker's
+## Stethoscope relic: 2). Run out of tries and the alarm goes: nothing.
+## Walking away before the first guess leaves him there.
+## `finished` hands (item, count, tried) to the game (count 0: nothing won;
+## tried false: walked away before guessing).
 
-signal finished(item: StringName, count: int)
+signal finished(item: StringName, count: int, tried: bool)
 
 const INPUT_DELAY := 0.4
 const W := preload("res://scripts/ui/wasteland.gd")
-const COLS := 4
-const ROWS := 3
-const PER_TYPE := 4
-const MATCH := 3
-## Prize counts for the three items, cheapest first.
-const PRIZES: Array[int] = [6, 4, 3]
-const DOOR := Color(0.42, 0.36, 0.33)
+const CODE_LEN := 4
+const DIGITS := 6
+const TRIES := 6
+## Prize count by the guess that cracks it (1st, 2nd, ...).
+const PAYS: Array[int] = [12, 9, 7, 5, 4, 3]
+## Feedback for one digit of a guess.
+enum Mark { NONE, ELSEWHERE, RIGHT }
+const RIGHT_COLOR := Color(0.25, 0.68, 0.3)
+const ELSEWHERE_COLOR := Color(0.9, 0.62, 0.1)
+const NONE_COLOR := Color(0.16, 0.14, 0.13)
+const STEEL := Color(0.36, 0.37, 0.39)
+const SLOT := 62.0
+const GAP := 8.0
+const FLIP := 0.14
 const LINES: Array[String] = [
-	"\"Three of a kind and the loot's yours, pal.\"",
-	"\"Pick a door. Any door. Heh heh.\"",
-	"\"Crack the vault before the worm cracks you.\"",
+	"\"Four numbers, kid. I can hear 'em click.\"",
+	"\"Green's right. Amber's close. Dark's dead.\"",
+	"\"Six tries before the bell. No pressure.\"",
+	"\"Every vault sings. You just gotta listen.\"",
 ]
 
-## The three items behind the doors, cheapest first.
-var types: Array[StringName] = []
-## What's behind each door (COLS x ROWS, row by row).
-var doors: Array[StringName] = []
-var opened: Array[bool] = []
-## The item won (&"" until three match).
-var won := &""
+var code: Array[int] = []
+## Guesses tried so far, and their marks (Mark per digit).
+var guesses: Array = []
+var marks: Array = []
+## The guess being typed.
+var entry: Array[int] = []
+var item := &""
+var cracked := false
+var failed := false
 var _mult := 1
 var _time := 0.0
-var _opened_at: Array[float] = []
-var _tiles: Array[Control] = []
-var _prize_row: HBoxContainer
-var _prize_labels: Array[Label] = []
-var _prize_icons: Array[ItemIcon] = []
+var _ready_at := 0.0
+var _tried_at := -10.0
+var _ended_at := -10.0
+var _board: Control
+var _pad: Control
+var _prize_icon: ItemIcon
+var _prize_label: Label
 var _status: Label
 var _line: Label
 var _title: Label
-var _collect: Button
+var _play_row: HBoxContainer
 var _leave: Button
-var _ready_at := 0.0
+var _back: Button
+var _try: Button
+var _collect: Button
+var _done: Button
 
 
 func _ready() -> void:
@@ -55,101 +75,157 @@ func _ready() -> void:
 	_build()
 
 
-## The doors of a vault at `depth`: three different items found by then
-## (ores and crystals with min_depth <= depth), PER_TYPE of each, shuffled.
-## Returns {"types": cheapest first, "doors": COLS x ROWS items}.
-static func deal(rng: RandomNumberGenerator, depth: int) -> Dictionary:
-	var pool: Array[StringName] = []
-	for id: StringName in Items.DATA:
-		if Items.min_depth(id) <= depth:
-			pool.append(id)
+## A vault's code: CODE_LEN different digits, 1 to DIGITS.
+static func make_code(rng: RandomNumberGenerator) -> Array[int]:
+	var pool: Array[int] = []
+	for d in range(1, DIGITS + 1):
+		pool.append(d)
 	for i in range(pool.size() - 1, 0, -1):
 		var j := rng.randi_range(0, i)
 		var swap := pool[i]
 		pool[i] = pool[j]
 		pool[j] = swap
-	var picked: Array[StringName] = pool.slice(0, 3)
-	picked.sort_custom(func(a: StringName, b: StringName) -> bool: return Items.DATA[a].value < Items.DATA[b].value)
-	var cells: Array[StringName] = []
-	for id in picked:
-		for k in PER_TYPE:
-			cells.append(id)
-	for i in range(cells.size() - 1, 0, -1):
-		var j := rng.randi_range(0, i)
-		var swap := cells[i]
-		cells[i] = cells[j]
-		cells[j] = swap
-	return {"types": picked, "doors": cells}
+	return pool.slice(0, CODE_LEN)
+
+
+## The loot behind the door: one of the three dearest items found by `depth`.
+static func prize_item(rng: RandomNumberGenerator, depth: int) -> StringName:
+	var pool: Array[StringName] = []
+	for id: StringName in Items.DATA:
+		if Items.min_depth(id) <= depth:
+			pool.append(id)
+	pool.sort_custom(func(a: StringName, b: StringName) -> bool: return Items.DATA[a].value > Items.DATA[b].value)
+	return pool[rng.randi_range(0, mini(3, pool.size()) - 1)]
+
+
+## Marks for `guess` against `the_code`: RIGHT, ELSEWHERE or NONE per digit.
+static func score(the_code: Array[int], guess: Array[int]) -> Array[int]:
+	var result: Array[int] = []
+	for i in guess.size():
+		if the_code[i] == guess[i]:
+			result.append(Mark.RIGHT)
+		elif the_code.has(guess[i]):
+			result.append(Mark.ELSEWHERE)
+		else:
+			result.append(Mark.NONE)
+	return result
 
 
 func open(depth: int, vault_seed: int, mult := 1) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = vault_seed
-	var dealt := deal(rng, depth)
-	types.assign(dealt.types)
-	doors.assign(dealt.doors)
-	opened.clear()
-	_opened_at.clear()
-	for i in doors.size():
-		opened.append(false)
-		_opened_at.append(0.0)
-	won = &""
+	code = make_code(rng)
+	item = prize_item(rng, depth)
+	guesses.clear()
+	marks.clear()
+	entry.clear()
+	cracked = false
+	failed = false
 	_mult = mult
 	_line.text = LINES[posmod(vault_seed, LINES.size())]
-	_status.text = "OPEN DOORS TILL THREE MATCH"
+	_prize_icon.item = item
+	_status.text = "CRACK THE %d-DIGIT CODE" % CODE_LEN
 	_status.remove_theme_color_override(&"font_color")
-	for i in types.size():
-		_prize_icons[i].item = types[i]
-	_collect.visible = false
+	_play_row.visible = true
 	_leave.visible = true
+	_collect.visible = false
+	_done.visible = false
 	visible = true
 	get_tree().paused = true
 	_ready_at = _time + INPUT_DELAY
+	_refresh()
 
 
 func is_open() -> bool:
 	return visible
 
 
-## Prize for `item` (by its rank among the three, times the multiplier).
-func prize_of(item: StringName) -> int:
-	return PRIZES[types.find(item)] * _mult
+func _playing() -> bool:
+	return visible and not cracked and not failed and _time >= _ready_at
 
 
-## Doors of `item` opened so far.
-func found(item: StringName) -> int:
-	var count := 0
-	for i in doors.size():
-		if opened[i] and doors[i] == item:
-			count += 1
-	return count
+## The prize if the code is cracked on guess `n` (1-based), times the multiplier.
+func pays_on(n: int) -> int:
+	return PAYS[clampi(n, 1, TRIES) - 1] * _mult
 
 
-## Opens door `i`; the MATCH-th of an item wins it.
-func pick(i: int) -> void:
-	if not visible or won != &"" or i < 0 or i >= doors.size() or opened[i] or _time < _ready_at:
+## What cracking it now pays (or did pay).
+func prize_count() -> int:
+	if failed:
+		return 0
+	return pays_on(guesses.size() if cracked else guesses.size() + 1)
+
+
+## Types digit `d` into the guess (no repeats, at most CODE_LEN).
+func press(d: int) -> void:
+	if not _playing() or d < 1 or d > DIGITS or entry.size() >= CODE_LEN or entry.has(d):
 		return
-	opened[i] = true
-	_opened_at[i] = _time
+	entry.append(d)
+	_refresh()
+
+
+func back() -> void:
+	if _playing() and not entry.is_empty():
+		entry.pop_back()
+		_refresh()
+
+
+## Tries the typed guess (needs all CODE_LEN digits).
+func submit() -> void:
+	if not _playing() or entry.size() < CODE_LEN:
+		return
+	var guess: Array[int] = entry.duplicate()
+	guesses.append(guess)
+	marks.append(score(code, guess))
+	entry.clear()
+	_tried_at = _time
 	_leave.visible = false
-	if found(doors[i]) >= MATCH:
-		won = doors[i]
-		_status.text = "CRACKED!  %d × %s" % [prize_of(won), Items.display_name(won).to_upper()]
-		_status.add_theme_color_override(&"font_color", Items.color(won).lightened(0.3))
-		_collect.visible = true
+	if guess == code:
+		cracked = true
+		_ended_at = _time
+		_status.text = "CRACKED!  %d × %s" % [prize_count(), Items.display_name(item).to_upper()]
+		_status.add_theme_color_override(&"font_color", Color(0.55, 1.0, 0.5))
+	elif guesses.size() >= TRIES:
+		failed = true
+		_ended_at = _time
+		_status.text = "ALARM!  THE CODE WAS %s" % " ".join(PackedStringArray(code.map(func(d: int) -> String: return str(d))))
+		_status.add_theme_color_override(&"font_color", W.BLOOD.lightened(0.25))
+	else:
+		_status.text = "%d TR%s LEFT" % [TRIES - guesses.size(), "Y" if TRIES - guesses.size() == 1 else "IES"]
+	_refresh()
+
+
+## Best mark seen for digit `d` so far (-1: not tried).
+func known(d: int) -> int:
+	var best := -1
+	for g in guesses.size():
+		var guess: Array[int] = guesses[g]
+		var mark: Array[int] = marks[g]
+		for i in guess.size():
+			if guess[i] == d:
+				best = maxi(best, mark[i])
+	return best
 
 
 func collect() -> void:
-	if visible and won != &"":
-		var item := won
+	if visible and cracked:
+		var won := item
+		var count := prize_count()
 		close()
-		finished.emit(item, prize_of(item))
+		finished.emit(won, count, true)
+
+
+## After the alarm: leave empty-handed (he's done with you).
+func give_up() -> void:
+	if visible and failed:
+		close()
+		finished.emit(&"", 0, true)
 
 
 func leave() -> void:
-	if visible and won == &"" and not opened.has(true):
+	if visible and guesses.is_empty() and not cracked:
 		close()
-		finished.emit(&"", 0)
+		finished.emit(&"", 0, false)
 
 
 func close() -> void:
@@ -158,52 +234,145 @@ func close() -> void:
 		get_tree().paused = false
 
 
+func _refresh() -> void:
+	var playing := not cracked and not failed
+	_play_row.visible = playing
+	_collect.visible = cracked
+	_done.visible = failed
+	_try.disabled = entry.size() < CODE_LEN
+	_back.disabled = entry.is_empty()
+	if playing:
+		_prize_label.text = "×%d IF YOU CRACK IT ON TRY %d" % [prize_count(), guesses.size() + 1]
+	elif cracked:
+		_prize_label.text = "×%d — YOURS!" % prize_count()
+	else:
+		_prize_label.text = "LOCKED TIGHT"
+
+
 func _process(delta: float) -> void:
 	_time += delta
 	if not visible:
 		return
 	_title.pivot_offset = _title.size / 2.0
 	_title.rotation = sin(_time * 2.5) * 0.03
-	_title.add_theme_color_override(&"font_color", [W.HAZARD, W.BLAZE, Color(0.6, 1, 0.5)][int(_time * 3.0) % 3])
-	for i in types.size():
-		var pips := ""
-		for k in MATCH:
-			pips += "●" if k < found(types[i]) else "○"
-		_prize_labels[i].text = "×%d\n%s" % [prize_of(types[i]), pips]
-	for tile in _tiles:
-		tile.queue_redraw()
+	if failed:
+		_title.add_theme_color_override(&"font_color", W.BLOOD if int(_time * 6.0) % 2 == 0 else W.HAZARD)
+	elif cracked:
+		_title.add_theme_color_override(&"font_color", [Color(0.55, 1.0, 0.5), W.HAZARD, W.BLAZE][int(_time * 5.0) % 3])
+	else:
+		_title.add_theme_color_override(&"font_color", [W.HAZARD, W.BLAZE, W.CHROME][int(_time * 2.0) % 3])
+	_board.queue_redraw()
+	_pad.queue_redraw()
 
 
-func _draw_tile(tile: Control, i: int) -> void:
-	var rect := Rect2(Vector2.ZERO, tile.size)
-	var shut := not opened[i]
-	var item := doors[i]
-	tile.draw_rect(rect, Color(0.06, 0.05, 0.04))
-	if shut:
-		# A riveted safe door with a dial; the rest shake once the vault is won.
-		var shake := Vector2(sin(_time * 40.0 + i) * 1.5, 0) if won != &"" else Vector2.ZERO
-		var door := rect.grow(-6)
-		door.position += shake
-		tile.draw_rect(door, DOOR.darkened(0.15 if won != &"" else 0.0))
-		tile.draw_rect(door.grow(-6), DOOR.lightened(0.08), false, 3.0)
-		var dial := door.get_center()
-		tile.draw_circle(dial, 22, Color(0.15, 0.14, 0.13))
-		tile.draw_circle(dial, 18, W.CHROME.darkened(0.25))
-		var a := _time * 0.8 + i
-		tile.draw_line(dial, dial + Vector2.from_angle(a) * 14.0, W.BLOOD, 3.0)
-		tile.draw_rect(Rect2(door.end.x - 16, dial.y - 16, 6, 32), W.CHROME.darkened(0.4))
-		for p: Vector2 in [door.position + Vector2(8, 8), Vector2(door.end.x - 8, door.position.y + 8),
-				Vector2(door.position.x + 8, door.end.y - 8), door.end - Vector2(8, 8)]:
-			W.rivet(tile, p, 3.0)
+## The guesses board: a riveted steel vault face, TRIES rows of CODE_LEN
+## tumbler windows; tried rows flip over to their marks one digit at a time.
+func _draw_board() -> void:
+	var size := _board.size
+	var rect := Rect2(Vector2.ZERO, size)
+	var shake := Vector2.ZERO
+	if failed and _time - _ended_at < 0.8:
+		shake = Vector2(sin(_time * 70.0) * 6.0, 0) * (1.0 - (_time - _ended_at) / 0.8)
+	_board.draw_set_transform(shake)
+	_board.draw_rect(rect, STEEL.darkened(0.55))
+	_board.draw_rect(rect.grow(-6), STEEL.darkened(0.35))
+	_board.draw_rect(rect.grow(-6), STEEL.lightened(0.05), false, 3.0)
+	for p: Vector2 in [Vector2(14, 14), Vector2(size.x - 14, 14), Vector2(14, size.y - 14), size - Vector2(14, 14)]:
+		W.rivet(_board, p, 4.0)
+	# A big dial on each side, ticking round while you think.
+	for side: float in [-1.0, 1.0]:
+		var dial := Vector2(size.x / 2.0 + side * (size.x / 2.0 - 52.0), size.y / 2.0)
+		_board.draw_circle(dial, 34, Color(0.1, 0.1, 0.1))
+		_board.draw_circle(dial, 29, W.CHROME.darkened(0.3))
+		var spin := _time * (3.0 if cracked else 0.6) * side + floorf(_time * 2.0) * 0.3
+		for k in 10:
+			var a := TAU * k / 10.0 + spin
+			_board.draw_line(dial + Vector2.from_angle(a) * 22.0, dial + Vector2.from_angle(a) * 27.0, Color(0.1, 0.1, 0.1), 2.0)
+		_board.draw_circle(dial, 9, W.CHROME.darkened(0.5))
+		_board.draw_line(dial, dial + Vector2.from_angle(spin - PI / 2.0) * 20.0, W.BLOOD, 3.0)
+	var font := W.title_font()
+	var width := CODE_LEN * SLOT + (CODE_LEN - 1) * GAP
+	var left := (size.x - width) / 2.0
+	var top := (size.y - (TRIES * SLOT + (TRIES - 1) * GAP)) / 2.0
+	for row in TRIES:
+		var y := top + row * (SLOT + GAP)
+		var tried := row < guesses.size()
+		var current := row == guesses.size() and not cracked and not failed
+		var pay := Vector2(left + width + 16, y + SLOT / 2.0 + 9)
+		if not tried and not current:
+			_board.draw_string(font, pay, "×%d" % pays_on(row + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(W.SAND, 0.3))
+		elif current:
+			_board.draw_string(font, pay, "×%d" % pays_on(row + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, W.HAZARD)
+		for col in CODE_LEN:
+			var slot := Rect2(left + col * (SLOT + GAP), y, SLOT, SLOT)
+			var digit := 0
+			var fill := Color(0.08, 0.07, 0.07)
+			var flip := 1.0
+			if tried:
+				var guess: Array[int] = guesses[row]
+				var mark: Array[int] = marks[row]
+				digit = guess[col]
+				var since := _time - _tried_at - col * FLIP if row == guesses.size() - 1 else 99.0
+				if since < 0.0:
+					fill = Color(0.12, 0.11, 0.1)
+				else:
+					flip = absf(cos(clampf(since / FLIP, 0.0, 1.0) * PI)) if since < FLIP else 1.0
+					fill = [NONE_COLOR, ELSEWHERE_COLOR, RIGHT_COLOR][mark[col]] if since >= FLIP * 0.5 else Color(0.12, 0.11, 0.1)
+				if cracked and row == guesses.size() - 1 and since > FLIP:
+					fill = fill.lightened(0.15 + 0.15 * sin(_time * 10.0 + col))
+			elif current and col < entry.size():
+				digit = entry[col]
+				fill = Color(0.16, 0.14, 0.12)
+			var shown := Rect2(slot.position.x, slot.get_center().y - SLOT * flip / 2.0, SLOT, SLOT * flip)
+			_board.draw_rect(shown, fill)
+			var edge := Color(0.05, 0.05, 0.05)
+			if current:
+				edge = W.BLAZE if col == entry.size() and int(_time * 3.0) % 2 == 0 else W.SAND.darkened(0.3)
+			_board.draw_rect(shown, edge, false, 3.0 if current else 2.0)
+			if digit > 0 and flip > 0.3:
+				_board.draw_string(font, Vector2(slot.position.x, slot.get_center().y + 15), str(digit), HORIZONTAL_ALIGNMENT_CENTER, SLOT, 42,
+						Color(0.1, 0.08, 0.06) if tried and fill != NONE_COLOR and fill.v > 0.3 else W.SAND)
+	_board.draw_set_transform(Vector2.ZERO)
+	if failed:
+		var flash := clampf(1.0 - (_time - _ended_at) * 1.5, 0.0, 1.0) * 0.4 + (0.12 if int(_time * 4.0) % 2 == 0 else 0.0)
+		_board.draw_rect(rect, Color(W.BLOOD, flash))
+	elif cracked:
+		_board.draw_rect(rect, Color(0.5, 1.0, 0.5, clampf(0.5 - (_time - _ended_at), 0.0, 0.5)))
+
+
+## The keypad: DIGITS keys, each coloured by what the tries taught you.
+func _draw_pad() -> void:
+	var font := W.title_font()
+	var key_w := (_pad.size.x - (DIGITS - 1) * 10.0) / DIGITS
+	for i in DIGITS:
+		var d := i + 1
+		var key := Rect2(i * (key_w + 10.0), 0, key_w, _pad.size.y)
+		var k := known(d)
+		var fill := STEEL
+		if k == Mark.RIGHT:
+			fill = RIGHT_COLOR
+		elif k == Mark.ELSEWHERE:
+			fill = ELSEWHERE_COLOR
+		elif k == Mark.NONE:
+			fill = NONE_COLOR
+		var used := entry.has(d)
+		if used:
+			fill = fill.darkened(0.5)
+		_pad.draw_rect(key.grow(-2), fill.darkened(0.5))
+		_pad.draw_rect(Rect2(key.position, key.size - Vector2(0, 6)), fill)
+		_pad.draw_rect(Rect2(key.position, key.size - Vector2(0, 6)), Color(0.05, 0.05, 0.05), false, 2.0)
+		W.rivet(_pad, key.position + Vector2(8, 8), 2.5)
+		_pad.draw_string(font, Vector2(key.position.x, key.position.y + key.size.y * 0.5 + 14), str(d), HORIZONTAL_ALIGNMENT_CENTER, key_w, 44,
+				Color(W.SAND, 0.35) if used or k == Mark.NONE else Color(0.08, 0.06, 0.05) if k > Mark.NONE else W.SAND)
+
+
+func _pad_input(event: InputEvent) -> void:
+	var tapped: bool = (event is InputEventMouseButton and event.pressed) or (event is InputEventScreenTouch and event.pressed)
+	if not tapped:
 		return
-	# Open: the loot inside, popping in; matched items glow.
-	var pop := clampf((_time - _opened_at[i]) * 6.0, 0.0, 1.0)
-	var lit := won == item
-	if lit:
-		tile.draw_rect(rect.grow(-3), Color(Items.color(item), 0.25 + 0.15 * sin(_time * 8.0)))
-	tile.draw_rect(rect.grow(-6), Color(0.12, 0.1, 0.09))
-	ItemIcon.draw_item(tile, rect.get_center(), minf(rect.size.x, rect.size.y) * 0.7 * (0.6 + 0.4 * pop + (0.06 * sin(_time * 9.0) if lit else 0.0)), item)
-	tile.draw_rect(rect.grow(-6), Items.color(item).darkened(0.2) if lit else Color(0.25, 0.2, 0.15), false, 3.0)
+	var key_w := (_pad.size.x - (DIGITS - 1) * 10.0) / DIGITS
+	var at: Vector2 = event.position
+	press(clampi(floori(at.x / (key_w + 10.0)), 0, DIGITS - 1) + 1)
 
 
 func _build() -> void:
@@ -215,13 +384,13 @@ func _build() -> void:
 	var anchor := ScreenAnchor.new()
 	anchor.corner = ScreenAnchor.Corner.CENTER
 	anchor.margin = Vector2.ZERO
-	anchor.size = Vector2(660, 1060)
+	anchor.size = Vector2(660, 1080)
 	add_child(anchor)
 
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override(&"separation", 16)
+	box.add_theme_constant_override(&"separation", 14)
 	anchor.add_child(box)
 
 	_title = Label.new()
@@ -233,46 +402,58 @@ func _build() -> void:
 	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(W.text(_line, 24, W.SAND))
 
-	# The three prizes: what three of each pays, and how many are showing.
-	_prize_row = HBoxContainer.new()
-	_prize_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_prize_row.add_theme_constant_override(&"separation", 26)
-	box.add_child(_prize_row)
-	for i in 3:
-		var cell := HBoxContainer.new()
-		cell.add_theme_constant_override(&"separation", 6)
-		var icon := ItemIcon.new(&"", 56.0)
-		cell.add_child(icon)
-		_prize_icons.append(icon)
-		var label := W.title(Label.new(), 24, W.SAND)
-		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		cell.add_child(label)
-		_prize_labels.append(label)
-		_prize_row.add_child(cell)
+	var prize := HBoxContainer.new()
+	prize.alignment = BoxContainer.ALIGNMENT_CENTER
+	prize.add_theme_constant_override(&"separation", 10)
+	box.add_child(prize)
+	_prize_icon = ItemIcon.new(&"", 56.0)
+	prize.add_child(_prize_icon)
+	_prize_label = W.title(Label.new(), 26, W.SAND)
+	_prize_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	prize.add_child(_prize_label)
 
-	var grid := GridContainer.new()
-	grid.columns = COLS
-	grid.add_theme_constant_override(&"h_separation", 10)
-	grid.add_theme_constant_override(&"v_separation", 10)
-	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	box.add_child(grid)
-	for i in COLS * ROWS:
-		var tile := Control.new()
-		tile.custom_minimum_size = Vector2(140, 140)
-		tile.mouse_filter = Control.MOUSE_FILTER_STOP
-		tile.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		tile.draw.connect(func() -> void: _draw_tile(tile, i))
-		tile.gui_input.connect(func(event: InputEvent) -> void:
-			var tapped: bool = (event is InputEventMouseButton and event.pressed) or (event is InputEventScreenTouch and event.pressed)
-			if tapped:
-				pick(i))
-		grid.add_child(tile)
-		_tiles.append(tile)
+	_board = Control.new()
+	_board.custom_minimum_size = Vector2(640, TRIES * SLOT + (TRIES - 1) * GAP + 36)
+	_board.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_board.draw.connect(_draw_board)
+	box.add_child(_board)
 
 	_status = Label.new()
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(W.title(_status, 34, W.SAND))
+	box.add_child(W.title(_status, 32, W.SAND))
+
+	_pad = Control.new()
+	_pad.custom_minimum_size = Vector2(600, 92)
+	_pad.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_pad.mouse_filter = Control.MOUSE_FILTER_STOP
+	_pad.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_pad.draw.connect(_draw_pad)
+	_pad.gui_input.connect(_pad_input)
+	box.add_child(_pad)
+
+	_play_row = HBoxContainer.new()
+	_play_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_play_row.add_theme_constant_override(&"separation", 14)
+	box.add_child(_play_row)
+	_leave = Button.new()
+	_leave.text = "WALK AWAY"
+	_leave.custom_minimum_size = Vector2(220, 86)
+	W.button(_leave, W.RUST, 26)
+	_leave.pressed.connect(leave)
+	_play_row.add_child(_leave)
+	_back = Button.new()
+	_back.text = "⌫"
+	_back.custom_minimum_size = Vector2(110, 86)
+	W.button(_back, W.SCRAP, 34)
+	_back.pressed.connect(back)
+	_play_row.add_child(_back)
+	_try = Button.new()
+	_try.text = "TRY IT"
+	_try.custom_minimum_size = Vector2(240, 86)
+	W.button(_try, Color(0.2, 0.5, 0.3), 32)
+	_try.pressed.connect(submit)
+	_play_row.add_child(_try)
 
 	_collect = Button.new()
 	_collect.text = "GRAB THE LOOT"
@@ -282,10 +463,10 @@ func _build() -> void:
 	_collect.pressed.connect(collect)
 	box.add_child(_collect)
 
-	_leave = Button.new()
-	_leave.text = "WALK AWAY"
-	_leave.custom_minimum_size = Vector2(320, 86)
-	_leave.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	W.button(_leave, W.RUST, 32)
-	_leave.pressed.connect(leave)
-	box.add_child(_leave)
+	_done = Button.new()
+	_done.text = "RUN FOR IT"
+	_done.custom_minimum_size = Vector2(400, 96)
+	_done.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	W.button(_done, W.BLOOD, 34)
+	_done.pressed.connect(give_up)
+	box.add_child(_done)

@@ -79,7 +79,9 @@ var _mechanics: Mechanics
 var _repair_screen: RepairScreen
 var _smiths: Blacksmiths
 var _smith_screen: SmithScreen
-var _vaults: VaultRats
+var _grabs: GrabRats
+var _grab_screen: GrabScreen
+var _vaults: Safecrackers
 var _vault_screen: VaultScreen
 ## Camera zoom without the All-Seeing Eye (cheats change it).
 var _base_zoom := 1.0
@@ -126,9 +128,13 @@ func _ready() -> void:
 	_smiths.name = "Blacksmiths"
 	_mechanics.add_sibling(_smiths)
 	_smiths.setup(_terrain)
-	_vaults = VaultRats.new()
-	_vaults.name = "VaultRats"
-	_smiths.add_sibling(_vaults)
+	_grabs = GrabRats.new()
+	_grabs.name = "GrabRats"
+	_smiths.add_sibling(_grabs)
+	_grabs.setup(_terrain)
+	_vaults = Safecrackers.new()
+	_vaults.name = "Safecrackers"
+	_grabs.add_sibling(_vaults)
 	_vaults.setup(_terrain)
 	_wheel_screen = LuckyWheelScreen.new()
 	_wheel_screen.name = "LuckyWheelScreen"
@@ -150,9 +156,13 @@ func _ready() -> void:
 	_smith_screen.name = "SmithScreen"
 	_repair_screen.add_sibling(_smith_screen)
 	_smith_screen.finished.connect(_on_smelted)
+	_grab_screen = GrabScreen.new()
+	_grab_screen.name = "GrabScreen"
+	_smith_screen.add_sibling(_grab_screen)
+	_grab_screen.finished.connect(_on_grab_done)
 	_vault_screen = VaultScreen.new()
 	_vault_screen.name = "VaultScreen"
-	_smith_screen.add_sibling(_vault_screen)
+	_grab_screen.add_sibling(_vault_screen)
 	_vault_screen.finished.connect(_on_vault_cracked)
 	_totems.setup(_terrain, _player)
 	var darkness := Darkness.new()
@@ -292,6 +302,7 @@ func _camps(kind: StringName) -> NpcCamps:
 		&"station": return _stations
 		&"repair": return _mechanics
 		&"smith": return _smiths
+		&"grab": return _grabs
 		&"vault": return _vaults
 	return _miners
 
@@ -299,9 +310,10 @@ func _camps(kind: StringName) -> NpcCamps:
 ## Opens an NPC's screen once the car has landed in its tile (the old
 ## miner's gift, the lucky wheel's spin, the gambler's game, the gas
 ## station's pump, the mechanic's repair). The miner, the wheel and the
-## gambler (and the vault rat) are one-offs: stepping out after using
-## them sends them away (walking away from the gambler without a bet, or the
-## vault rat before opening a door, leaves him there). Gas stations, repair shops and
+## gambler, the grab rat and the safecracker are one-offs: stepping out
+## after using them sends them away (walking away from the gambler without a
+## bet, the grab rat before opening a door, or the safecracker before a
+## guess, leaves him there). Gas stations, repair shops and
 ## blacksmiths stay: they open again on every visit.
 func _check_camps(cell: Vector2i) -> void:
 	for kind: StringName in Terrain.NPC_KINDS:
@@ -331,6 +343,8 @@ func _check_camps(cell: Vector2i) -> void:
 				_repair_screen.open(_player, npc.y + 1, hash([Run.seed, npc, &"repair"]))
 			&"smith":
 				_smith_screen.open(_player, hash([Run.seed, npc, &"smith"]))
+			&"grab":
+				_grab_screen.open(npc.y + 1, hash([Run.seed, npc, &"grab"]), _grab_mult())
 			&"vault":
 				_vault_screen.open(npc.y + 1, hash([Run.seed, npc, &"vault"]), _vault_mult())
 
@@ -381,21 +395,44 @@ func _on_smelted(bars: int) -> void:
 		Fx.float_text(self, _player.global_position + Vector2(0, -70), "+%d BAR%s" % [bars, "" if bars == 1 else "S"], Color(1.0, 0.8, 0.25), 34)
 
 
-## The vault's prize (VaultScreen): the matched item pops out of the vault
+## Smash & Grab's prize (GrabScreen): the matched item pops out of the safes
 ## as pickups (cargo room applies). Walking away before a door (0) leaves him.
-func _on_vault_cracked(item: StringName, count: int) -> void:
+func _on_grab_done(item: StringName, count: int) -> void:
 	if count <= 0:
+		return
+	var grab: Vector2i = _npc_visit.get(&"grab", Terrain.NO_CELL)
+	_grabs.mark_used(grab)
+	_spill_loot(grab, item, count, "GRABBED!")
+
+
+## Vault Crack's prize (VaultScreen): the loot pops out of the vault door as
+## pickups (cargo room applies). A failed crack uses him up too; walking away
+## before a guess (not `tried`) leaves him.
+func _on_vault_cracked(item: StringName, count: int, tried: bool) -> void:
+	if not tried:
 		return
 	var vault: Vector2i = _npc_visit.get(&"vault", Terrain.NO_CELL)
 	_vaults.mark_used(vault)
-	var at := _terrain.cell_center(vault) + Vector2(0, -90) if vault != Terrain.NO_CELL else _player.global_position + Vector2(0, -60)
+	if count <= 0:
+		Fx.float_text(self, _player.global_position + Vector2(0, -70), "ALARM!", W_BLOOD, 36)
+		return
+	_spill_loot(vault, item, count, "CRACKED!")
+
+
+func _spill_loot(npc: Vector2i, item: StringName, count: int, shout: String) -> void:
+	var at := _terrain.cell_center(npc) + Vector2(0, -90) if npc != Terrain.NO_CELL else _player.global_position + Vector2(0, -60)
 	for i in count:
 		_drops.spawn(item, at)
 	Fx.burst(self, at, 80.0, Items.color(item), 0.5)
-	Fx.float_text(self, at + Vector2(0, -30), "CRACKED! %d × %s" % [count, Items.display_name(item)], _readable(Items.color(item)), 32)
+	Fx.float_text(self, at + Vector2(0, -30), "%s %d × %s" % [shout, count, Items.display_name(item)], _readable(Items.color(item)), 32)
 
 
-## Vault prize multiplier: x2 with the Safecracker's Stethoscope relic.
+## Smash & Grab prize multiplier: x2 with the Bottomless Loot Sack relic.
+func _grab_mult() -> int:
+	return 2 if _player.stats.get_value(&"grab_double") > 0.0 else 1
+
+
+## Vault Crack prize multiplier: x2 with the Safecracker's Stethoscope relic.
 func _vault_mult() -> int:
 	return 2 if _player.stats.get_value(&"vault_double") > 0.0 else 1
 
@@ -550,6 +587,7 @@ func _on_run_ended(reason: String) -> void:
 	_station_screen.close()
 	_repair_screen.close()
 	_smith_screen.close()
+	_grab_screen.close()
 	_vault_screen.close()
 	get_tree().paused = true
 	Profile.record_run(Run.max_depth)
@@ -625,6 +663,10 @@ func _add_cheats() -> void:
 		_npc_visit[&"smith"] = Terrain.NO_CELL
 		Dev.close()
 		_smith_screen.open(_player, randi()))
+	Dev.add_cheat(self, "Smash & grab", func() -> void:
+		_npc_visit[&"grab"] = Terrain.NO_CELL
+		Dev.close()
+		_grab_screen.open(maxi(Run.depth, 1), randi(), _grab_mult()))
 	Dev.add_cheat(self, "Vault crack", func() -> void:
 		_npc_visit[&"vault"] = Terrain.NO_CELL
 		Dev.close()

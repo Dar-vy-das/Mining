@@ -143,6 +143,7 @@ func _draw_artifact() -> void:
 		F.ENCORE_HORN: _encore_horn(c)
 		F.ECHO_IDOL: _echo_idol(c)
 		F.STETHOSCOPE: _stethoscope(c)
+		F.LOOT_SACK: _loot_sack(c)
 
 
 ## A block of packed earth with the relic stuck in it at an angle, mostly
@@ -1599,3 +1600,30 @@ func _stethoscope(c: Color) -> void:
 	draw_circle(chest, 10, OUTLINE)
 	draw_circle(chest, 8, c)
 	draw_circle(chest + Vector2(-2, -2), 3, c.lightened(0.5))
+
+
+## A patched burlap loot sack with a $ stencilled on, bulging and bouncing,
+## coins and a gem hopping out of its open neck and falling back in.
+func _loot_sack(c: Color) -> void:
+	var squash := 1.0 + sin(_time * 4.0) * 0.04
+	var sack: Array = []
+	for k in 20:
+		var a := TAU * k / 20.0
+		var r := Vector2(34.0 * squash, 30.0 / squash)
+		sack.append(Vector2(0, 12) + Vector2(cos(a) * r.x, sin(a) * r.y))
+	_poly(sack, Color(0.6, 0.47, 0.3), true)
+	_poly([Vector2(-14, -16), Vector2(14, -16), Vector2(20, -32), Vector2(-20, -32)], Color(0.55, 0.42, 0.26), true)
+	draw_line(Vector2(-16, -16), Vector2(16, -16), RUBBER, 5)
+	draw_rect(Rect2(14, 18, 14, 12), Color(0.45, 0.35, 0.22))
+	for k in 3:
+		draw_line(Vector2(15 + k * 4, 18), Vector2(15 + k * 4, 30), OUTLINE, 1)
+	draw_string(W.title_font(), Vector2(-14, 30), "$", HORIZONTAL_ALIGNMENT_LEFT, -1, 40, Color(0.2, 0.45, 0.2))
+	for k in 3:
+		var life := fposmod(_time * 1.2 + k / 3.0, 1.0)
+		var at := Vector2(-12 + k * 12, -32 - sin(life * PI) * 26.0)
+		if k == 1:
+			_poly([at + Vector2(0, -6), at + Vector2(6, 0), at + Vector2(0, 6), at + Vector2(-6, 0)], Color(0.5, 0.95, 1.0), true)
+		else:
+			draw_circle(at, 6.5, OUTLINE)
+			draw_circle(at, 5, c)
+			draw_circle(at + Vector2(-1.5, -1.5), 1.6, c.lightened(0.6))

@@ -270,8 +270,8 @@ func _ready() -> void:
 	var all_artifacts := ArtifactManager.for_machine(player)
 	var shared := Artifacts.all().filter(func(data: ArtifactData) -> bool: return data.machine == &"")
 	var basic_only := Artifacts.all().filter(func(data: ArtifactData) -> bool: return data.machine == &"basic")
-	_check(Artifacts.all().size() == 40 and shared.size() == 31 and basic_only.size() == 9 and all_artifacts.size() == 40,
-			"relics: 31 for every machine + 9 Basic-only (Basic can find %d)" % all_artifacts.size())
+	_check(Artifacts.all().size() == 41 and shared.size() == 32 and basic_only.size() == 9 and all_artifacts.size() == 41,
+			"relics: 32 for every machine + 9 Basic-only (Basic can find %d)" % all_artifacts.size())
 	_check(shared.all(func(data: ArtifactData) -> bool: return data.item == &"" and not String(data.stat).trim_prefix("value_").trim_prefix("base_").trim_prefix("double_") in Items.DATA),
 			"no shared relic boosts a single ore or crystal (those are the Miner's and the machine's own)")
 	var ids := {}
@@ -285,13 +285,13 @@ func _ready() -> void:
 	_check(ids.size() == Artifacts.all().size() and forms.size() == Artifacts.all().size(), "every artifact is unique and has its own look")
 	var tiers_ok := true
 	for rarity in ArtifactData.Rarity.values():
-		tiers_ok = tiers_ok and per_rarity.get("_%d" % rarity) == (11 if rarity == ArtifactData.Rarity.RARE else 10) and per_rarity.get("basic_%d" % rarity) == 3
-	_check(tiers_ok, "10 common, 11 rare and 10 legendary shared relics; 3 / 3 / 3 Basic ones")
+		tiers_ok = tiers_ok and per_rarity.get("_%d" % rarity) == (12 if rarity == ArtifactData.Rarity.RARE else 10) and per_rarity.get("basic_%d" % rarity) == 3
+	_check(tiers_ok, "10 common, 12 rare and 10 legendary shared relics; 3 / 3 / 3 Basic ones")
 	var by_tier := {
 		ArtifactData.Rarity.COMMON: [&"gravedigger_shovel", &"rock_crusher", &"canary_cage", &"emergency_kit", &"miners_lamp", &"cutters_loupe",
 				&"welding_torch", &"scrap_satchel", &"crash_helmet", &"raffle_ticket", &"lucky_dice", &"gold_pan", &"coal_stoker"],
 		ArtifactData.Rarity.RARE: [&"junk_totem", &"crystal_jar", &"idol_scale", &"five_year_warranty", &"miners_bell", &"hagglers_horn",
-				&"cargo_compactor", &"loyalty_card", &"restock_token", &"tip_jar", &"safecrackers_stethoscope", &"gas_card", &"twin_nugget_charm", &"gold_hopper"],
+				&"cargo_compactor", &"loyalty_card", &"restock_token", &"tip_jar", &"safecrackers_stethoscope", &"bottomless_sack", &"gas_card", &"twin_nugget_charm", &"gold_hopper"],
 		ArtifactData.Rarity.LEGENDARY: [&"molten_blower", &"mother_lode_map", &"rigged_wheel", &"xray_goggles", &"old_miners_pick",
 				&"all_seeing_eye", &"phoenix_feather", &"twin_gift", &"encore_horn", &"echo_idol", &"gold_reserve", &"midas_touch", &"alchemists_carburetor"],
 	}
@@ -305,7 +305,7 @@ func _ready() -> void:
 	player.machine = relic_machine
 	var other_pool := artifacts.available()
 	player.machine = machine_saved
-	_check(other_pool.size() > 0 and other_pool.all(func(data: ArtifactData) -> bool: return data.machine == &"") and ArtifactManager.for_machine(player).size() == 40,
+	_check(other_pool.size() > 0 and other_pool.all(func(data: ArtifactData) -> bool: return data.machine == &"") and ArtifactManager.for_machine(player).size() == 41,
 			"another machine never finds Basic's relics (Gas Card, Lucky Dice, ...)")
 	var echo_idol := Artifacts.find(&"echo_idol")
 	Artifacts.all().erase(echo_idol)  # back before its own check
@@ -427,7 +427,7 @@ func _ready() -> void:
 			[&"gold_reserve", -Artifacts.RESERVE_FUEL], [&"fuel_per_coal", -Artifacts.STOKER_FUEL], [&"relic_repair", -Artifacts.TORCH_REPAIR],
 			[&"cargo", -Artifacts.SATCHEL_CARGO], [&"gold_cargo_free", -1.0], [&"double_gold", -Artifacts.TWIN_NUGGET_CHANCE],
 			[&"shop_tip", -Artifacts.TIP_PER_SHOP], [&"shop_restock", -1.0], [&"wheel_raffle", -1.0], [&"wheel_rigged", -1.0],
-			[&"miner_foil_all", -1.0], [&"miner_picks_extra", -1.0], [&"eye_sight", -1.0], [&"relic_compass", -1.0], [&"games_double", -1.0], [&"vault_double", -1.0]]:
+			[&"miner_foil_all", -1.0], [&"miner_picks_extra", -1.0], [&"eye_sight", -1.0], [&"relic_compass", -1.0], [&"games_double", -1.0], [&"vault_double", -1.0], [&"grab_double", -1.0]]:
 		player.stats.add_modifier(pair[0], pair[1], 0.0, &"test_neutral")
 	player.stats.add_modifier(&"fall_damage", 0.0, Artifacts.HELMET_SAVE, &"test_neutral")
 	player.stats.add_modifier(&"value_gold", 0.0, -Artifacts.GOLD_PAN_MULT, &"test_neutral")
@@ -926,7 +926,7 @@ func _ready() -> void:
 		player.stats.remove_source(data.source())
 		artifacts.owned.erase(data)
 	# --- Lucky wheel and gambler: camps like the miner's ---
-	var npc_found := {&"wheel": [], &"gambler": [], &"station": [], &"repair": [], &"smith": [], &"vault": []}
+	var npc_found := {&"wheel": [], &"gambler": [], &"station": [], &"repair": [], &"smith": [], &"grab": [], &"vault": []}
 	var npcs_ok := true
 	for cy in range(0, 45):
 		for cx: int in strip_chunks:
@@ -965,7 +965,7 @@ func _ready() -> void:
 		for i in list.size():
 			for j in range(i + 1, list.size()):
 				gap_ok = gap_ok and Vector2(list[i] - list[j]).length() >= Terrain.FEATURE_MIN_GAP
-	_check(gap_ok and spaced_count > 50, "no two eyes, NPCs of the same kind, or games (wheel, gambler, vault), closer than %d cells (%d checked)" % [Terrain.FEATURE_MIN_GAP, spaced_count])
+	_check(gap_ok and spaced_count > 50, "no two eyes, NPCs of the same kind, or games (wheel, gambler, grab, vault), closer than %d cells (%d checked)" % [Terrain.FEATURE_MIN_GAP, spaced_count])
 	var shop_gap_ok := true
 	var shop_columns_used := {}
 	for band in 40:
@@ -1191,23 +1191,90 @@ func _ready() -> void:
 	_check(bar_line.size() == 1 and bar_line[0].money == 2 * bar_value, "the shop buys bars at their price ($%d for 2)" % (2 * bar_value))
 	player.global_position = terrain.cell_center(smith_aside)
 	await _frames(20)
-	# Vault rat: Vault Crack, open doors till three match, win that item; a one-off.
-	var vault_screen: VaultScreen = game.get_node("VaultScreen")
-	var vaults: VaultRats = game.get_node("VaultRats")
-	_check(npc_found[&"vault"].size() >= 2 and Terrain.feature_group(&"vault") == Terrain.feature_group(&"wheel"),
-			"vault rats turn up (%d in the strip), spaced with the games" % npc_found[&"vault"].size())
+	# Grab rat: Smash & Grab, open doors till three match, win that item; a one-off.
+	var grab_screen: GrabScreen = game.get_node("GrabScreen")
+	var grabs: GrabRats = game.get_node("GrabRats")
+	_check(npc_found[&"grab"].size() >= 2 and Terrain.feature_group(&"grab") == Terrain.feature_group(&"wheel"),
+			"grab rats turn up (%d in the strip), spaced with the games" % npc_found[&"grab"].size())
 	var deal_rng := RandomNumberGenerator.new()
 	var deals_ok := true
 	for deal_depth: int in [20, 60, 200, 400]:
 		deal_rng.seed = deal_depth
-		var dealt := VaultScreen.deal(deal_rng, deal_depth)
+		var dealt := GrabScreen.deal(deal_rng, deal_depth)
 		var dealt_types: Array = dealt.types
 		var dealt_doors: Array = dealt.doors
-		deals_ok = deals_ok and dealt_types.size() == 3 and dealt_doors.size() == VaultScreen.COLS * VaultScreen.ROWS
+		deals_ok = deals_ok and dealt_types.size() == 3 and dealt_doors.size() == GrabScreen.COLS * GrabScreen.ROWS
 		for id: StringName in dealt_types:
-			deals_ok = deals_ok and dealt_doors.count(id) == VaultScreen.PER_TYPE and Items.min_depth(id) <= deal_depth
+			deals_ok = deals_ok and dealt_doors.count(id) == GrabScreen.PER_TYPE and Items.min_depth(id) <= deal_depth
 		deals_ok = deals_ok and Items.DATA[dealt_types[0]].value <= Items.DATA[dealt_types[2]].value
-	_check(deals_ok and VaultScreen.COLS * VaultScreen.ROWS == 12, "vault doors: 4x3, 4 each of 3 items found by that depth")
+	_check(deals_ok and GrabScreen.COLS * GrabScreen.ROWS == 12, "grab doors: 4x3, 4 each of 3 items found by that depth")
+	var grab: Vector2i = npc_found[&"grab"][0]
+	var grab_cave := terrain.npc_cave(Terrain.chunk_of(grab), &"grab")
+	var grab_aside := Vector2i(grab.x + 1 if Terrain.cave_columns(grab_cave).has(grab.x + 1) else grab.x - 1, grab.y)
+	Run.take_inventory()
+	drops._drops.clear()
+	player.global_position = terrain.cell_center(grab)
+	player.velocity = Vector2.ZERO
+	await _frames(30)
+	var grab_open := grab_screen.is_open() and get_tree().paused
+	await get_tree().create_timer(GrabScreen.INPUT_DELAY + 0.1, true).timeout
+	grab_screen.leave()
+	await _frames(5)
+	var grab_waits := not grab_screen.is_open() and grabs.is_open(grab)
+	player.global_position = terrain.cell_center(grab_aside)
+	await _frames(20)
+	player.global_position = terrain.cell_center(grab)
+	await _frames(30)
+	await get_tree().create_timer(GrabScreen.INPUT_DELAY + 0.1, true).timeout
+	# Open doors left to right until three match.
+	var picks := 0
+	for door in grab_screen.doors.size():
+		if grab_screen.won != &"":
+			break
+		grab_screen.pick(door)
+		picks += 1
+	var grab_item := grab_screen.won
+	var grab_prize := grab_screen.prize_of(grab_item)
+	var cheapest_pays_most := grab_screen.prize_of(grab_screen.types[0]) == GrabScreen.PRIZES[0] and GrabScreen.PRIZES[0] > GrabScreen.PRIZES[2]
+	grab_screen.pick(0)  # no more doors once won
+	grab_screen.collect()
+	await _frames(5)
+	_check(grab_open and grab_waits and grab_item != &"" and grab_screen.found(grab_item) == GrabScreen.MATCH and picks <= 7 and cheapest_pays_most
+			and drops.count() == grab_prize and grabs.is_used(grab) and not grab_screen.is_open() and not get_tree().paused,
+			"landing at the grab rat opens Smash & Grab: three of %s after %d doors pays %d of it; walking away before a door leaves him" % [grab_item, picks, grab_prize])
+	drops._drops.clear()
+	player.global_position = terrain.cell_center(grab_aside)
+	await _frames(20)
+	_check(grabs.is_gone(grab), "after the grab the grab rat leaves")
+	grab_screen.open(60, 3, 2)
+	var doubled := grab_screen.prize_of(grab_screen.types[0]) == GrabScreen.PRIZES[0] * 2
+	grab_screen.close()
+	player.stats.add_modifier(&"grab_double", 1.0, 0.0, &"test_grab")
+	var sack: bool = game._grab_mult() == 2
+	player.stats.remove_source(&"test_grab")
+	_check(doubled and sack and game._grab_mult() == 1, "Bottomless Loot Sack: Smash & Grab pays double")
+	# Safecracker: Vault Crack, guess the 4-digit code in 6 tries; a one-off.
+	var vault_screen: VaultScreen = game.get_node("VaultScreen")
+	var vaults: Safecrackers = game.get_node("Safecrackers")
+	_check(npc_found[&"vault"].size() >= 2 and Terrain.feature_group(&"vault") == Terrain.feature_group(&"wheel"),
+			"safecrackers turn up (%d in the strip), spaced with the games" % npc_found[&"vault"].size())
+	var code_rng := RandomNumberGenerator.new()
+	var codes_ok := true
+	for code_seed in 30:
+		code_rng.seed = code_seed
+		var made := VaultScreen.make_code(code_rng)
+		var unique := {}
+		for d in made:
+			unique[d] = true
+			codes_ok = codes_ok and d >= 1 and d <= VaultScreen.DIGITS
+		codes_ok = codes_ok and made.size() == VaultScreen.CODE_LEN and unique.size() == VaultScreen.CODE_LEN
+		var prize_id := VaultScreen.prize_item(code_rng, 60)
+		codes_ok = codes_ok and Items.min_depth(prize_id) <= 60
+	var test_code: Array[int] = [1, 2, 3, 4]
+	var test_guess: Array[int] = [2, 1, 3, 6]
+	var scored := VaultScreen.score(test_code, test_guess)
+	_check(codes_ok and scored == [VaultScreen.Mark.ELSEWHERE, VaultScreen.Mark.ELSEWHERE, VaultScreen.Mark.RIGHT, VaultScreen.Mark.NONE],
+			"vault codes: 4 different digits 1-6; marks are right / elsewhere / none like Mastermind")
 	var vault: Vector2i = npc_found[&"vault"][0]
 	var vault_cave := terrain.npc_cave(Terrain.chunk_of(vault), &"vault")
 	var vault_aside := Vector2i(vault.x + 1 if Terrain.cave_columns(vault_cave).has(vault.x + 1) else vault.x - 1, vault.y)
@@ -1226,33 +1293,53 @@ func _ready() -> void:
 	player.global_position = terrain.cell_center(vault)
 	await _frames(30)
 	await get_tree().create_timer(VaultScreen.INPUT_DELAY + 0.1, true).timeout
-	# Open doors left to right until three match.
-	var picks := 0
-	for door in vault_screen.doors.size():
-		if vault_screen.won != &"":
-			break
-		vault_screen.pick(door)
-		picks += 1
-	var vault_item := vault_screen.won
-	var vault_prize := vault_screen.prize_of(vault_item)
-	var cheapest_pays_most := vault_screen.prize_of(vault_screen.types[0]) == VaultScreen.PRIZES[0] and VaultScreen.PRIZES[0] > VaultScreen.PRIZES[2]
-	vault_screen.pick(0)  # no more doors once won
+	# A wrong guess (the code turned one step: every digit elsewhere), then the code.
+	var the_code: Array[int] = vault_screen.code.duplicate()
+	for k in VaultScreen.CODE_LEN:
+		vault_screen.press(the_code[(k + 1) % VaultScreen.CODE_LEN])
+	vault_screen.press(the_code[1])  # full: ignored
+	vault_screen.submit()
+	var first_marks: Array[int] = vault_screen.marks[0]
+	var wrong_ok := first_marks.all(func(m: int) -> bool: return m == VaultScreen.Mark.ELSEWHERE) and not vault_screen.cracked \
+			and vault_screen.known(the_code[0]) == VaultScreen.Mark.ELSEWHERE
+	vault_screen.press(the_code[0])
+	vault_screen.press(the_code[0])  # repeat: ignored
+	vault_screen.back()
+	for d in the_code:
+		vault_screen.press(d)
+	vault_screen.submit()
+	var vault_item := vault_screen.item
+	var vault_prize := vault_screen.prize_count()
+	vault_screen.leave()  # too late to walk away
+	var cracked_ok := vault_screen.cracked and vault_screen.is_open() and vault_prize == VaultScreen.PAYS[1]
 	vault_screen.collect()
 	await _frames(5)
-	_check(vault_open and vault_waits and vault_item != &"" and vault_screen.found(vault_item) == VaultScreen.MATCH and picks <= 7 and cheapest_pays_most
-			and drops.count() == vault_prize and vaults.is_used(vault) and not vault_screen.is_open() and not get_tree().paused,
-			"landing at the vault rat opens Vault Crack: three of %s after %d doors pays %d of it; walking away before a door leaves him" % [vault_item, picks, vault_prize])
+	_check(vault_open and vault_waits and wrong_ok and cracked_ok and drops.count() == vault_prize and vaults.is_used(vault)
+			and not vault_screen.is_open() and not get_tree().paused,
+			"landing at the safecracker opens Vault Crack: cracked on try 2 pays %d × %s; walking away before a guess leaves him" % [vault_prize, vault_item])
 	drops._drops.clear()
 	player.global_position = terrain.cell_center(vault_aside)
 	await _frames(20)
-	_check(vaults.is_gone(vault), "after the crack the vault rat leaves")
+	_check(vaults.is_gone(vault), "after the crack the safecracker leaves")
 	vault_screen.open(60, 3, 2)
-	var doubled := vault_screen.prize_of(vault_screen.types[0]) == VaultScreen.PRIZES[0] * 2
-	vault_screen.close()
+	await get_tree().create_timer(VaultScreen.INPUT_DELAY + 0.1, true).timeout
+	var doubled_crack := vault_screen.prize_count() == VaultScreen.PAYS[0] * 2
+	var wrong: Array[int] = vault_screen.code.duplicate()
+	wrong.reverse()
+	if wrong == vault_screen.code:
+		wrong = [wrong[1], wrong[0], wrong[2], wrong[3]]
+	for t in VaultScreen.TRIES:
+		for d in wrong:
+			vault_screen.press(d)
+		vault_screen.submit()
+	var alarm_ok := vault_screen.failed and not vault_screen.cracked and vault_screen.prize_count() == 0
+	vault_screen.give_up()
+	await _frames(2)
 	player.stats.add_modifier(&"vault_double", 1.0, 0.0, &"test_vault")
 	var stethoscope: bool = game._vault_mult() == 2
 	player.stats.remove_source(&"test_vault")
-	_check(doubled and stethoscope and game._vault_mult() == 1, "Safecracker's Stethoscope: the vault crack pays double")
+	_check(doubled_crack and alarm_ok and not vault_screen.is_open() and stethoscope and game._vault_mult() == 1,
+			"six wrong tries set off the alarm (nothing); Safecracker's Stethoscope: the vault crack pays double")
 	get_tree().paused = false
 	game._artifact_screen.close()
 	get_tree().paused = false
