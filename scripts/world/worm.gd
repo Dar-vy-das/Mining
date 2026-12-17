@@ -298,6 +298,14 @@ func _draw() -> void:
 		_spike(pc + pn * pr * 0.85, pn, -pt, pr * 0.55, pr * 0.15)
 		_spike(c + n * r * 0.9, n.rotated(0.35 * (1.0 if n.dot(t.orthogonal()) > 0.0 else -1.0)), -t, r * 0.32, r * 0.09)
 		_spike(pc - pn * pr * 0.9, -pn, -pt, pr * 0.3, pr * 0.1)
+		# A few random little spikes poking out of the hide (each segment its own).
+		for x in 1 + (seg * 7) % 3:
+			var hash_x := (seg * 31 + x * 57) % 100
+			var ks := mini(count - 1, k + (seg + x * 3) % SAMPLES_PER_CELL)
+			var across := float(hash_x) / 100.0 * 1.3 - 0.75
+			var out := normals[ks] if across >= 0.0 else -normals[ks]
+			var at := centers[ks] + normals[ks] * radii[ks] * across
+			_spike(at, out.rotated((float((hash_x * 3) % 7) - 3.0) * 0.12), -tangents[ks], radii[ks] * (0.12 + 0.02 * (hash_x % 4)), radii[ks] * 0.045)
 		var plate := PackedVector2Array([pc + pn * pr * 0.42 + pt * pr * 0.3, pc + pn * pr * 0.42 - pt * pr * 0.3,
 				pc + pn * pr * 1.0 - pt * pr * 0.24, pc + pn * pr * 1.0 + pt * pr * 0.24])
 		draw_colored_polygon(plate, PLATE if seg % 3 != 0 else RUST)
@@ -339,6 +347,11 @@ func _strip(centers: Array[Vector2], radii: Array[float], normals: Array[Vector2
 ## teeth pointing in toward the black throat, turning against each other
 ## and squeezing in a wave down the throat. It spits out dirt.
 func _draw_head(at: Vector2, forward: Vector2, light: Vector2, radius: float) -> void:
+	# Small spikes all round the rim, roots hidden under the head.
+	for k in 22:
+		var dir := Vector2.from_angle(TAU * k / 22.0 + 0.07)
+		var long := 0.16 + 0.06 * float((k * 5) % 3)
+		_spike(at + dir * radius * 0.92, dir, Vector2.ZERO, radius * long, radius * 0.05)
 	draw_circle(at, radius + 7.0, OUTLINE)
 	draw_circle(at, radius, SKIN.lerp(SKIN_DARK, 0.4))
 	draw_circle(at + light * radius * 0.06, radius * 0.93, SKIN)
