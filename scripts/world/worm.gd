@@ -44,6 +44,8 @@ const PLATE := Color(0.36, 0.31, 0.28)
 const RUST := Color(0.5, 0.25, 0.12)
 ## Body samples per cell along the path (a smooth tube).
 const SAMPLES_PER_CELL := 4
+## Cells over which the neck eases from the head's centre onto the path.
+const NECK_CELLS := 3
 ## The drawn head's size against its 5-cell bite.
 const HEAD_SCALE := 0.85
 
@@ -225,15 +227,26 @@ func _draw() -> void:
 	var raw: Array[Vector2] = []
 	for k in count:
 		raw.append(_path_pos(_lag + float(k) / SAMPLES_PER_CELL))
-	var centers: Array[Vector2] = []
-	var radii: Array[float] = []
+	var smooth: Array[Vector2] = []
 	for k in count:
 		var sum := Vector2.ZERO
 		var n := 0
-		for j in range(maxi(0, k - 6), mini(count, k + 7)):
+		for j in range(maxi(0, k - 8), mini(count, k + 9)):
 			sum += raw[j]
 			n += 1
-		centers.append(raw[k].lerp(sum / n, minf(1.0, k / 6.0)))
+		smooth.append(raw[k].lerp(sum / n, minf(1.0, k / 4.0)))
+	# The neck leaves the head from its centre, straight toward where the
+	# body goes, and eases onto the path over NECK_CELLS (so the head never
+	# sits off the body when it has just turned).
+	var neck := mini(count - 1, NECK_CELLS * SAMPLES_PER_CELL)
+	var centers: Array[Vector2] = []
+	var radii: Array[float] = []
+	for k in count:
+		if k < neck:
+			var f := float(k) / neck
+			centers.append(raw[0].lerp(smooth[neck], f).lerp(smooth[k], f * f))
+		else:
+			centers.append(smooth[k])
 		var along := float(k) / (count - 1)
 		var pulse := 1.0 + 0.06 * sin(along * 14.0 - _time * 5.0)
 		radii.append(radius * HEAD_SCALE * lerpf(0.92, 0.45, along * along) * pulse)  # thick most of the way, slim near the tail
