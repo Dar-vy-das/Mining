@@ -21,7 +21,7 @@ const Y_EVERY := 2
 ## a move cost 8 ticks and a turn 10, with digging still the dearest).
 const TICKS_PER_TURN := 7
 ## Body segments (past head cells) drawn behind the head.
-const BODY_LENGTH := 14
+const BODY_LENGTH := 24
 ## How fast the drawn worm slides along its path, in cells per second.
 const GLIDE_SPEED := 10.0
 ## Drawn lag (cells) beyond which the animation catches up faster.
@@ -236,7 +236,7 @@ func _draw() -> void:
 		centers.append(raw[k].lerp(sum / n, minf(1.0, k / 6.0)))
 		var along := float(k) / (count - 1)
 		var pulse := 1.0 + 0.06 * sin(along * 14.0 - _time * 5.0)
-		radii.append(radius * HEAD_SCALE * lerpf(0.9, 0.42, along) * pulse)
+		radii.append(radius * HEAD_SCALE * lerpf(0.92, 0.45, along * along) * pulse)  # thick most of the way, slim near the tail
 	var normals: Array[Vector2] = []
 	var tangents: Array[Vector2] = []
 	for k in count:
@@ -293,13 +293,11 @@ func _draw() -> void:
 		var pr := radii[mid]
 		var pn := normals[mid]
 		var pt := tangents[mid]
-		# Spike first, so the plate's edge covers its root.
-		var root := pc + pn * pr * 0.85
-		var hook := -pt * pr * 0.35
-		var spike := PackedVector2Array([root + pt * pr * 0.15, root - pt * pr * 0.15, root + pn * pr * 0.55 + hook])
-		draw_colored_polygon(spike, SPIKE)
-		draw_polyline(PackedVector2Array([spike[0], spike[2], spike[1]]), OUTLINE, 3.0)
-		draw_line(spike[2], spike[2].lerp(root, 0.3), SPIKE.darkened(0.6), 4.0)
+		# Spikes first, so the plate's edge covers their roots: a big hooked
+		# one on the back, a smaller one at the joint, and one under the belly.
+		_spike(pc + pn * pr * 0.85, pn, -pt, pr * 0.55, pr * 0.15)
+		_spike(c + n * r * 0.9, n.rotated(0.35 * (1.0 if n.dot(t.orthogonal()) > 0.0 else -1.0)), -t, r * 0.32, r * 0.09)
+		_spike(pc - pn * pr * 0.9, -pn, -pt, pr * 0.3, pr * 0.1)
 		var plate := PackedVector2Array([pc + pn * pr * 0.42 + pt * pr * 0.3, pc + pn * pr * 0.42 - pt * pr * 0.3,
 				pc + pn * pr * 1.0 - pt * pr * 0.24, pc + pn * pr * 1.0 + pt * pr * 0.24])
 		draw_colored_polygon(plate, PLATE if seg % 3 != 0 else RUST)
@@ -312,6 +310,16 @@ func _draw() -> void:
 	var tail := centers[count - 1]
 	draw_circle(tail - tangents[count - 1] * radii[count - 1] * 0.5, radii[count - 1] * 0.62, SKIN.darkened(0.1))
 	_draw_head(centers[0], tangents[0], normals[0], radius * HEAD_SCALE)
+
+
+## A hooked bone spike rooted at `root`, pointing along `out`, its tip
+## swept toward `back`, `length` long and `half_width` wide at the root.
+func _spike(root: Vector2, out: Vector2, back: Vector2, length: float, half_width: float) -> void:
+	var side := out.orthogonal() * half_width
+	var spike := PackedVector2Array([root + side, root - side, root + out * length + back * length * 0.6])
+	draw_colored_polygon(spike, SPIKE)
+	draw_polyline(PackedVector2Array([spike[0], spike[2], spike[1]]), OUTLINE, 3.0)
+	draw_line(spike[2], spike[2].lerp(root, 0.3), SPIKE.darkened(0.6), 4.0)
 
 
 ## A shading band along the body between `from` and `to` (shares of the
@@ -329,7 +337,7 @@ func _strip(centers: Array[Vector2], radii: Array[float], normals: Array[Vector2
 ## The head: no eyes, all maw. A thick, cracked lip ring; inside, circular
 ## mouths one inside the next, each a ring of gum bristling with needle
 ## teeth pointing in toward the black throat, turning against each other
-## and squeezing in a wave down the throat. It drools and spits out dirt.
+## and squeezing in a wave down the throat. It spits out dirt.
 func _draw_head(at: Vector2, forward: Vector2, light: Vector2, radius: float) -> void:
 	draw_circle(at, radius + 7.0, OUTLINE)
 	draw_circle(at, radius, SKIN.lerp(SKIN_DARK, 0.4))
@@ -361,14 +369,7 @@ func _draw_head(at: Vector2, forward: Vector2, light: Vector2, radius: float) ->
 			var tip := root - dir * reach * (0.85 + 0.15 * (k % 3)) + dir.orthogonal() * reach * 0.12
 			draw_colored_polygon(PackedVector2Array([root + side, root - side, tip]), TOOTH.darkened(depth * 0.65))
 	draw_circle(at, throat * 0.1, Color(0, 0, 0))
-	# Drool off the bottom of the lip, and the dirt it spits out.
-	var low := at + Vector2(0, radius * 0.82)
-	for d in 3:
-		var drip := 0.5 + 0.5 * sin(_time * (1.5 + d * 0.6) + d * 2.0)
-		var x := -30.0 + d * 30.0
-		var end := low + Vector2(x * 1.1, 30.0 + drip * 50.0)
-		draw_line(low + Vector2(x, 0), end, Color(0.85, 0.85, 0.7, 0.5), 4.0)
-		draw_circle(end, 5.0, Color(0.85, 0.85, 0.7, 0.55))
+	# The dirt it spits out.
 	for k in 7:
 		var life := fposmod(_time * 1.3 + k / 7.0, 1.0)
 		var spread := forward.rotated((k - 3) * 0.35) * (radius * 0.9 + life * 90.0)
