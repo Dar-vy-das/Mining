@@ -207,31 +207,16 @@ func _draw_tile(tile: Control, i: int) -> void:
 
 
 func _build() -> void:
-	var dim := ColorRect.new()
-	dim.color = Color(0.04, 0.03, 0.02, 0.92)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
-
-	var anchor := ScreenAnchor.new()
-	anchor.corner = ScreenAnchor.Corner.CENTER
-	anchor.margin = Vector2.ZERO
-	anchor.size = Vector2(660, 1060)
-	add_child(anchor)
-
-	var box := VBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override(&"separation", 16)
-	anchor.add_child(box)
+	var box := W.modal(self, 1060.0)
 
 	_title = Label.new()
 	_title.text = "SMASH & GRAB"
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(W.title(_title, 64, W.HAZARD))
+	box.add_child(W.screen_title(_title, W.HAZARD))
 	_line = Label.new()
 	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(W.text(_line, 24, W.SAND))
+	box.add_child(W.quote(_line))
 
 	# The three prizes: what three of each pays, and how many are showing.
 	_prize_row = HBoxContainer.new()
@@ -272,20 +257,16 @@ func _build() -> void:
 	_status = Label.new()
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(W.title(_status, 34, W.SAND))
+	box.add_child(W.heading(_status, W.SAND))
 
 	_collect = Button.new()
 	_collect.text = "GRAB THE LOOT"
-	_collect.custom_minimum_size = Vector2(480, 96)
-	_collect.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	W.button(_collect, Color(0.2, 0.5, 0.3), 34)
+	W.action(_collect, W.Role.GO)
 	_collect.pressed.connect(collect)
 	box.add_child(_collect)
 
 	_leave = Button.new()
 	_leave.text = "WALK AWAY"
-	_leave.custom_minimum_size = Vector2(320, 86)
-	_leave.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	W.button(_leave, W.RUST, 32)
+	W.action(_leave, W.Role.BACK)
 	_leave.pressed.connect(leave)
 	box.add_child(_leave)

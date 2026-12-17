@@ -376,31 +376,16 @@ func _pad_input(event: InputEvent) -> void:
 
 
 func _build() -> void:
-	var dim := ColorRect.new()
-	dim.color = Color(0.04, 0.03, 0.02, 0.92)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
-
-	var anchor := ScreenAnchor.new()
-	anchor.corner = ScreenAnchor.Corner.CENTER
-	anchor.margin = Vector2.ZERO
-	anchor.size = Vector2(660, 1080)
-	add_child(anchor)
-
-	var box := VBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override(&"separation", 14)
-	anchor.add_child(box)
+	var box := W.modal(self, 1080.0)
 
 	_title = Label.new()
 	_title.text = "VAULT CRACK"
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(W.title(_title, 64, W.HAZARD))
+	box.add_child(W.screen_title(_title, W.HAZARD))
 	_line = Label.new()
 	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(W.text(_line, 24, W.SAND))
+	box.add_child(W.quote(_line))
 
 	var prize := HBoxContainer.new()
 	prize.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -421,7 +406,7 @@ func _build() -> void:
 	_status = Label.new()
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(W.title(_status, 32, W.SAND))
+	box.add_child(W.heading(_status, W.SAND))
 
 	_pad = Control.new()
 	_pad.custom_minimum_size = Vector2(600, 92)
@@ -438,35 +423,31 @@ func _build() -> void:
 	box.add_child(_play_row)
 	_leave = Button.new()
 	_leave.text = "WALK AWAY"
-	_leave.custom_minimum_size = Vector2(220, 86)
-	W.button(_leave, W.RUST, 26)
+	W.action(_leave, W.Role.BACK)
+	_leave.custom_minimum_size = Vector2(210, 84)  # three in a row: a compact walk-away
 	_leave.pressed.connect(leave)
 	_play_row.add_child(_leave)
 	_back = Button.new()
 	_back.text = "⌫"
 	_back.custom_minimum_size = Vector2(110, 86)
-	W.button(_back, W.SCRAP, 34)
+	W.action(_back, W.Role.OPTION)
 	_back.pressed.connect(back)
 	_play_row.add_child(_back)
 	_try = Button.new()
 	_try.text = "TRY IT"
-	_try.custom_minimum_size = Vector2(240, 86)
-	W.button(_try, Color(0.2, 0.5, 0.3), 32)
+	W.action(_try, W.Role.PRIMARY)
+	_try.custom_minimum_size = Vector2(260, 84)
 	_try.pressed.connect(submit)
 	_play_row.add_child(_try)
 
 	_collect = Button.new()
 	_collect.text = "GRAB THE LOOT"
-	_collect.custom_minimum_size = Vector2(480, 96)
-	_collect.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	W.button(_collect, Color(0.2, 0.5, 0.3), 34)
+	W.action(_collect, W.Role.GO)
 	_collect.pressed.connect(collect)
 	box.add_child(_collect)
 
 	_done = Button.new()
 	_done.text = "RUN FOR IT"
-	_done.custom_minimum_size = Vector2(400, 96)
-	_done.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	W.button(_done, W.BLOOD, 34)
+	W.action(_done, W.Role.DANGER)
 	_done.pressed.connect(give_up)
 	box.add_child(_done)

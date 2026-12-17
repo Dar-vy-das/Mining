@@ -136,54 +136,33 @@ func _process(delta: float) -> void:
 
 
 func _build() -> void:
-	var dim := ColorRect.new()
-	dim.color = Color(0.05, 0.03, 0.02, 0.88)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
+	var box := W.modal(self, 960.0)
 
-	var anchor := ScreenAnchor.new()
-	anchor.corner = ScreenAnchor.Corner.CENTER
-	anchor.margin = Vector2.ZERO
-	anchor.size = Vector2(660, 960)
-	add_child(anchor)
-
-	var box := VBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override(&"separation", 22)
-	anchor.add_child(box)
-
-	box.add_child(_stripes(24))
 	_title = Label.new()
 	_title.text = _title_text()
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(W.title(_title, 64, _title_colors()[0]))
+	box.add_child(W.screen_title(_title, _title_colors()[0]))
 	_line = Label.new()
 	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(W.text(_line, 28, W.SAND))
+	box.add_child(W.quote(_line))
 	_tank = Label.new()
 	_tank.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(W.title(_tank, 40, W.BLAZE))
+	box.add_child(W.heading(_tank, W.BLAZE))
 	_price = Label.new()
 	_price.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(W.title(_price, 28, Color(0.6, 1, 0.45)))
+	box.add_child(W.heading(_price, W.CASH))
 
 	_fill = Button.new()
-	_fill.custom_minimum_size = Vector2(520, 110)
-	_fill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	W.button(_fill, _title_colors()[0].darkened(0.3), 34)
+	W.action(_fill, W.Role.PRIMARY)
 	_fill.pressed.connect(fill)
 	box.add_child(_fill)
 
 	_leave = Button.new()
 	_leave.text = "DRIVE ON"
-	_leave.custom_minimum_size = Vector2(320, 90)
-	_leave.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	W.button(_leave, W.RUST, 34)
+	W.action(_leave, W.Role.BACK)
 	_leave.pressed.connect(leave)
 	box.add_child(_leave)
-	box.add_child(_stripes(24))
 
 
 ## A strip of moving hazard stripes.

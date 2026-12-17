@@ -38,7 +38,7 @@ var _gear_spin := 0.0
 func _ready() -> void:
 	_add_vignette()
 	W.title(_depth_label, 48, W.SAND)
-	W.title(_money_label, 34, Color(0.6, 1, 0.45))
+	W.title(_money_label, 34, W.CASH)
 	var cargo_anchor := ScreenAnchor.new()
 	cargo_anchor.corner = ScreenAnchor.Corner.BOTTOM_RIGHT
 	cargo_anchor.margin = Vector2(0.03, 0.03)
@@ -213,18 +213,9 @@ func _update_buffs() -> void:
 	for child in _buffs.get_children():
 		child.queue_free()
 	for buff in list:
-		var tag := PanelContainer.new()
-		var box := StyleBoxFlat.new()
-		box.bg_color = Color(W.OIL, 0.85)
-		box.border_color = buff.color
-		box.set_border_width_all(2)
-		box.set_content_margin_all(6)
-		tag.add_theme_stylebox_override(&"panel", box)
+		var tag := W.tag(buff.text, buff.color)
 		tag.size_flags_horizontal = Control.SIZE_SHRINK_END
-		var label := W.title(Label.new(), 22, buff.color)
-		label.text = buff.text
-		label.name = String(buff.id)
-		tag.add_child(label)
+		(tag.get_child(0) as Label).name = String(buff.id)
 		_buffs.add_child(tag)
 
 

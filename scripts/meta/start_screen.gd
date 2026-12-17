@@ -455,8 +455,6 @@ func _build() -> void:
 
 	_start = Button.new()
 	_start.text = "FIRE IT UP!"
-	_start.custom_minimum_size = Vector2(500, 130)
-	_start.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	W.button(_start, W.FIRE.darkened(0.1), 54)
+	W.action(_start, W.Role.PRIMARY)
 	_start.pressed.connect(func() -> void: get_tree().change_scene_to_file(GAME_SCENE))
 	box.add_child(_start)

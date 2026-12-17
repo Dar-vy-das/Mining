@@ -3,6 +3,17 @@ extends RefCounted
 ## The game's look: a scorched, scrap-built wasteland. Rust, sand, fire and
 ## hazard yellow on oily black; slanted, chunky buttons; riveted scrap panels;
 ## a heavy slanted title font. Every screen styles itself through here.
+##
+## One design for every screen:
+## - modal(): the same backdrop dim and riveted panel card (hazard-stripe
+##   header) for every pop-up screen, sized to its content;
+## - screen_title() / quote() / heading(): one title size, one quote style,
+##   one sub-heading style;
+## - action(): every button by its Role - one colour and size each:
+##   PRIMARY (orange) the main action, GO (green) take / collect / win,
+##   BACK (scrap) leave / walk away / menu, DANGER (red), OPTION (rust) a
+##   choice in a list or row;
+## - card(): rows and cards inside a screen; tag(): small framed labels.
 
 const OIL := Color(0.07, 0.055, 0.045)
 const SCRAP := Color(0.24, 0.21, 0.18)
@@ -16,6 +27,24 @@ const HAZARD := Color(0.98, 0.76, 0.08)
 const CHROME := Color(0.78, 0.8, 0.83)
 const NEON := Color(1.0, 0.25, 0.6)
 const NEON_CYAN := Color(0.3, 1.0, 0.95)
+
+const GO := Color(0.2, 0.5, 0.28)
+## Money and gains.
+const CASH := Color(0.6, 1, 0.45)
+## Backdrop behind every pop-up screen.
+const DIM := Color(0.04, 0.03, 0.02, 0.9)
+## Screen titles, quotes and sub-headings.
+const TITLE_SIZE := 60
+const QUOTE_SIZE := 26
+const HEADING_SIZE := 32
+## Design width of a pop-up screen's panel (at a 720-wide screen).
+const MODAL_WIDTH := 700.0
+
+## What a button does: sets its colour and size.
+enum Role { PRIMARY, GO, BACK, DANGER, OPTION }
+const ROLE_COLORS: Array[Color] = [Color(0.86, 0.38, 0.06), GO, Color(0.3, 0.27, 0.24), BLOOD, Color(0.55, 0.25, 0.1)]
+const ROLE_SIZES: Array[Vector2] = [Vector2(480, 100), Vector2(480, 100), Vector2(340, 84), Vector2(420, 96), Vector2(120, 76)]
+const ROLE_FONTS: Array[int] = [38, 38, 30, 36, 28]
 
 ## Slant of buttons and panels (StyleBoxFlat.skew).
 const SKEW := Vector2(0.12, 0.0)
@@ -109,6 +138,102 @@ static func button(b: Button, color := RUST, font_size := 32) -> Button:
 				box.border_color = SCRAP.darkened(0.5)
 		b.add_theme_stylebox_override(state, box)
 	return b
+
+
+## Styles `b` for its role: the role's colour, font size and size (OPTION
+## buttons keep a wider width if they have one; a width of 0 fills the row).
+static func action(b: Button, role := Role.PRIMARY, text := "") -> Button:
+	if text != "":
+		b.text = text
+	var want := ROLE_SIZES[role]
+	if role == Role.OPTION:
+		want.x = maxf(want.x, b.custom_minimum_size.x)
+	b.custom_minimum_size = want
+	if role != Role.OPTION:
+		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	b.focus_mode = Control.FOCUS_NONE
+	return button(b, ROLE_COLORS[role], ROLE_FONTS[role])
+
+
+## The frame of every pop-up screen, built onto `layer`: the backdrop dim, a
+## centred riveted panel card with a hazard-stripe header, sized to its
+## content. Returns the column to fill.
+static func modal(layer: CanvasLayer, height := 1200.0) -> VBoxContainer:
+	var dim := ColorRect.new()
+	dim.color = DIM
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(dim)
+	var anchor := ScreenAnchor.new()
+	anchor.corner = ScreenAnchor.Corner.CENTER
+	anchor.margin = Vector2.ZERO
+	anchor.size = Vector2(MODAL_WIDTH, height)
+	layer.add_child(anchor)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	anchor.add_child(center)
+	var card_box := PanelContainer.new()
+	var style := panel(RUST, OIL, false)  # big panels stand straight (a slant pushes wide ones off screen)
+	style.set_content_margin_all(20)
+	style.content_margin_top = 12
+	card_box.add_theme_stylebox_override(&"panel", style)
+	center.add_child(card_box)
+	var column := VBoxContainer.new()
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_theme_constant_override(&"separation", 16)
+	card_box.add_child(column)
+	var header := Control.new()
+	header.custom_minimum_size = Vector2(0, 12)
+	header.draw.connect(func() -> void: hazard_stripes(header, Rect2(Vector2.ZERO, header.size), 14.0))
+	column.add_child(header)
+	return column
+
+
+## A screen's title: one size everywhere, centred.
+static func screen_title(label: Label, color := HAZARD) -> Label:
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return title(label, TITLE_SIZE, color)
+
+
+## A character's line under a title: centred, wrapping, sand.
+static func quote(label: Label) -> Label:
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return text(label, QUOTE_SIZE, SAND)
+
+
+## A sub-heading (cash, prices, status lines): centred title font.
+static func heading(label: Label, color := BLAZE) -> Label:
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return title(label, HEADING_SIZE, color)
+
+
+## A row or card inside a screen: a smaller riveted panel framed in `accent`.
+static func card(accent := RUST, fill := Color(0.1, 0.085, 0.07)) -> StyleBoxFlat:
+	var box := panel(accent, fill)
+	box.set_border_width_all(4)
+	box.border_width_bottom = 7
+	box.content_margin_top = 8
+	box.content_margin_bottom = 10
+	box.content_margin_left = 14
+	box.content_margin_right = 14
+	return box
+
+
+## A small framed label (HUD counters and the like) in `color`.
+static func tag(label_text: String, color: Color, size := 22) -> PanelContainer:
+	var holder := PanelContainer.new()
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(OIL, 0.88)
+	box.border_color = color
+	box.set_border_width_all(2)
+	box.border_width_bottom = 4
+	box.set_content_margin_all(6)
+	box.skew = SKEW
+	holder.add_theme_stylebox_override(&"panel", box)
+	var label := title(Label.new(), size, color)
+	label.text = label_text
+	holder.add_child(label)
+	return holder
 
 
 ## Diagonal yellow-and-black hazard stripes filling `rect` on `item`.

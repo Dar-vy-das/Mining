@@ -202,31 +202,16 @@ func _draw_wheel() -> void:
 
 
 func _build() -> void:
-	var dim := ColorRect.new()
-	dim.color = Color(0.06, 0.03, 0.02, 0.88)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
-
-	var anchor := ScreenAnchor.new()
-	anchor.corner = ScreenAnchor.Corner.CENTER
-	anchor.margin = Vector2.ZERO
-	anchor.size = Vector2(660, 1200)
-	add_child(anchor)
-
-	var box := VBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override(&"separation", 18)
-	anchor.add_child(box)
+	var box := W.modal(self, 1200.0)
 
 	var title := Label.new()
 	title.text = "LUCKY WHEEL"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(W.title(title, 64, W.HAZARD))
+	box.add_child(W.screen_title(title, W.HAZARD))
 	_line = Label.new()
 	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(W.text(_line, 28, W.SAND))
+	box.add_child(W.quote(_line))
 
 	_wheel = Control.new()
 	_wheel.custom_minimum_size = Vector2(560, 560)
@@ -236,20 +221,16 @@ func _build() -> void:
 
 	_prize_label = Label.new()
 	_prize_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(W.title(_prize_label, 36, W.BLAZE))
+	box.add_child(W.heading(_prize_label, W.BLAZE))
 
 	_spin_button = Button.new()
 	_spin_button.text = "SPIN!"
-	_spin_button.custom_minimum_size = Vector2(320, 96)
-	_spin_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	W.button(_spin_button, W.FIRE.darkened(0.1), 40)
+	W.action(_spin_button, W.Role.PRIMARY)
 	_spin_button.pressed.connect(func() -> void: spin())
 	box.add_child(_spin_button)
 
 	_collect_button = Button.new()
 	_collect_button.text = "COLLECT"
-	_collect_button.custom_minimum_size = Vector2(320, 96)
-	_collect_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	W.button(_collect_button, Color(0.3, 0.6, 0.25), 40)
+	W.action(_collect_button, W.Role.GO)
 	_collect_button.pressed.connect(collect)
 	box.add_child(_collect_button)

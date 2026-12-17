@@ -335,37 +335,22 @@ func _draw_can(base: Vector2) -> void:
 
 
 func _build() -> void:
-	var dim := ColorRect.new()
-	dim.color = Color(0.04, 0.03, 0.05, 0.9)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
-
-	var anchor := ScreenAnchor.new()
-	anchor.corner = ScreenAnchor.Corner.CENTER
-	anchor.margin = Vector2.ZERO
-	anchor.size = Vector2(660, 1200)
-	add_child(anchor)
-
-	var box := VBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override(&"separation", 18)
-	anchor.add_child(box)
+	var box := W.modal(self, 1200.0)
 
 	var title := Label.new()
 	title.text = "THE GAMBLER"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(W.title(title, 64, Color(0.3, 0.9, 0.45)))
+	box.add_child(W.screen_title(title, Color(0.3, 0.9, 0.45)))
 	_level_label = Label.new()
 	_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(W.title(_level_label, 30, W.SAND))
+	box.add_child(W.heading(_level_label, W.SAND))
 	_line = Label.new()
 	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(W.text(_line, 28, W.SAND))
+	box.add_child(W.quote(_line))
 	_cash_label = Label.new()
 	_cash_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(W.title(_cash_label, 32, W.BLAZE))
+	box.add_child(W.heading(_cash_label, W.BLAZE))
 
 	_table = Control.new()
 	_table.custom_minimum_size = Vector2(620, 340)
@@ -376,7 +361,7 @@ func _build() -> void:
 	_status = Label.new()
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(W.title(_status, 34, W.SAND))
+	box.add_child(W.heading(_status, W.SAND))
 
 	_pick_row = HBoxContainer.new()
 	_pick_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -386,7 +371,7 @@ func _build() -> void:
 		var button := Button.new()
 		button.text = "PICK"
 		button.custom_minimum_size = Vector2(150, 90)
-		W.button(button, W.HAZARD.darkened(0.35), 30)
+		W.action(button, W.Role.OPTION)
 		button.pressed.connect(func() -> void: pick(slot))
 		_pick_row.add_child(button)
 
@@ -395,14 +380,11 @@ func _build() -> void:
 	_stake_row.add_theme_constant_override(&"separation", 12)
 	box.add_child(_stake_row)
 	_bet_button = Button.new()
-	_bet_button.custom_minimum_size = Vector2(480, 100)
-	W.button(_bet_button, Color(0.2, 0.5, 0.3), 34)
+	W.action(_bet_button, W.Role.GO)
 	_bet_button.pressed.connect(func() -> void: bet())
 	_stake_row.add_child(_bet_button)
 
 	_leave_button = Button.new()
-	_leave_button.custom_minimum_size = Vector2(320, 90)
-	_leave_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	W.button(_leave_button, W.RUST, 34)
+	W.action(_leave_button, W.Role.BACK)
 	_leave_button.pressed.connect(leave)
 	box.add_child(_leave_button)

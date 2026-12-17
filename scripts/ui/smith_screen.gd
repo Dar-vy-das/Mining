@@ -134,7 +134,7 @@ func _set_enabled(on: bool) -> void:
 ## One ore: swatch, name x count, and SMELT (n bars, what they sell for).
 func _row(ore: StringName, bars: int) -> Control:
 	var row := PanelContainer.new()
-	var style: StyleBoxFlat = W.panel(Items.color(ore).darkened(0.3), W.OIL.lightened(0.04))
+	var style: StyleBoxFlat = W.card(Items.color(ore).darkened(0.3))
 	style.content_margin_top = 4
 	style.content_margin_bottom = 6
 	row.add_theme_stylebox_override(&"panel", style)
@@ -157,7 +157,7 @@ func _row(ore: StringName, bars: int) -> Control:
 		button.text = "%d BAR%s  $%d" % [bars, "" if bars == 1 else "S", worth]
 	else:
 		button.text = "NEED %d" % Items.BAR_ORES
-	W.button(button, Color(0.55, 0.3, 0.1), 24)
+	W.action(button, W.Role.OPTION)
 	button.disabled = bars <= 0
 	button.pressed.connect(smelt_ore.bind(ore))
 	hbox.add_child(button)
@@ -178,53 +178,36 @@ func _process(delta: float) -> void:
 
 
 func _build() -> void:
-	var dim := ColorRect.new()
-	dim.color = Color(0.08, 0.03, 0.01, 0.9)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
-
-	var anchor := ScreenAnchor.new()
-	anchor.corner = ScreenAnchor.Corner.CENTER
-	anchor.margin = Vector2.ZERO
-	anchor.size = Vector2(660, 1000)
-	add_child(anchor)
-
-	var box := VBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override(&"separation", 18)
-	anchor.add_child(box)
+	var box := W.modal(self, 1000.0)
 
 	_title = Label.new()
 	_title.text = "THE FORGE"
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(W.title(_title, 64, W.FIRE))
+	box.add_child(W.screen_title(_title, W.FIRE))
 	_line = Label.new()
 	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(W.text(_line, 26, W.SAND))
+	box.add_child(W.quote(_line))
 	var rule := Label.new()
 	rule.text = "%d ORES → 1 BAR  ·  +%d%% VALUE  ·  1 CARGO SLOT" % [Items.BAR_ORES, roundi(Items.BAR_BONUS * 100.0)]
 	rule.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rule.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rule.custom_minimum_size.x = 560
 	box.add_child(W.title(rule, 26, W.BLAZE))
 	_cargo = Label.new()
 	_cargo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(W.title(_cargo, 32, Color(0.6, 1, 0.45)))
+	box.add_child(W.heading(_cargo, W.CASH))
 	_rows = VBoxContainer.new()
 	_rows.add_theme_constant_override(&"separation", 8)
 	box.add_child(_rows)
 
 	_all = Button.new()
-	_all.custom_minimum_size = Vector2(520, 96)
-	_all.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	W.button(_all, Color(0.65, 0.3, 0.08), 32)
+	W.action(_all, W.Role.PRIMARY)
 	_all.pressed.connect(smelt_all)
 	box.add_child(_all)
 
 	_leave = Button.new()
 	_leave.text = "DRIVE ON"
-	_leave.custom_minimum_size = Vector2(320, 86)
-	_leave.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	W.button(_leave, W.RUST, 32)
+	W.action(_leave, W.Role.BACK)
 	_leave.pressed.connect(leave)
 	box.add_child(_leave)

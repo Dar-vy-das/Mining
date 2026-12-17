@@ -101,7 +101,7 @@ func _process(delta: float) -> void:
 func _make_card(data: ArtifactData) -> PanelContainer:
 	var card := PanelContainer.new()
 	var accent := data.rarity_color()
-	var style: StyleBoxFlat = W.panel(accent, W.OIL.lightened(0.04))
+	var style: StyleBoxFlat = W.card(accent)
 	style.content_margin_top = 10
 	style.content_margin_bottom = 12
 	if data.is_foil():
@@ -141,7 +141,7 @@ func _make_card(data: ArtifactData) -> PanelContainer:
 	button.text = "TAKE"
 	button.custom_minimum_size = Vector2(120, 80)
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	W.button(button, W.NEON.darkened(0.35) if data.is_foil() else W.FIRE.darkened(0.15), 30)
+	W.action(button, W.Role.OPTION)
 	var index := _buttons.size()
 	button.pressed.connect(func() -> void: pick(index))
 	hbox.add_child(button)
@@ -150,31 +150,16 @@ func _make_card(data: ArtifactData) -> PanelContainer:
 
 
 func _build() -> void:
-	var dim := ColorRect.new()
-	dim.color = Color(0.06, 0.03, 0.02, 0.88)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
-
-	var anchor := ScreenAnchor.new()
-	anchor.corner = ScreenAnchor.Corner.CENTER
-	anchor.margin = Vector2.ZERO
-	anchor.size = Vector2(660, 1200)
-	add_child(anchor)
-
-	var box := VBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override(&"separation", 18)
-	anchor.add_child(box)
+	var box := W.modal(self, 1200.0)
 
 	var title := Label.new()
 	title.text = "OLD MINER"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(W.title(title, 64, W.BLAZE))
+	box.add_child(W.screen_title(title, W.BLAZE))
 	_line = Label.new()
 	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(W.text(_line, 28, W.SAND))
+	box.add_child(W.quote(_line))
 	_hint = Label.new()
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(W.text(_hint, 20, W.SAND.darkened(0.3)))

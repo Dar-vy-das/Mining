@@ -311,7 +311,7 @@ func _refresh() -> void:
 		var again := Button.new()
 		again.text = "RESTOCK!  (FREE, ONCE)"
 		again.custom_minimum_size = Vector2(0, 64)
-		W.button(again, Color(0.2, 0.5, 0.3), 26)
+		W.action(again, W.Role.OPTION)
 		again.pressed.connect(restock)
 		var holder := MarginContainer.new()  # _set_enabled looks for rows holding a button
 		holder.add_child(again)
@@ -324,12 +324,12 @@ func _refresh() -> void:
 ## The receipt: one row per item sold (swatch, name x count, money), the
 ## total, and a button on to the parts.
 func _show_sale() -> void:
-	_header("~ SOLD! ~", Color(0.6, 1, 0.45))
+	_header("~ SOLD! ~", W.CASH)
 	var total := 0
 	for line in _sale:
 		total += line.money
 		var row := PanelContainer.new()
-		var style: StyleBoxFlat = W.panel(Items.color(line.item).darkened(0.3), W.OIL.lightened(0.04))
+		var style: StyleBoxFlat = W.card(Items.color(line.item).darkened(0.3))
 		style.content_margin_top = 4
 		style.content_margin_bottom = 8
 		row.add_theme_stylebox_override(&"panel", style)
@@ -347,16 +347,15 @@ func _show_sale() -> void:
 		hbox.add_child(W.text(item_name, 24, W.SAND))
 		var money := Label.new()
 		money.text = "$%d" % line.money
-		hbox.add_child(W.title(money, 28, Color(0.6, 1, 0.45)))
+		hbox.add_child(W.title(money, 28, W.CASH))
 		_rows.add_child(row)
 	var total_label := Label.new()
 	total_label.text = "TOTAL  $%d" % total
 	total_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_rows.add_child(W.title(total_label, 44, Color(0.6, 1, 0.45)))
+	_rows.add_child(W.title(total_label, 44, W.CASH))
 	var next := Button.new()
 	next.text = "BROWSE PARTS"
-	next.custom_minimum_size = Vector2(0, 80)
-	W.button(next, Color(0.3, 0.5, 0.15), 32)
+	W.action(next, W.Role.PRIMARY)
 	next.pressed.connect(browse_parts)
 	var holder := MarginContainer.new()  # _set_enabled looks for rows holding a button
 	holder.add_child(next)
@@ -388,7 +387,7 @@ func _make_row(data: UpgradeData) -> PanelContainer:
 	var row := PanelContainer.new()
 	var accent := data.rarity_color()
 	var bg: Color = [Color(0.1, 0.1, 0.11), Color(0.04, 0.07, 0.16), Color(0.15, 0.09, 0.02)][data.rarity]
-	var style: StyleBoxFlat = W.panel(accent, bg)
+	var style: StyleBoxFlat = W.card(accent, bg)
 	style.content_margin_top = 8
 	style.content_margin_bottom = 12
 	if data.is_legendary():
@@ -429,7 +428,7 @@ func _make_row(data: UpgradeData) -> PanelContainer:
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	button.text = "$%d" % cost
 	var color: Color = [Color(0.38, 0.4, 0.42), Color(0.15, 0.3, 0.6), Color(0.6, 0.4, 0.08)][data.rarity]
-	W.button(button, color, 28)
+	W.action(button, W.Role.OPTION)
 	button.pressed.connect(func() -> void: buy(data))
 	hbox.add_child(button)
 	row.set_meta(&"buy", button)
@@ -471,37 +470,21 @@ func _process(delta: float) -> void:
 
 
 func _build() -> void:
-	var dim := ColorRect.new()
-	dim.color = Color(0.1, 0.03, 0.01, 0.82)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
+	var box := W.modal(self, 1420.0)
 
-	var anchor := ScreenAnchor.new()
-	anchor.corner = ScreenAnchor.Corner.CENTER
-	anchor.margin = Vector2.ZERO
-	anchor.size = Vector2(660, 1420)
-	add_child(anchor)
-
-	var box := VBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override(&"separation", 12)
-	anchor.add_child(box)
-
-	box.add_child(_stripes(22))
 	_title = Label.new()
 	_title.text = "CRAZY SHOP"
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(W.title(_title, 64, W.NEON))
+	box.add_child(W.screen_title(_title, W.NEON))
 
 	_slogan = Label.new()
 	_slogan.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_slogan.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(W.text(_slogan, 24, W.BLAZE))
+	box.add_child(W.quote(_slogan))
 
 	_money = Label.new()
 	_money.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(W.title(_money, 44, Color(0.6, 1, 0.45)))
+	box.add_child(W.heading(_money, W.CASH))
 
 	# Sized so a full shop (5 parts) fits without scrolling.
 	_rows = VBoxContainer.new()
@@ -511,11 +494,9 @@ func _build() -> void:
 
 	_leave = Button.new()
 	_leave.text = "GET OUT"
-	_leave.custom_minimum_size = Vector2(0, 84)
-	W.button(_leave, W.BLOOD, 36)
+	W.action(_leave, W.Role.BACK)
 	_leave.pressed.connect(close)
 	box.add_child(_leave)
-	box.add_child(_stripes(22))
 
 
 ## A strip of moving hazard stripes.

@@ -84,27 +84,12 @@ func _process(delta: float) -> void:
 
 
 func _build() -> void:
-	var dim := ColorRect.new()
-	dim.color = Color(0.06, 0.03, 0.02, 0.85)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
-
-	var anchor := ScreenAnchor.new()
-	anchor.corner = ScreenAnchor.Corner.CENTER
-	anchor.margin = Vector2.ZERO
-	anchor.size = Vector2(640, 1050)
-	add_child(anchor)
-
-	var box := VBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_FULL_RECT)
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override(&"separation", 22)
-	anchor.add_child(box)
+	var box := W.modal(self, 1050.0)
 
 	var title := Label.new()
 	title.text = "RELIC FOUND!"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(W.title(title, 68, W.BLAZE))
+	box.add_child(W.screen_title(title, W.BLAZE))
 
 	# The icon sits in a fixed holder so its bobbing doesn't shift the layout.
 	var holder := Control.new()
@@ -139,8 +124,6 @@ func _build() -> void:
 
 	_claim = Button.new()
 	_claim.text = "BOLT IT ON"
-	_claim.custom_minimum_size = Vector2(440, 120)
-	_claim.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	W.button(_claim, W.FIRE.darkened(0.15), 42)
+	W.action(_claim, W.Role.PRIMARY)
 	_claim.pressed.connect(claim)
 	box.add_child(_claim)
