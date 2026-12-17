@@ -48,6 +48,9 @@ const POGO_HOP := 1.0
 ## Seconds between drill hits. Each hit deals drill_damage() and costs fuel_per_hit.
 const DRILL_TICK := 0.1
 ## Rebound Hammer: every REBOUND_EVERY-th drill hit deals REBOUND_BONUS more.
+## Long Drill / Wide Drill: every extra block a hit reaches (behind or beside
+## the target) takes this share of the hit's damage.
+const EXTRA_DRILL_SHARE := 0.5
 const REBOUND_EVERY := 4
 const REBOUND_BONUS := 0.5
 ## Deep Bore: each block broken digging straight down adds a stack of
@@ -729,7 +732,8 @@ func _hit(cell: Vector2i) -> void:
 			continue
 		var block := terrain.get_block(target)
 		var block_health := terrain.health(target)
-		if not terrain.damage_block(target, drill_damage(target, bonus) * power_scale, &"drill", direction):
+		var share := 1.0 if target == cell else EXTRA_DRILL_SHARE
+		if not terrain.damage_block(target, drill_damage(target, bonus) * power_scale * share, &"drill", direction):
 			continue
 		struck_gold = struck_gold or block == Terrain.Block.GOLD
 		if fault:
@@ -883,7 +887,8 @@ func wheel_cells() -> Array[Vector2i]:
 
 
 ## Every cell one drill hit on `cell` reaches: the target, `drill_reach` more
-## behind it (along `direction`) and `drill_width` more on each side of each.
+## behind it (along `direction`) and `drill_width` more on each side of each
+## (all but the target take EXTRA_DRILL_SHARE of the damage, see _hit).
 func drill_cells(cell: Vector2i, direction: Vector2i) -> Array[Vector2i]:
 	var reach := int(stats.get_value(&"drill_reach"))
 	var width := int(stats.get_value(&"drill_width"))

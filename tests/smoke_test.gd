@@ -1016,7 +1016,7 @@ func _ready() -> void:
 	player.global_position = terrain.cell_center(wheel)
 	await _frames(20)
 	_check(wheels.is_gone(wheel) and not wheel_screen.is_open(), "stepping out, the wheel man vanishes (one spin)")
-	# The gambler: walk away freely; one game, fair odds, x3.
+	# The gambler: walk away freely; one game, a win pays x2.
 	var gambler_screen: GamblerScreen = game.get_node("GamblerScreen")
 	var gamblers: Gamblers = game.get_node("Gamblers")
 	var money_saved := Run.money
@@ -1082,7 +1082,19 @@ func _ready() -> void:
 	gambler_screen.games_played = 99
 	levels_ok = levels_ok and gambler_screen.level() == 4 and GamblerScreen.LEVELS[4].name == "IMPOSSIBLE"
 	gambler_screen.games_played = games_saved
-	_check(levels_ok, "every game this run makes the gambler harder: Easy, Normal, Hard, Very Hard, Impossible (more swaps, faster)")
+	_check(levels_ok, "every game this run makes the gambler harder: Tricky, Hard, Very Hard, Brutal, Impossible (more moves, faster)")
+	# Tricks: a fake-out changes nothing, a rotation moves every can one slot round.
+	gambler_screen._slot_of = [0, 1, 2]
+	gambler_screen._apply_swap([0, 2, GamblerScreen.Move.FEINT])
+	var feint_still: bool = gambler_screen._slot_of == [0, 1, 2]
+	gambler_screen._apply_swap([0, 1, GamblerScreen.Move.ROTATE])
+	var rotated: bool = gambler_screen._slot_of == [1, 2, 0]
+	gambler_screen._apply_swap([0, -1, GamblerScreen.Move.ROTATE])
+	gambler_screen._apply_swap([0, 2, GamblerScreen.Move.SWAP])
+	var swapped: bool = gambler_screen._slot_of == [2, 1, 0]
+	_check(feint_still and rotated and swapped and GamblerScreen.PAYOUT == 2 and GamblerScreen.LEVELS[0].swaps >= 9
+			and float(GamblerScreen.LEVELS[4].feint) > 0.0 and float(GamblerScreen.LEVELS[4].rotate) > 0.0,
+			"the gambler hustles: fake-outs and rotations mixed in, from 9 moves on the first game; a win pays x2")
 	# Gas station: land at the pump to fill up (paid per unit); it stays.
 	# Gas Card and 5 Year Warranty are owned: paid service first, free after.
 	player.stats.add_modifier(&"free_fuel", -1.0, 0.0, &"test_paid")
@@ -1596,7 +1608,10 @@ func _ready() -> void:
 		terrain.set_block(cell, Terrain.Block.STONE)
 	player._hit(down)
 	var all_hit := player.drill_cells(down, Vector2i.DOWN).all(func(cell: Vector2i) -> bool: return terrain.damage_at(cell) > 0.0)
-	_check(all_hit, "one drill hit damages all 6 blocks")
+	var target_damage := terrain.damage_at(down)
+	var halved := player.drill_cells(down, Vector2i.DOWN).all(func(cell: Vector2i) -> bool:
+		return cell == down or is_equal_approx(terrain.damage_at(cell), target_damage * Player.EXTRA_DRILL_SHARE))
+	_check(all_hit and halved, "one drill hit damages all 6 blocks: the target fully, the other 5 at 50%")
 	# Compass parts: arrows to the nearest shop and gold ore.
 	_check(compass.targets().is_empty(), "no compass arrows without the parts")
 	player.stats.add_modifier(&"shop_compass", 1.0, 0.0, &"test_compass")
