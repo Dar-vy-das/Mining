@@ -7,7 +7,7 @@ extends CharacterBody2D
 
 ## Pogo Stomp hopped the car back up after a long fall.
 signal bounced
-## One drill hit, or a Spiked Wheels cut spinning on the spot (it spends Ticks.DRILL_HIT).
+## One drill hit (it spends Ticks.DRILL_HIT).
 signal drilled
 signal hull_changed(hull: float, max_hull: float)
 signal fuel_changed(fuel: float, max_fuel: float)
@@ -74,9 +74,8 @@ const TRAILER_CARGO := 10.0
 const TRAILER_FUEL := 50.0
 const TRAILER_WHEEL_POWER := 5.0
 ## Spiked Wheels: every wheel cut deals wheel_saw x WHEEL_SAW_MULT x dig
-## damage; rolling onto a new cell bites its floor for WHEEL_BITE x that;
-## spinning on the spot (a direction held, the car not moving: in a 1-wide
-## shaft, against a wall) keeps cutting, each cut a drill hit's tick.
+## damage, only while the car rolls; rolling onto a new cell bites its floor
+## for WHEEL_BITE x that. Standing still (drilling a wall) the wheels don't cut.
 const WHEEL_SAW_MULT := 1.5
 const WHEEL_BITE := 3.0
 ## An empty tank stalls the car: it stops dead (input ignored, nothing
@@ -794,21 +793,19 @@ func buffs() -> Array[Dictionary]:
 	return list
 
 
-## Spiked Wheels: while on the floor with a direction held, every
-## DRILL_TICK the blocks under the wheels take a cut (no fuel), so the car
-## cuts into the floor as it goes. Rolling along, the cuts are free (driving
-## pays its ticks); spinning on the spot, each cut costs a drill hit's tick.
-func _saw_floor(delta: float, dir: int) -> void:
+## Spiked Wheels: while rolling along the floor, every DRILL_TICK the
+## blocks under the wheels take a cut (no fuel, no ticks: driving pays its
+## ticks), so the car cuts into the floor as it goes. A car standing still
+## (pushing into a wall it drills) doesn't cut the floor.
+func _saw_floor(delta: float, _dir: int) -> void:
 	var share := stats.get_value(&"wheel_saw")
 	var rolling := absf(velocity.x) >= 20.0
-	if share <= 0.0 or not is_grounded() or _flying or (dir == 0 and not rolling):
+	if share <= 0.0 or not is_grounded() or _flying or not rolling:
 		_saw_timer = 0.0
 		return
 	_saw_timer += delta
 	while _saw_timer >= DRILL_TICK:
 		_saw_timer -= DRILL_TICK
-		if not rolling:
-			drilled.emit()
 		_cut_floor(share)
 
 

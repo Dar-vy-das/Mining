@@ -1830,7 +1830,7 @@ func _ready() -> void:
 	await _frames(12)
 	Input.action_release(&"move_right")
 	_check(plain_wheels and floor_cut.call(), "Spiked Wheels: driving cuts the blocks under the wheels (plain wheels don't)")
-	# Spinning on the spot: a direction held, the car not moving, still cuts (a drill hit's tick each).
+	# Standing still with a direction held (drilling a wall): the wheels don't cut the floor.
 	reset_floor.call()
 	await _frames(3)
 	var spins := [0]
@@ -1841,8 +1841,8 @@ func _ready() -> void:
 	var spin_grounded := player.is_grounded()
 	player._saw_floor(Player.DRILL_TICK * 2.0 + 0.001, 1)
 	player.drilled.disconnect(count_spin)
-	_check(spin_grounded and spins[0] == 2 and (terrain.damage_at(spin_cell) > 0.0 or not terrain.has_block(spin_cell)),
-			"Spiked Wheels: holding a direction without moving spins the wheels on the spot, sawing the floor (1 tick a cut)")
+	_check(spin_grounded and spins[0] == 0 and terrain.has_block(spin_cell) and terrain.damage_at(spin_cell) == 0.0,
+			"Spiked Wheels: standing still (drilling a wall) the wheels don't cut the floor")
 	reset_floor.call()
 	player._wheel_bite()
 	var bitten := terrain.damage_at(spin_cell)
