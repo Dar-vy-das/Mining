@@ -1,5 +1,9 @@
 extends Control
-## Start screen: pick a machine, see records, start a dive. Loud on purpose:
+## Start screen: pick a machine, see records, start a dive. Loud on purpose,
+## and all about the worm: its giant maw (WormArt, the in-game worm's own
+## drawing) gapes behind the title, its spiked body coiling down the cave
+## wall into the lava, writhing; every ROAR_EVERY seconds it roars - the
+## screen shakes and rocks rain from the roof. All this
 ## inside a huge cavern - jagged walls with glowing crystals and glinting
 ## ore, stalactites dripping, party bulbs and a caged skull swinging from the
 ## roof, bats, and a bubbling lava river below throwing up embers. The title is drawn letter by letter,
@@ -20,13 +24,26 @@ const TAGLINES: Array[String] = [
 	"NO BRAKES. NO REFUNDS. NO SURFACE.",
 	"THE WORM IS HUNGRY. BE FASTER.",
 	"GOLD DOWN THERE. TEETH TOO.",
+	"IT HEARS YOUR DRILL.",
+	"DIG FAST. IT'S RIGHT BEHIND YOU.",
 ]
 ## What glints in the cave walls, shallow to deep.
+## Seconds between the worm's roars, and how long one shakes the screen.
+const ROAR_EVERY := 6.0
+const ROAR_TIME := 0.8
+## The worm's centre line on the screen (fractions of its size), head first:
+## the maw behind the title, the body down the left wall into the lava.
+const WORM_PATH: Array[Vector2] = [Vector2(0.5, 0.2), Vector2(0.18, 0.33), Vector2(0.07, 0.52), Vector2(0.19, 0.72),
+		Vector2(0.08, 0.9), Vector2(0.03, 1.15)]
+const WORM_SEGMENTS := 22
 const GLINTS: Array[StringName] = [&"copper", &"quartz", &"iron", &"topaz", &"silver", &"amethyst", &"gold", &"emerald", &"ruby", &"diamond"]
 
 var _info: Label
 var _machines: VBoxContainer
 var _backdrop: Control
+var _worm := WormArt.new()
+## Rocks raining from the roof on a roar, over the worm.
+var _debris: Control
 var _title: Control
 var _tagline: Label
 var _start: Button
@@ -62,6 +79,8 @@ func _refresh() -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	_backdrop.queue_redraw()
+	_update_worm()
+	_debris.queue_redraw()
 	_title.queue_redraw()
 	var phase := fposmod(_time, TAGLINE_TIME)
 	_tagline.text = TAGLINES[int(_time / TAGLINE_TIME) % TAGLINES.size()]
@@ -240,6 +259,82 @@ func _draw_backdrop() -> void:
 	c.draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.28))
 
 
+## Seconds into the current roar (ROAR_TIME long), or -1 between roars.
+func _roar_phase() -> float:
+	var phase := fposmod(_time, ROAR_EVERY)
+	return phase if phase < ROAR_TIME else -1.0
+
+
+## Lays the worm along WORM_PATH (a smooth curve through its points,
+## writhing, the head bobbing and lunging on a roar) and shakes it on a roar.
+func _update_worm() -> void:
+	var size := _backdrop.size
+	if size.x <= 0.0:
+		return
+	var roar := _roar_phase()
+	_worm.position = Vector2.ZERO
+	if roar >= 0.0:
+		var fade := 1.0 - roar / ROAR_TIME
+		_worm.position = Vector2(sin(_time * 63.0) * 7.0, cos(_time * 51.0) * 5.0) * fade
+	_worm.bite_radius = size.x * 0.3
+	var points: Array[Vector2] = []
+	for k in WORM_PATH.size():
+		var at := WORM_PATH[k] * size
+		if k == 0:
+			at.y += sin(_time * 0.9) * size.y * 0.01 + (size.y * 0.02 * sin(roar / ROAR_TIME * PI) if roar >= 0.0 else 0.0)
+		points.append(at)
+	# A dense curve through the points (Catmull-Rom), then even samples along it.
+	var dense: Array[Vector2] = []
+	for k in points.size() - 1:
+		var p0 := points[maxi(k - 1, 0)]
+		var p1 := points[k]
+		var p2 := points[k + 1]
+		var p3 := points[mini(k + 2, points.size() - 1)]
+		for step in 20:
+			var t := step / 20.0
+			var t2 := t * t
+			var t3 := t2 * t
+			dense.append(0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3))
+	dense.append(points[-1])
+	var spacing := size.x * 0.09 / WormArt.SAMPLES_PER_CELL
+	var raw: Array[Vector2] = [dense[0]]
+	var walked := 0.0
+	var next := spacing
+	for k in range(1, dense.size()):
+		var a := dense[k - 1]
+		var b := dense[k]
+		var length := a.distance_to(b)
+		while walked + length >= next and raw.size() < WormArt.points_for(WORM_SEGMENTS):
+			raw.append(a.lerp(b, (next - walked) / length))
+			next += spacing
+		walked += length
+	var tail_dir := (dense[-1] - dense[-2]).normalized()
+	while raw.size() < WormArt.points_for(WORM_SEGMENTS):
+		raw.append(raw[-1] + tail_dir * spacing)
+	# Writhing: a slow wave sideways along the body, still at the head.
+	for k in range(1, raw.size()):
+		var along := (raw[mini(k + 1, raw.size() - 1)] - raw[k - 1]).normalized()
+		var sway := sin(_time * 1.3 - k * 0.12) * size.x * 0.025 * minf(1.0, k / 12.0)
+		raw[k] += along.orthogonal() * sway
+	_worm.raw = raw
+	_worm.direction = Vector2.DOWN
+
+
+## Rocks and dust raining from the roof while the worm roars.
+func _draw_debris() -> void:
+	var roar := _roar_phase()
+	if roar < 0.0:
+		return
+	var size := _debris.size
+	for i in 26:
+		var x := fposmod(i * 97.0 + i * i * 13.0, size.x)
+		var fall := roar / ROAR_TIME
+		var y := -20.0 + (fall * (0.7 + 0.5 * fposmod(i * 0.37, 1.0))) * size.y * 0.9
+		var bit := 4.0 + (i % 4) * 3.0
+		var color := Color(0.3, 0.2, 0.15, 1.0 - fall * 0.6) if i % 3 != 0 else Color(0.55, 0.45, 0.35, 0.5 * (1.0 - fall))
+		_debris.draw_rect(Rect2(Vector2(x, y) - Vector2(bit, bit) / 2.0, Vector2(bit, bit)), color)
+
+
 ## A wall of jagged rock along both sides of the screen (inset `inset` of the
 ## width, reaching `depth` of it in), its edge noisy.
 func _rock_layer(inset: float, depth: float, color: Color, layer_seed: int) -> void:
@@ -411,6 +506,14 @@ func _build() -> void:
 	_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_backdrop.draw.connect(_draw_backdrop)
 	add_child(_backdrop)
+	_worm.segments = WORM_SEGMENTS
+	_worm.modulate = Color(0.86, 0.82, 0.8)  # a step back, behind the menu
+	add_child(_worm)
+	_debris = Control.new()
+	_debris.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_debris.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_debris.draw.connect(_draw_debris)
+	add_child(_debris)
 
 	var anchor := ScreenAnchor.new()
 	anchor.corner = ScreenAnchor.Corner.CENTER
