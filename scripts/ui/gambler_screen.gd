@@ -5,9 +5,13 @@ extends CanvasLayer
 ## metre, in steps of STAKE_STEP; not a share of your cash, so he's no money
 ## machine), you bet it (if you have it), he shows a gold nugget under one of
 ## three rusty cans, shuffles them and you pick a can.
-## Every game played with a gambler this run makes the next one harder
-## (LEVELS: Easy, Normal, Hard, Very Hard, Impossible): more swaps, faster. Right: you win PAYOUT x the stake (stake back + twice it);
-## wrong: the stake is gone. Fair odds (1 in 3 for x3). Walking away without
+## He's a hustler: even the first game is quick, and every game played with
+## a gambler this run makes the next one harder (LEVELS: Tricky, Hard, Very
+## Hard, Brutal, Impossible): more moves, faster, a shorter look at the
+## nugget, and more tricks mixed into the swaps - fake-outs (two cans slide
+## at each other and back: nothing changes) and rotations (all three cans
+## move one slot round). Right: you win PAYOUT x the stake (stake back +
+## once more); wrong: the stake is gone. Walking away without
 ## betting leaves him there. `finished` hands (stake, won) to the game, which
 ## moves the money.
 
@@ -20,16 +24,19 @@ const W := preload("res://scripts/ui/wasteland.gd")
 const STAKE_BASE := 20.0
 const STAKE_PER_METRE := 2.0
 const STAKE_STEP := 5
-const PAYOUT := 3
+const PAYOUT := 2
 ## Difficulty by games played this run (the 5th and later: the last):
-## swaps, seconds per swap, seconds the nugget is shown.
+## moves, seconds per move, seconds the nugget is shown, and the chance a
+## move is a fake-out (`feint`) or a three-can rotation (`rotate`).
 const LEVELS: Array[Dictionary] = [
-	{"name": "EASY", "swaps": 4, "swap_time": 0.45, "show_time": 1.2, "color": Color(0.45, 1.0, 0.5)},
-	{"name": "NORMAL", "swaps": 7, "swap_time": 0.32, "show_time": 1.0, "color": Color(0.95, 0.85, 0.3)},
-	{"name": "HARD", "swaps": 10, "swap_time": 0.24, "show_time": 0.85, "color": Color(1.0, 0.55, 0.15)},
-	{"name": "VERY HARD", "swaps": 14, "swap_time": 0.17, "show_time": 0.7, "color": Color(1.0, 0.25, 0.2)},
-	{"name": "IMPOSSIBLE", "swaps": 20, "swap_time": 0.11, "show_time": 0.55, "color": Color(0.85, 0.3, 1.0)},
+	{"name": "TRICKY", "swaps": 9, "swap_time": 0.26, "show_time": 0.8, "feint": 0.0, "rotate": 0.0, "color": Color(0.95, 0.85, 0.3)},
+	{"name": "HARD", "swaps": 12, "swap_time": 0.2, "show_time": 0.65, "feint": 0.2, "rotate": 0.0, "color": Color(1.0, 0.55, 0.15)},
+	{"name": "VERY HARD", "swaps": 15, "swap_time": 0.15, "show_time": 0.5, "feint": 0.2, "rotate": 0.25, "color": Color(1.0, 0.25, 0.2)},
+	{"name": "BRUTAL", "swaps": 19, "swap_time": 0.12, "show_time": 0.4, "feint": 0.25, "rotate": 0.3, "color": Color(1.0, 0.2, 0.55)},
+	{"name": "IMPOSSIBLE", "swaps": 24, "swap_time": 0.09, "show_time": 0.35, "feint": 0.3, "rotate": 0.35, "color": Color(0.85, 0.3, 1.0)},
 ]
+## Kinds of move in a shuffle.
+enum Move { SWAP, FEINT, ROTATE }
 const SLOT_GAP := 170.0
 const CAN := Color(0.62, 0.33, 0.14)
 const LINES: Array[String] = [
@@ -52,7 +59,7 @@ var _rng := RandomNumberGenerator.new()
 ## Slot (0..2, left to right) each can stands in; the nugget is under _prize_can.
 var _slot_of: Array[int] = [0, 1, 2]
 var _prize_can := 0
-var _swaps: Array = []  # [slot a, slot b]
+var _swaps: Array = []  # [slot a, slot b, Move] (ROTATE: b is the direction, +1 or -1)
 var _swap_i := 0
 var _t := 0.0
 var _time := 0.0
@@ -164,9 +171,13 @@ func bet(instant := false) -> void:
 	games_played += 1
 	_swaps.clear()
 	for k in int(_level.swaps):
+		var roll := _rng.randf()
+		if roll < float(_level.rotate):
+			_swaps.append([0, 1 if _rng.randf() < 0.5 else -1, Move.ROTATE])
+			continue
 		var a := _rng.randi_range(0, 2)
 		var b := (a + _rng.randi_range(1, 2)) % 3
-		_swaps.append([a, b])
+		_swaps.append([a, b, Move.FEINT if roll < float(_level.rotate) + float(_level.feint) else Move.SWAP])
 	_stake_row.visible = false
 	_leave_button.visible = false
 	_cash_label.text = "STAKE  $%d  ·  WIN  $%d" % [_stake, win_total()]
@@ -213,6 +224,12 @@ func close() -> void:
 
 
 func _apply_swap(swap: Array) -> void:
+	if swap[2] == Move.FEINT:
+		return
+	if swap[2] == Move.ROTATE:
+		for can in 3:
+			_slot_of[can] = posmod(_slot_of[can] + int(swap[1]), 3)
+		return
 	for can in 3:
 		if _slot_of[can] == swap[0]:
 			_slot_of[can] = swap[1]
@@ -252,9 +269,21 @@ func _can_pos(can: int, base: Vector2) -> Vector2:
 	var pos := base + Vector2((slot - 1) * SLOT_GAP, 0)
 	if phase == Phase.SHUFFLE and _swap_i < _swaps.size():
 		var swap: Array = _swaps[_swap_i]
+		var k := smoothstep(0.0, 1.0, _t / _level.swap_time)
+		if swap[2] == Move.ROTATE:
+			# Every can one slot round; the one wrapping round swings out front.
+			var to := posmod(slot + int(swap[1]), 3)
+			var x := lerpf((slot - 1) * SLOT_GAP, (to - 1) * SLOT_GAP, k)
+			var wraps := absi(to - slot) == 2
+			return base + Vector2(x, sin(k * PI) * (34.0 if wraps else -14.0))
+		if swap[2] == Move.FEINT and (slot == swap[0] or slot == swap[1]):
+			# Slide most of the way at each other, then back: nothing changes.
+			var other_f: int = swap[1] if slot == swap[0] else swap[0]
+			var reach := sin(k * PI) * 0.7
+			var arc_f := sin(k * PI) * 40.0 * (1.0 if slot == swap[0] else -1.0)
+			return base + Vector2(lerpf((slot - 1) * SLOT_GAP, (other_f - 1) * SLOT_GAP, reach), arc_f * 0.5)
 		if slot == swap[0] or slot == swap[1]:
 			var other: int = swap[1] if slot == swap[0] else swap[0]
-			var k := smoothstep(0.0, 1.0, _t / _level.swap_time)
 			var x := lerpf((slot - 1) * SLOT_GAP, (other - 1) * SLOT_GAP, k)
 			var arc := sin(k * PI) * 40.0 * (1.0 if slot == swap[0] else -1.0)
 			pos = base + Vector2(x, arc * 0.5)
