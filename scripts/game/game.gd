@@ -197,7 +197,7 @@ func _ready() -> void:
 	_compass.setup(_terrain, _player, _artifacts)
 	_compass.stations = _stations
 	_shop.player = _player
-	_hud.bind(_player, _worm, _artifacts)
+	_hud.bind(_player, _artifacts)
 	_player.drilled.connect(func() -> void: spend_ticks(Ticks.DRILL_HIT))
 
 	_camera.limit_top = int(_terrain.top_y())

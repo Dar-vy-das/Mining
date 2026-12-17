@@ -7,83 +7,89 @@
 [node name="HUD" type="CanvasLayer"]
 script = ExtResource("1_hud")
 
-[node name="StatusAnchor" type="Control" parent="."]
-offset_right = 400.0
-offset_bottom = 420.0
+[node name="LeftAnchor" type="Control" parent="."]
+offset_right = 300.0
+offset_bottom = 1000.0
 mouse_filter = 2
 script = ExtResource("2_anchor")
-margin = Vector2(0.04, 0.04)
+margin = Vector2(0.03, 0.03)
 
-[node name="Status" type="VBoxContainer" parent="StatusAnchor"]
+[node name="Left" type="VBoxContainer" parent="LeftAnchor"]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 theme_override_constants/separation = 10
 
-[node name="DepthLabel" type="Label" parent="StatusAnchor/Status"]
+[node name="HullBar" type="Control" parent="LeftAnchor/Left"]
 unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
-theme_override_constants/outline_size = 10
-theme_override_font_sizes/font_size = 44
-text = "0 m"
-
-[node name="Loot" type="HBoxContainer" parent="StatusAnchor/Status"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 24
-
-[node name="MoneyLabel" type="Label" parent="StatusAnchor/Status/Loot"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.5, 1, 0.55, 1)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
-theme_override_constants/outline_size = 8
-theme_override_font_sizes/font_size = 32
-text = "$0"
-
-[node name="HullBar" type="Control" parent="StatusAnchor/Status"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(400, 34)
+custom_minimum_size = Vector2(300, 34)
 layout_mode = 2
 script = ExtResource("3_bar")
 label = "HULL"
 corner_radius = 2
 fill_color = Color(0.85, 0.25, 0.25, 1)
 
-[node name="FuelBar" type="Control" parent="StatusAnchor/Status"]
+[node name="FuelBar" type="Control" parent="LeftAnchor/Left"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(400, 34)
+custom_minimum_size = Vector2(300, 34)
 layout_mode = 2
 script = ExtResource("3_bar")
 label = "FUEL"
 corner_radius = 2
 fill_color = Color(0.95, 0.65, 0.1, 1)
 
-[node name="Relics" type="HFlowContainer" parent="StatusAnchor/Status"]
+[node name="Relics" type="VFlowContainer" parent="LeftAnchor/Left"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_vertical = 3
 mouse_filter = 2
 theme_override_constants/h_separation = 6
 theme_override_constants/v_separation = 6
 
-[node name="WormAnchor" type="Control" parent="."]
-offset_right = 220.0
-offset_bottom = 100.0
+[node name="RightAnchor" type="Control" parent="."]
+offset_right = 300.0
+offset_bottom = 600.0
 mouse_filter = 2
 script = ExtResource("2_anchor")
 corner = 2
-margin = Vector2(0.04, 0.04)
+margin = Vector2(0.03, 0.03)
 
-[node name="WormLabel" type="Label" parent="WormAnchor"]
+[node name="Right" type="VBoxContainer" parent="RightAnchor"]
 unique_name_in_owner = true
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="DepthRow" type="HBoxContainer" parent="RightAnchor/Right"]
+layout_mode = 2
+size_flags_horizontal = 8
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="DepthLabel" type="Label" parent="RightAnchor/Right/DepthRow"]
+unique_name_in_owner = true
+layout_mode = 2
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 10
+theme_override_font_sizes/font_size = 44
+text = "0 m"
+horizontal_alignment = 2
+
+[node name="OptionsGap" type="Control" parent="RightAnchor/Right/DepthRow"]
+custom_minimum_size = Vector2(78, 0)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="MoneyLabel" type="Label" parent="RightAnchor/Right"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 8
+theme_override_colors/font_color = Color(0.5, 1, 0.55, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 8
 theme_override_font_sizes/font_size = 32
-text = "WORM
-0 m"
+text = "$0"
 horizontal_alignment = 2
