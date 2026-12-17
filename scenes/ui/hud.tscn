@@ -79,7 +79,7 @@ text = "0 m"
 horizontal_alignment = 2
 
 [node name="OptionsGap" type="Control" parent="RightAnchor/Right/DepthRow"]
-custom_minimum_size = Vector2(78, 0)
+custom_minimum_size = Vector2(14, 0)
 layout_mode = 2
 mouse_filter = 2
 

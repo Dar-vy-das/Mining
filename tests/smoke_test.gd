@@ -370,6 +370,11 @@ func _ready() -> void:
 	popup.close()
 	Run.take_inventory()
 	_check(relic_card and cargo_card and not popup.is_open() and not get_tree().paused, "tapping a relic or the cargo opens its card (paused); closing resumes")
+	var options_taps := [0]
+	hud.options_pressed.connect(func() -> void: options_taps[0] += 1)
+	var options_button: Button = hud.options_button()
+	options_button.pressed.emit()
+	_check(options_taps[0] == 1 and options_button.is_visible_in_tree() and not get_tree().paused, "the options button sits in the HUD and taps (no options screen yet)")
 	for i in 2:
 		terrain.set_block(probe, Terrain.Block.ARTIFACT)
 		terrain.remove_block(probe, &"skill")

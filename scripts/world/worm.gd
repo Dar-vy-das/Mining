@@ -26,20 +26,17 @@ const BODY_LENGTH := 14
 const GLIDE_SPEED := 10.0
 ## Drawn lag (cells) beyond which the animation catches up faster.
 const MAX_LAG := 6.0
-## Sickly mauve flesh (stands out from the orange dirt), lit from the upper
-## left: base, shadow, highlight, outline.
-const SKIN := Color(0.56, 0.36, 0.4)
-const SKIN_DARK := Color(0.3, 0.16, 0.2)
-const SKIN_LIGHT := Color(0.84, 0.62, 0.6)
-const OUTLINE := Color(0.09, 0.04, 0.05)
-const MOUTH := Color(0.2, 0.02, 0.04)
-const TOOTH := Color(0.95, 0.92, 0.8)
-## Wasteland armour: bone spikes and bolted scrap plates down its back.
-const SPIKE := Color(0.92, 0.86, 0.72)
-const PLATE := Color(0.36, 0.3, 0.28)
-const RUST := Color(0.55, 0.25, 0.1)
-const EYE := Color(1.0, 0.2, 0.12)
-## The light comes from here (the plates and spikes sit on this side).
+## Sun-bleached, leathery sandworm hide (dusty ochre-grey, darker than the
+## dirt's orange), lit from the upper left: base, groove shadow, ridge
+## highlight, outline; the maw's gums and needle teeth.
+const SKIN := Color(0.5, 0.43, 0.36)
+const SKIN_DARK := Color(0.27, 0.21, 0.17)
+const SKIN_LIGHT := Color(0.78, 0.69, 0.56)
+const OUTLINE := Color(0.08, 0.06, 0.05)
+const MOUTH := Color(0.16, 0.04, 0.04)
+const GUM := Color(0.45, 0.16, 0.14)
+const TOOTH := Color(0.93, 0.9, 0.82)
+## The light comes from here (ridges catch it on this side).
 const LIGHT := Vector2(-0.3, -1.0)
 ## Body samples per cell along the path (a smooth tube).
 const SAMPLES_PER_CELL := 4
@@ -245,15 +242,6 @@ func _draw() -> void:
 		tangents.append(tangent)
 		var normal := tangent.orthogonal()
 		normals.append(normal if normal.dot(LIGHT) >= 0.0 else -normal)
-	# Belly feelers wriggling (under everything).
-	for k in range(SAMPLES_PER_CELL, count, 2):
-		var c := centers[k]
-		var r := radii[k]
-		var wag := sin(_time * 9.0 + k * 1.3) * 0.5
-		var root := c - normals[k] * r * 0.85
-		var tip := root - normals[k].rotated(wag) * r * 0.32 - tangents[k] * r * 0.1
-		draw_line(root, tip, SKIN_DARK, 5.0)
-		draw_circle(tip, 3.0, SKIN_LIGHT.darkened(0.2))
 	# The tube: an outline, then the flesh (tail first).
 	for k in range(count - 1, -1, -1):
 		draw_circle(centers[k], radii[k] + 5.0, OUTLINE)
@@ -265,45 +253,34 @@ func _draw() -> void:
 	_strip(centers, radii, normals, -0.45, -0.2, Color(SKIN_DARK, 0.3))
 	_strip(centers, radii, normals, 0.25, 0.62, Color(SKIN_LIGHT, 0.45))
 	_strip(centers, radii, normals, 0.4, 0.48, Color(1, 0.95, 0.95, 0.35))
-	# Segments: a rib across the body at every joint, a bolted plate and a
-	# bone spike on the back of each, a spiked stinger at the tail.
-	for seg in range(BODY_LENGTH, 0, -1):
-		var k := seg * SAMPLES_PER_CELL
+	# Hide: at every joint a deep groove with a lit ridge in front of it;
+	# between joints fine wrinkles across the body and specks of sand grit.
+	for seg in range(BODY_LENGTH + 1, 0, -1):
+		var k := mini(count - 1, seg * SAMPLES_PER_CELL)
 		var c := centers[k]
 		var r := radii[k]
 		var n := normals[k]
 		var t := tangents[k]
-		var rib := PackedVector2Array([c + n * r * 0.97, c - t * r * 0.18, c - n * r * 0.97])
-		draw_polyline(rib, OUTLINE.lerp(SKIN_DARK, 0.4), 6.0)
-		draw_polyline(PackedVector2Array([rib[0] + t * 5.0, rib[1] + t * 5.0, rib[2] + t * 5.0]), Color(SKIN_LIGHT, 0.35), 2.0)
-		var mid := mini(count - 1, k + SAMPLES_PER_CELL / 2)
-		var pc := centers[mid]
-		var pr := radii[mid]
-		var pn := normals[mid]
-		var pt := tangents[mid]
-		# Spike first, so the plate's edge covers its root.
-		var base := pc + pn * pr * 0.85
-		var hook := -pt * pr * 0.35
-		var spike := PackedVector2Array([base + pt * pr * 0.16, base - pt * pr * 0.16, base + pn * pr * 0.62 + hook])
-		draw_colored_polygon(spike, SPIKE)
-		draw_polyline(PackedVector2Array([spike[0], spike[2], spike[1]]), OUTLINE, 3.0)
-		draw_line(spike[2], spike[2].lerp(base, 0.3), SPIKE.darkened(0.6), 4.0)
-		var plate := PackedVector2Array([pc + pn * pr * 0.42 + pt * pr * 0.3, pc + pn * pr * 0.42 - pt * pr * 0.3,
-				pc + pn * pr * 1.0 - pt * pr * 0.24, pc + pn * pr * 1.0 + pt * pr * 0.24])
-		draw_colored_polygon(plate, PLATE if seg % 3 != 0 else RUST)
-		draw_polyline(PackedVector2Array([plate[0], plate[1], plate[2], plate[3], plate[0]]), OUTLINE, 3.0)
-		draw_line(plate[3], plate[0], Color(1, 1, 1, 0.18), 2.0)
-		for corner in 4:
-			draw_circle(plate[corner].lerp(pc + pn * pr * 0.71, 0.22), 3.2, PLATE.lightened(0.45))
+		var bow := -t * r * 0.2
+		draw_polyline(PackedVector2Array([c + n * r * 0.98, c + bow, c - n * r * 0.98]), SKIN_DARK.darkened(0.3), 8.0)
+		var lip := t * 8.0
+		draw_polyline(PackedVector2Array([c + n * r * 0.96 + lip, c + bow + lip, c - n * r * 0.96 + lip]), Color(SKIN_LIGHT, 0.55), 4.0)
+		for w in 4:
+			var kw := mini(count - 1, k - 1 - w)
+			var cw := centers[kw]
+			var rw := radii[kw]
+			var nw := normals[kw]
+			var tw := tangents[kw]
+			var off := 0.25 + 0.17 * ((w * 7 + seg) % 4)
+			draw_polyline(PackedVector2Array([cw + nw * rw * 0.9, cw + nw * rw * (0.9 - off) - tw * rw * 0.06]), Color(SKIN_DARK, 0.35), 2.0)
+			draw_polyline(PackedVector2Array([cw - nw * rw * 0.9, cw - nw * rw * (0.9 - off * 0.8) - tw * rw * 0.05]), Color(SKIN_DARK, 0.3), 2.0)
+		for g in 6:
+			var kg := mini(count - 1, k - (g % SAMPLES_PER_CELL))
+			var side := float((seg * 13 + g * 7) % 17) / 8.5 - 1.0
+			draw_circle(centers[kg] + normals[kg] * radii[kg] * side * 0.85, 2.5, Color(SKIN_LIGHT if g % 2 == 0 else SKIN_DARK, 0.45))
+	# A blunt, wrinkled tail end.
 	var tail := centers[count - 1]
-	var tail_dir := -tangents[count - 1]
-	var tail_r := radii[count - 1]
-	for side: float in [-1.0, 0.0, 1.0]:
-		var dir := tail_dir.rotated(side * 0.6)
-		var spike := PackedVector2Array([tail + dir.orthogonal() * tail_r * 0.4, tail - dir.orthogonal() * tail_r * 0.4,
-				tail + dir * tail_r * (1.9 if side == 0.0 else 1.3)])
-		draw_colored_polygon(spike, SPIKE)
-		draw_polyline(PackedVector2Array([spike[0], spike[2], spike[1]]), OUTLINE, 3.0)
+	draw_circle(tail - tangents[count - 1] * radii[count - 1] * 0.5, radii[count - 1] * 0.62, SKIN.darkened(0.1))
 	_draw_head(centers[0], tangents[0], normals[0], radius)
 
 
@@ -319,76 +296,70 @@ func _strip(centers: Array[Vector2], radii: Array[float], normals: Array[Vector2
 		draw_primitive(PackedVector2Array([a + na * from, a + na * to, b + nb * to, b + nb * from]), colors, PackedVector2Array())
 
 
-## The head: a spiked collar, a shaded dome, a cluster of glowing eyes, and
-## the round maw facing forward - rings of teeth turning inside, ringed by
-## four hooked jaws that snap open and shut - drooling, spitting dirt.
+## The head: no eyes, just a round maw facing forward. A thick ridged lip
+## ring; inside, rings of needle teeth one inside the next, mouths within
+## mouths, turning against each other down into the throat; over it three
+## fleshy flaps lined with teeth peel open and snap shut. It drools and
+## spits out dirt.
 func _draw_head(at: Vector2, forward: Vector2, light: Vector2, radius: float) -> void:
-	var chew := 0.5 + 0.5 * sin(_time * 7.0)
-	# Collar: long spikes fanning out backward round the neck.
-	for k in 11:
-		var a := lerpf(-2.3, 2.3, k / 10.0)
-		var dir := (-forward).rotated(a)
-		var spike := PackedVector2Array([at + dir.rotated(0.12) * radius * 0.88, at + dir.rotated(-0.12) * radius * 0.88,
-				at + dir * radius * (1.28 + 0.1 * (k % 2))])
-		draw_colored_polygon(spike, SPIKE.darkened(0.15 * (k % 2)))
-		draw_polyline(PackedVector2Array([spike[0], spike[2], spike[1]]), OUTLINE, 3.0)
+	var cycle := fposmod(_time, 4.0)
+	var open := 0.85 + 0.15 * sin(_time * 2.0)
+	if cycle < 0.6:
+		open = lerpf(open, 0.08, sin(cycle / 0.6 * PI))
 	draw_circle(at, radius + 6.0, OUTLINE)
 	draw_circle(at, radius, SKIN)
-	# Dome shading: belly shadow, lit cap and a glint.
-	draw_circle(at - light * radius * 0.16, radius * 0.9, SKIN.lerp(SKIN_DARK, 0.25))
-	draw_circle(at + light * radius * 0.1, radius * 0.78, SKIN)
-	draw_circle(at + light * radius * 0.42, radius * 0.32, Color(SKIN_LIGHT, 0.55))
-	draw_circle(at + light * radius * 0.55 - forward * radius * 0.1, radius * 0.1, Color(1, 1, 1, 0.35))
-	# Eyes: a cluster of beady red eyes on the lit side, behind the maw.
-	var eyes := at + light * radius * 0.62 - forward * radius * 0.28
-	var blink := 0.0 if fposmod(_time, 3.7) < 0.12 else 1.0
-	for e in 4:
-		var spot := eyes + forward.rotated(e * 1.57 + 0.4) * radius * (0.13 + 0.05 * (e % 2))
-		var size := radius * (0.075 + 0.025 * (e % 2))
-		draw_circle(spot, size + 3.0, OUTLINE)
-		draw_circle(spot, size * 1.8, Color(EYE, 0.18 * blink))
-		draw_circle(spot, size, EYE.darkened(0.6 - 0.6 * blink))
-		draw_circle(spot - light * size * 0.35, size * 0.3, Color(1, 0.9, 0.7, blink))
-	# The maw, facing forward.
-	var mouth_center := at + forward * radius * 0.28
-	var mouth_r := radius * lerpf(0.5, 0.62, chew)
-	draw_circle(mouth_center, mouth_r + 8.0, OUTLINE)
-	draw_circle(mouth_center, mouth_r + 3.0, SKIN_DARK)
-	draw_circle(mouth_center, mouth_r, MOUTH)
-	draw_circle(mouth_center, mouth_r * 0.6, MOUTH.darkened(0.5))
-	for ring in 3:
-		var ring_r := mouth_r * (0.95 - ring * 0.28)
-		var teeth := 16 - ring * 5
+	draw_circle(at - light * radius * 0.12, radius * 0.92, SKIN.lerp(SKIN_DARK, 0.3))
+	draw_circle(at + light * radius * 0.05, radius * 0.86, SKIN)
+	# The lip: radial ridges all round the rim.
+	for k in 36:
+		var dir := Vector2.from_angle(TAU * k / 36.0)
+		var lit := 0.5 + 0.5 * dir.dot(light.normalized())
+		draw_line(at + dir * radius * 0.74, at + dir * radius * 0.97, SKIN_DARK.lerp(SKIN_LIGHT, lit * 0.6), 5.0)
+	# The throat: rings of teeth, each a mouth inside the last.
+	var throat := radius * 0.72
+	draw_circle(at, throat + 4.0, OUTLINE)
+	draw_circle(at, throat, MOUTH)
+	for ring in 5:
+		var rr := throat * (1.0 - ring * 0.18)
+		var depth := ring / 5.0
+		draw_arc(at, rr, 0.0, TAU, 40, GUM.darkened(depth * 0.6), maxf(3.0, 9.0 - ring * 1.5))
+		var teeth := 30 - ring * 4
+		var spin := _time * (0.35 + ring * 0.12) * (1.0 if ring % 2 == 0 else -1.0)
 		for k in teeth:
-			var a := TAU * k / teeth + _time * (0.6 if ring % 2 == 0 else -0.9)
-			var dir := Vector2.from_angle(a)
-			var base := mouth_center + dir * ring_r
-			var side := dir.orthogonal() * (9.0 - ring * 2.0)
-			var tip := base - dir * (22.0 - ring * 6.0)
-			draw_colored_polygon(PackedVector2Array([base + side, base - side, tip]), TOOTH.darkened(ring * 0.15))
-	draw_circle(mouth_center, mouth_r * 0.2, Color(0, 0, 0))
-	# Four hooked jaws round the maw, splaying open and curling shut.
-	for j in 4:
-		var dir := forward.rotated(PI / 4.0 + j * PI / 2.0)
-		var side := dir.orthogonal()
-		var root := mouth_center + dir * mouth_r * 0.92
-		var reach := mouth_r * lerpf(0.55, 0.95, chew)
-		var curl := -dir * mouth_r * lerpf(0.55, 0.05, chew)
-		var jaw := PackedVector2Array([root + side * mouth_r * 0.3, root + dir * reach * 0.55 + side * mouth_r * 0.22,
-				root + dir * reach + curl + side * mouth_r * 0.05, root + dir * reach * 0.5 - side * mouth_r * 0.12,
-				root - side * mouth_r * 0.3])
-		draw_colored_polygon(jaw, SPIKE.darkened(0.25))
-		draw_polyline(PackedVector2Array([jaw[0], jaw[1], jaw[2], jaw[3], jaw[4]]), OUTLINE, 3.0)
-	# Drool hanging off the bottom of the maw, and dirt it spits out.
-	var low := mouth_center + Vector2(0, mouth_r * 0.9)
+			var dir := Vector2.from_angle(TAU * k / teeth + spin)
+			var base := at + dir * rr
+			var side := dir.orthogonal() * maxf(2.0, 5.0 - ring * 0.7)
+			var tip := base - dir * rr * (0.3 + 0.04 * (k % 3)) + dir.orthogonal() * rr * 0.05
+			draw_colored_polygon(PackedVector2Array([base + side, base - side, tip]), TOOTH.darkened(depth * 0.7))
+	draw_circle(at, throat * 0.14, Color(0, 0, 0))
+	# Three flaps: closed they meet over the maw, open they peel back past the rim.
+	for f in 3:
+		var dir := forward.rotated(PI / 2.0 + f * TAU / 3.0)
+		var left := at + dir.rotated(PI / 3.0) * radius * 0.98
+		var right := at + dir.rotated(-PI / 3.0) * radius * 0.98
+		var tip := at + dir * lerpf(radius * 0.02, radius * 1.45, open)
+		var flesh := SKIN.lerp(GUM, 0.35 * open)
+		var gum := GUM.lerp(SKIN, 1.0 - open * 0.8)
+		draw_primitive(PackedVector2Array([left, tip, right]), PackedColorArray([gum, flesh.lightened(0.12), gum]), PackedVector2Array())
+		draw_polyline(PackedVector2Array([left, tip, right]), OUTLINE, 4.0)
+		draw_line(at + dir * radius * 0.5, tip.lerp(at + dir * radius * 0.5, 0.2), Color(SKIN_DARK, 0.5), 3.0)
+		# Teeth lining the flap's edges, pointing in toward the maw.
+		for edge: Vector2 in [left, right]:
+			for k in 5:
+				var p := edge.lerp(tip, (k + 0.5) / 5.0)
+				var inward := (at - p).normalized() if p.distance_to(at) > 1.0 else -dir
+				var side := inward.orthogonal() * 3.5
+				draw_colored_polygon(PackedVector2Array([p + side, p - side, p + inward * 16.0]), TOOTH)
+	# Drool off the bottom, and the dirt it spits out.
+	var low := at + Vector2(0, radius * 0.7)
 	for d in 2:
 		var drip := 0.5 + 0.5 * sin(_time * (1.7 + d) + d * 2.0)
 		var end := low + Vector2(-18.0 + d * 30.0, 30.0 + drip * 50.0)
-		draw_line(low + Vector2(-12.0 + d * 26.0, 0), end, Color(0.85, 0.9, 0.7, 0.55), 4.0)
-		draw_circle(end, 5.0, Color(0.85, 0.9, 0.7, 0.6))
+		draw_line(low + Vector2(-12.0 + d * 26.0, 0), end, Color(0.85, 0.85, 0.7, 0.5), 4.0)
+		draw_circle(end, 5.0, Color(0.85, 0.85, 0.7, 0.55))
 	for k in 7:
 		var life := fposmod(_time * 1.3 + k / 7.0, 1.0)
-		var spread := forward.rotated((k - 3) * 0.35) * (radius * 0.6 + life * 90.0)
-		var chunk := mouth_center + spread + Vector2(0, life * life * 160.0)
+		var spread := forward.rotated((k - 3) * 0.35) * (radius * 0.9 + life * 90.0)
+		var chunk := at + spread + Vector2(0, life * life * 160.0)
 		var bit := 6.0 + (k % 3) * 3.0
 		draw_rect(Rect2(chunk - Vector2(bit, bit) / 2.0, Vector2(bit, bit)), Color(0.45, 0.3, 0.18, 1.0 - life))

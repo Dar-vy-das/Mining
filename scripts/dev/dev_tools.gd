@@ -3,8 +3,7 @@ extends CanvasLayer
 ## (debug builds, or exports with the custom "cheats" feature tag). In other
 ## builds it builds no UI, Dev.print_line() does nothing and cheats are ignored.
 ##
-## A barely visible ">_" options button in the top-right corner (the HUD
-## keeps room for it beside the depth) opens a full-screen
+## A barely visible ">_" button in the bottom-left corner opens a full-screen
 ## window with two tabs: Cheats (shown by default) and Console
 ## (Dev.print_line() lines with clock times). The backtick key toggles it on desktop.
 ##
@@ -17,7 +16,7 @@ const TAB_CHEATS := 0
 const TAB_CONSOLE := 1
 const MAX_LINES := 300
 ## Opacity of the corner buttons: just enough to find them.
-const BUTTON_ALPHA := 0.3
+const BUTTON_ALPHA := 0.14
 const PANEL_BG := Color(0.05, 0.05, 0.07, 0.94)
 
 var enabled := OS.is_debug_build() or OS.has_feature("cheats")
@@ -158,7 +157,7 @@ func _refresh_cheats() -> void:
 
 func _build() -> void:
 	var corner := ScreenAnchor.new()
-	corner.corner = ScreenAnchor.Corner.TOP_RIGHT
+	corner.corner = ScreenAnchor.Corner.BOTTOM_LEFT
 	corner.margin = Vector2(0.015, 0.015)
 	corner.size = Vector2(70, 64)
 	corner.mouse_filter = Control.MOUSE_FILTER_IGNORE

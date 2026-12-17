@@ -1,16 +1,20 @@
 extends CanvasLayer
 ## In-game HUD. Left: hull and fuel gauges, and under them a column of the
 ## artifacts found this run (in the order found, wrapping into a new column
-## when full; tap one to see what it does). Right: depth (beside the options
-## button in the corner), money, the cargo hopper (a hopper filling with
-## what's carried and load / hold, red when full; tap it to see the load) and
-## the path-part counter tags. The worm's distance and ticks aren't shown. Popups (HudPopup) pause the game. An empty tank shows
+## when full; tap one to see what it does). Top right: depth beside the
+## options button (a scrap gear; it does nothing yet, `options_pressed`),
+## money, and the path-part counter tags. Bottom right: the cargo hopper (a
+## hopper filling with what's carried and load / hold, red when full; tap it
+## to see the load). The worm's distance and ticks aren't shown. Popups (HudPopup) pause the game. An empty tank shows
 ## OUT OF FUEL with the seconds left before the run ends.
 ## Wasteland styled, over a dusty, scorched vignette.
 
 ## Hull and fuel gauges flash LOW! under this share.
 const LOW_GAUGE := 0.25
 const W := preload("res://scripts/ui/wasteland.gd")
+
+## The options button was tapped (no options screen yet).
+signal options_pressed
 
 var _player: Player
 
@@ -27,14 +31,23 @@ var _stall_label := Label.new()
 var _buffs := VBoxContainer.new()
 var _buff_text := ""
 var _gauges: Array[Control] = []
+var _options := Button.new()
+var _gear_spin := 0.0
 
 
 func _ready() -> void:
 	_add_vignette()
 	W.title(_depth_label, 48, W.SAND)
 	W.title(_money_label, 34, Color(0.6, 1, 0.45))
-	_cargo.size_flags_horizontal = Control.SIZE_SHRINK_END
-	_right.add_child(_cargo)
+	var cargo_anchor := ScreenAnchor.new()
+	cargo_anchor.corner = ScreenAnchor.Corner.BOTTOM_RIGHT
+	cargo_anchor.margin = Vector2(0.03, 0.03)
+	cargo_anchor.size = Vector2(210, 62)
+	cargo_anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(cargo_anchor)
+	_cargo.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cargo_anchor.add_child(_cargo)
+	_build_options()
 	_cargo.pressed.connect(open_cargo)
 	add_child(_popup)
 	W.title(_stall_label, 54, W.BLOOD.lightened(0.3))
@@ -58,6 +71,41 @@ func _ready() -> void:
 	_buffs.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_buffs.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_right.add_child(_buffs)
+
+
+## The options button: a riveted scrap gear beside the depth (no options
+## screen yet: it only emits options_pressed and gives the gear a turn).
+func _build_options() -> void:
+	_options.custom_minimum_size = Vector2(64, 64)
+	_options.focus_mode = Control.FOCUS_NONE
+	_options.flat = true
+	_options.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_options.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_options.pressed.connect(func() -> void:
+		_gear_spin += PI / 4.0
+		options_pressed.emit())
+	_options.draw.connect(_draw_gear)
+	_depth_label.get_parent().add_child(_options)
+
+
+func _draw_gear() -> void:
+	var c := _options.size / 2.0
+	var spin := _gear_spin
+	_options.draw_circle(c, 31, Color(W.OIL, 0.75))
+	var teeth := PackedVector2Array()
+	for k in 16:
+		var a := TAU * k / 16.0 + spin
+		var r := 24.0 if k % 2 == 0 else 18.0
+		teeth.append(c + Vector2.from_angle(a - 0.12) * r)
+		teeth.append(c + Vector2.from_angle(a + 0.12) * r)
+	_options.draw_colored_polygon(teeth, W.SAND.darkened(0.15))
+	teeth.append(teeth[0])
+	_options.draw_polyline(teeth, Color.BLACK, 3.0)
+	_options.draw_circle(c, 9, Color(W.OIL, 1.0))
+	_options.draw_arc(c, 13, 0, TAU, 20, W.RUST_DARK, 3.0)
+	_options.draw_arc(c, 31, 0, TAU, 32, W.RUST, 3.0)
+	for k in 4:
+		W.rivet(_options, c + Vector2.from_angle(TAU * k / 4.0 + PI / 4.0 + spin) * 16.0, 2.2)
 
 
 ## Scrap-gauge look over a bar: welded segment lines, a gloss streak, a
@@ -136,6 +184,7 @@ func _process(_delta: float) -> void:
 		_stall_label.modulate.a = 0.6 + 0.4 * sin(Time.get_ticks_msec() / 150.0)
 	for gauge in _gauges:
 		gauge.queue_redraw()
+	_options.queue_redraw()
 	_update_buffs()
 
 
@@ -190,6 +239,11 @@ func buff_texts() -> Array[String]:
 ## Number of artifact icons on the shelf.
 func relic_count() -> int:
 	return _relics.get_child_count()
+
+
+## The options button (tests).
+func options_button() -> Button:
+	return _options
 
 
 ## Opens the cargo card (HudPopup.show_cargo).
